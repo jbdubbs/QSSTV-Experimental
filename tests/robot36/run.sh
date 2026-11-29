@@ -7,6 +7,9 @@
 #     of the patches of the test picture are checked (check_rx.py): MMSSTV's black and white must come out black and white.
 #  3. Round trip: our own transmission decoded by our own receiver, the same check.
 #  4. R36 timing of our transmission: 150 ms line, separator about 4.5 ms (analyze.py).
+#  5. Vertical luminance resolution (issue #213): a picture of alternating white and black rows must come out as alternating rows. Our
+#     Robot 36 transmitter sent the luminance of the first row of every pair twice, a copy of the row above on every second row, until 2026-11-27
+#     (found by scoring our transmissions against MMSSTV's in MMSSTV's own receiver: 1.2 dB of luma PSNR).
 #
 #   tests/robot36/run.sh                    # uses ../../build-cmake/qsstv-experimental
 #   QSSTV_BIN=/path/to/qsstv-experimental tests/robot36/run.sh
@@ -67,11 +70,32 @@ echo "== 4. R36 timing of our transmission"
 app --encode "$T/f_orange.png" --mode R36 --wav-out "$T/t.wav" >/dev/null
 $PY "$HERE/analyze.py" "$T/t.wav" --lines 8 >"$T/an.txt"
 per=$(sed -n 's/.*periods ms: //p' "$T/an.txt")
-bp=$(echo $per | tr ' ' '\n' | awk '{s+=$1;n++} END{m=s/n; print (m<149.9||m>150.1)}')   # the first pulses are found 1 ms off, the mean is right
+bp=$(echo $per | tr ' ' '\n' | awk 'NR>1{s+=$1;n++} END{m=s/n; print (m<149.9||m>150.1)}')   # the first pulse is found 1 ms off (the first period is left out), the mean of the others is right
 [ "$bp" = 0 ] && ok "line period 150 ms" || bad "line period: $per"
 sep=$(sed -n 's/.*separator [0-9]* Hz \([0-9.]*\) ms.*/\1/p' "$T/an.txt")
 bs=$(echo $sep | tr ' ' '\n' | awk 'BEGIN{b=0} {if($1<4.2||$1>4.8)b=1} END{print b}')
 [ "$bs" = 0 ] && ok "separator about 4.5 ms" || bad "separator: $sep"
+
+echo "== 5. Vertical luminance resolution (alternating white and black rows)"
+$PY -c "
+from PIL import Image
+im=Image.new('RGB',(320,240),(0,0,0))
+for y in range(0,240,2):
+    for x in range(320): im.putpixel((x,y),(255,255,255))
+im.save('$T/stripes.png')"
+for m in R36 R72; do
+  app --encode "$T/stripes.png" --mode $m --wav-out "$T/st_$m.wav" >/dev/null
+  rm -rf "$T/o"; mkdir "$T/o"
+  app --batch -o "$T/o" "$T/st_$m.wav" >"$T/out.txt"
+  f=$(ls "$T/o"/*.png 2>/dev/null | head -1)
+  if [ -z "$f" ]; then bad "$m: no picture received"; continue; fi
+  d=$($PY -c "
+from PIL import Image
+import numpy as np
+a=np.asarray(Image.open('$f').convert('L')).astype(float)[40:200,40:280]
+print('%.0f'%(a[0::2].mean()-a[1::2].mean()))")
+  [ "$d" -ge 150 ] && ok "$m: even rows are $d levels brighter than odd rows" || bad "$m: rows alternate by only $d levels"
+done
 
 echo
 echo "$pass passed, $fail failed"

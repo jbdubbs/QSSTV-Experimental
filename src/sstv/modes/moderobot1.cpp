@@ -288,7 +288,7 @@ modeBase::embState modeRobot1::txSetupLine()
       return MBTXGAP;
     case 7:
       calcPixelPositionTable(YLINEEVEN,true);
-      pixelArrayPtr=yArrayPtr;
+      pixelArrayPtr=greenArrayPtr;   // the luminance of the second row of the pair (getLineY): it was the first row's again, half the vertical resolution
       return MBPIXELS;
     case 8:
       txFreq=2300.;
