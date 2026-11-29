@@ -86,8 +86,15 @@ public:
   int imagePixels() {return activeSSTVParam->numberOfPixels;}
   bool aborted() {return !abortRun;}
   bool isNarrow() {return narrow;}
+  void setVideoWidthScale(double a) {videoWidthScale=a;}   //!< the width of the video filter the pixels are read through, in times the picture filter (sstvRx)
+  void setNoiseDemod(quint16 *d) {noiseDemodPtr=d;}   //!< the demodulated signal of the narrow video filter, where the noise is measured whatever filter the pixels come from
+  unsigned int syncNoiseMeasurements() const {return syncNoiseLines;}   //!< sync pulses measured so far (see syncNoise)
+  double syncNoiseVarianceHz2() const {return syncNoiseVariance;}       //!< variance (Hz squared) of the demodulated tone in the last pulse measured
 protected:
   bool robotLevels() const;
+  //! number of sync pulses whose noise has been measured since the picture was set up, and the variance (Hz squared) of the last one (see syncNoise)
+  unsigned int syncNoiseLines;
+  double syncNoiseVariance;
   static void robotYRyBy(QRgb c,int &y,int &ry,int &by);
 	DSPFLOAT visibleLineLength;
 	esstvMode mode;
@@ -126,6 +133,13 @@ protected:
   unsigned int debugState;
   uint avgFreqGap;
   uint avgFreqGapCounter;
+  quint16 *noiseDemodPtr;
+  double videoWidthScale;
+  void holdEdges(unsigned char *a,double pixelDuration);
+  double syncNoiseSum,syncNoiseSumSq;  //!< the demodulated tone inside the sync pulse being received (it is one tone, so what moves is noise)
+  unsigned int syncNoiseCount;
+  void syncNoise(unsigned int syncEnd,quint16 noiseSample);
+  void syncNoiseEnd();
   uint separatorFreq[2]; //!< Robot 36: the tone (Hz) measured in the first and the second separator of the line pair being received (0: not measured)
 
 	DSPFLOAT txFreq;

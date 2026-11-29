@@ -1,4 +1,5 @@
 #include "filters.h"
+#include <cmath>
 #include "filter.h"
 #include "appglobal.h"
 
@@ -66,9 +67,42 @@ void syncFilter::process(FILTERPARAMTYPE *dataPtr)
 
 
 
-videoFilter::videoFilter(uint maxLength):videoFltr(filter::FTFIR,maxLength),lpFltr(filter::FTFIR,maxLength)
+videoFilter::videoFilter(uint maxLength,double scale):videoFltr(filter::FTFIR,maxLength),lpFltr(filter::FTFIR,maxLength),widthScale(scale)
 {
+  makeScaledCoefficients();
   init();
+}
+
+/**
+  \brief the coefficients of the picture filter with its response made wider by widthScale
+
+  The impulse response is compressed in time (h'(n)=a*h(c+a*(n-c)), c the centre tap, cubic interpolation: the response is a low pass of
+  about 1 kHz sampled at 12 kHz, so it is smooth), which scales its frequency response by a: the -6 dB point moves from 600 Hz to a*600 Hz.
+  The centre tap stays where it is, so the delay is that of the original filter, and the sum of the taps (the gain at the tone the filter is
+  centred on) is kept.
+*/
+
+void videoFilter::makeScaledCoefficients()
+{
+  const int n=VIDEOFIRNUMTAPS;
+  const double c=(n-1)/2.;
+  double sum=0,sum0=0;
+  for(int i=0;i<n;i++) sum0+=videoFilterCoefFIR[i];
+  for(int i=0;i<n;i++)
+    {
+      double x=c+widthScale*(i-c);                      // position in the original response
+      double v=0;
+      if(x>=1 && x<=n-3)
+        {
+          int k=(int)floor(x);
+          double t=x-k;
+          double p0=videoFilterCoefFIR[k-1],p1=videoFilterCoefFIR[k],p2=videoFilterCoefFIR[k+1],p3=videoFilterCoefFIR[k+2];
+          v=p1+0.5*t*(p2-p0+t*(2*p0-5*p1+4*p2-p3+t*(3*(p1-p2)+p3-p0)));
+        }
+      scaledCoef[i]=widthScale*v;
+      sum+=scaledCoef[i];
+    }
+  if(sum!=0) for(int i=0;i<n;i++) scaledCoef[i]*=sum0/sum;
 }
 
 videoFilter::~videoFilter()
@@ -84,7 +118,7 @@ void videoFilter::init()
   videoFltr.nZeroes=VIDEOFIRNUMTAPS-1;
   videoFltr.frCenter=VIDEOFIRCENTER;
   videoFltr.gain=VIDEOFIRGAIN;
-  videoFltr.coefZPtr=(FILTERPARAMTYPE *)videoFilterCoefFIR;
+  videoFltr.coefZPtr=(widthScale==1.0) ? (FILTERPARAMTYPE *)videoFilterCoefFIR : (FILTERPARAMTYPE *)scaledCoef;
   videoFltr.allocate();
   demodPtr=videoFltr.demodPtr;
   lpFltr.setupMatchedFilter(0,1);

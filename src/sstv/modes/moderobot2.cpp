@@ -109,6 +109,10 @@ modeBase::embState modeRobot2::rxSetupLine()
 
 void modeRobot2::showLine()
 {
+  unsigned int n=activeSSTVParam->numberOfPixels;
+  holdEdges(yArrayPtr,2*visibleLineLength/n);
+  holdEdges(redArrayPtr,visibleLineLength/n);
+  holdEdges(blueArrayPtr,visibleLineLength/n);
 	yuvConversion(yArrayPtr);
 }
 

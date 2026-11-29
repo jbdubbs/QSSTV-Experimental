@@ -28,14 +28,22 @@ private:
 class videoFilter
 {
 public:
-  videoFilter(uint maxLength);
+  /*!
+    \param widthScale 1 is the filter of the pictures (-6 dB at 600 Hz); a larger value makes the same filter wider by that factor (-6 dB at
+    600 Hz * widthScale), with the same number of taps and the same delay, so that the outputs of filters of different widths line up in time.
+    A wider filter has sharper edges and more noise (issue #213, adaptive video filter in sstvRx).
+  */
+  videoFilter(uint maxLength,double widthScale=1.0);
   ~videoFilter();
   void process(FILTERPARAMTYPE *dataPtr);
   void init();
   quint16 *demodPtr;
 private:
+  void makeScaledCoefficients();
   filter videoFltr;
   filter lpFltr;
+  double widthScale;
+  double scaledCoef[VIDEOFIRNUMTAPS];
 };
 
 class wfFilter

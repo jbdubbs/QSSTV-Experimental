@@ -7,6 +7,8 @@
 #     of the patches of the test picture are checked (check_rx.py): MMSSTV's black and white must come out black and white.
 #  3. Round trip: our own transmission decoded by our own receiver, the same check.
 #  4. R36 timing of our transmission: 150 ms line, separator about 4.5 ms (analyze.py).
+#  6. Line edges (issue #213): the first and last columns of a flat picture are the color of the picture. The video filter takes a millisecond to rise and
+#     the porch and sync tones that come after the chroma are black or blacker: the last columns of a Robot 36 picture were pure green, a ramp over six pixels.
 #  5. Vertical luminance resolution (issue #213): a picture of alternating white and black rows must come out as alternating rows. Our
 #     Robot 36 transmitter sent the luminance of the first row of every pair twice, a copy of the row above on every second row, until 2026-11-27
 #     (found by scoring our transmissions against MMSSTV's in MMSSTV's own receiver: 1.2 dB of luma PSNR).
@@ -95,6 +97,26 @@ import numpy as np
 a=np.asarray(Image.open('$f').convert('L')).astype(float)[40:200,40:280]
 print('%.0f'%(a[0::2].mean()-a[1::2].mean()))")
   [ "$d" -ge 150 ] && ok "$m: even rows are $d levels brighter than odd rows" || bad "$m: rows alternate by only $d levels"
+done
+
+echo "== 6. Line edges of a flat picture"
+for m in R36 R72 R24 BW8 BW12; do
+  for c in orange gray; do
+    case $m in BW*) [ $c = orange ] && continue;; esac
+    app --encode "$T/f_$c.png" --mode $m --wav-out "$T/e_$m.wav" >/dev/null
+    rm -rf "$T/o"; mkdir "$T/o"
+    app --batch -o "$T/o" "$T/e_$m.wav" >"$T/out.txt"
+    f=$(ls "$T/o"/*.png 2>/dev/null | head -1)
+    if [ -z "$f" ]; then bad "$m $c: no picture received"; continue; fi
+    d=$($PY -c "
+from PIL import Image
+import numpy as np
+a=np.asarray(Image.open('$f').convert('RGB')).astype(int)
+h=a.shape[0]; a=a[h//4:h*3//4]
+mid=a[:,a.shape[1]//4:a.shape[1]*3//4].mean((0,1))
+print('%.0f'%max(np.abs(a[:,:3]-mid).max(),np.abs(a[:,-6:]-mid).max()))")
+    [ "$d" -le 16 ] && ok "$m $c: first and last columns within $d of the picture" || bad "$m $c: the edge columns are $d levels off the picture"
+  done
 done
 
 echo

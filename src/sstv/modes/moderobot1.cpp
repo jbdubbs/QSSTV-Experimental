@@ -169,6 +169,10 @@ void modeRobot1::showLine()
       waitingY.assign(n,128);
       waitingR.assign(n,128);
     }
+  holdEdges(yArrayPtr,2*visibleLineLength/n);
+  holdEdges(greenArrayPtr,2*visibleLineLength/n);
+  holdEdges(redArrayPtr,visibleLineLength/n);
+  holdEdges(blueArrayPtr,visibleLineLength/n);
   lineDone(yArrayPtr,separatorFreq[0]);
   lineDone(greenArrayPtr,separatorFreq[1]);
   if(redWaiting && ((lineCounter+1)>=activeSSTVParam->numberOfDataLines)) // the last line of the picture: no blue line follows

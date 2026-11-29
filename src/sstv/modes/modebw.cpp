@@ -81,6 +81,7 @@ modeBase::embState modeBW::rxSetupLine()
 
 void modeBW::showLine()
 {
+  if(mode!=FAX480) holdEdges(greenArrayPtr,visibleLineLength/activeSSTVParam->numberOfPixels);
 	grayConversion();
 }
 

@@ -1,4 +1,6 @@
 #include "sstvrx.h"
+#include <algorithm>
+#include <cmath>
 #include <QApplication>
 #include "appglobal.h"
 #include "configparams.h"
@@ -37,6 +39,15 @@ sstvRx::sstvRx(QObject *parent) : QObject(parent),syncNarrowProc(true),syncWideP
 {
   syncFilterPtr=NULL;
   videoFilterPtr=NULL;
+  for(int k=0;k<VIDEOTRACKS-1;k++)
+    {
+      videoFilterAltPtr[k]=NULL;
+      bufferVideoDemodAlt[k]=new buffer<quint16,22>;
+    }
+  videoTrack=0;
+  noiseLinesSeen=0;
+  forcedTrack=-1;
+  if(qEnvironmentVariableIsSet("QSSTV_VIDEO_TRACK")) forcedTrack=qEnvironmentVariableIntValue("QSSTV_VIDEO_TRACK");   // tests: 0..3 a track, -2 the first only
   syncProcPtr=NULL;
   endCause="imageend";
 #ifndef QT_NO_DEBUG
@@ -65,11 +76,15 @@ void sstvRx::resetParams(bool bufferReset)
 {
   SSTVState=HUNTING;
   bufferCounter=0;
+  videoTrack=0;
+  noiseLinesSeen=0;
+  noiseVariances.clear();
   if(bufferReset)
     {
       addToLog("reset Buffers",LOGRXMAIN);
       agcVolume=0;
       bufferVideoDemod.reset();
+      for(int k=0;k<VIDEOTRACKS-1;k++) bufferVideoDemodAlt[k]->reset();
       bufferSync1200Vol.reset();
       bufferSync1900Vol.reset();
       bufferInputVol.reset();
@@ -87,6 +102,11 @@ void sstvRx::resetParams(bool bufferReset)
 sstvRx::~sstvRx()
 {
   if(videoFilterPtr!=NULL) delete videoFilterPtr;
+  for(int k=0;k<VIDEOTRACKS-1;k++)
+    {
+      if(videoFilterAltPtr[k]!=NULL) delete videoFilterAltPtr[k];
+      delete bufferVideoDemodAlt[k];
+    }
   if(syncFilterPtr !=NULL) delete syncFilterPtr;
 }
 
@@ -96,6 +116,12 @@ void sstvRx::setFilters()
     videoFilterPtr=new videoFilter(RXSTRIPE);
   else
     videoFilterPtr->init();
+  static const double scale[VIDEOTRACKS]={1.0,1.3,1.7,2.2};
+  for(int k=0;k<VIDEOTRACKS-1;k++)
+    {
+      if(videoFilterAltPtr[k]==NULL) videoFilterAltPtr[k]=new videoFilter(RXSTRIPE,scale[k+1]);
+      else videoFilterAltPtr[k]->init();
+    }
   if(syncFilterPtr==NULL) syncFilterPtr=new syncFilter(RXSTRIPE);
   else syncFilterPtr->init();
 }
@@ -112,6 +138,14 @@ void sstvRx::run(DSPFLOAT *dataPtr,DSPFLOAT *volumePtr)
     }
   videoFilterPtr->process(dataPtr);
   bufferVideoDemod.putNoCheck(videoFilterPtr->demodPtr,RXSTRIPE);
+  if(forcedTrack!=-2)
+    {
+      for(int k=0;k<VIDEOTRACKS-1;k++)
+        {
+          videoFilterAltPtr[k]->process(dataPtr);
+          bufferVideoDemodAlt[k]->putNoCheck(videoFilterAltPtr[k]->demodPtr,RXSTRIPE);
+        }
+    }
   syncFilterPtr->process(dataPtr);
   bufferSync1200Vol.putNoCheck(syncFilterPtr->detect1200Ptr,RXSTRIPE);
   bufferSync1900Vol.putNoCheck(syncFilterPtr->detect1900Ptr,RXSTRIPE);
@@ -156,22 +190,93 @@ void sstvRx::run(DSPFLOAT *dataPtr,DSPFLOAT *volumePtr)
 
 quint16 *sstvRx::modeDemodPtr()
 {
+  if(videoTrack>0 && forcedTrack!=-2) return bufferVideoDemodAlt[videoTrack-1]->readPointer();
   return bufferVideoDemod.readPointer();
+}
+
+/**
+  \brief let the mode of the picture process the stripe: it reads the pixels from the track of the video filter chosen, and measures the noise on the first
+*/
+
+modeBase::eModeBase sstvRx::processMode(unsigned int syncPos,bool goToSync,unsigned int rxPos)
+{
+  static const double widthScale[VIDEOTRACKS]={1.0,1.3,1.7,2.2};
+  syncProcPtr->currentModePtr->setNoiseDemod(bufferVideoDemod.readPointer());
+  syncProcPtr->currentModePtr->setVideoWidthScale((videoTrack>0 && forcedTrack!=-2)?widthScale[videoTrack]:1.0);
+  return syncProcPtr->currentModePtr->process(modeDemodPtr(),syncPos,goToSync,rxPos);
 }
 
 void sstvRx::demodSkip(unsigned int n)
 {
   bufferVideoDemod.skip(n);
+  if(forcedTrack!=-2) for(int k=0;k<VIDEOTRACKS-1;k++) bufferVideoDemodAlt[k]->skip(n);
 }
 
 void sstvRx::demodRewind(unsigned int n)
 {
   bufferVideoDemod.rewind(n);
+  if(forcedTrack!=-2) for(int k=0;k<VIDEOTRACKS-1;k++) bufferVideoDemodAlt[k]->rewind(n);
 }
 
 void sstvRx::demodSetReadIndex(unsigned int idx)
 {
   bufferVideoDemod.setReadIndex(idx);
+  if(forcedTrack!=-2) for(int k=0;k<VIDEOTRACKS-1;k++) bufferVideoDemodAlt[k]->setReadIndex(idx);
+}
+
+/**
+  \brief the modes whose pictures are limited by the picture filter, and are read from the track of the width that fits the noise
+
+  Robot 36 sends 3600 pixels a second (the picture filter, -6 dB at 600 Hz, takes 0.85 ms to rise: three pixels of it), so a clean signal is
+  sharper with a wider filter (3 dB of luma PSNR at 25 dB SNR and more, issue #213); the noise decides how wide it may be. Other modes are
+  left as they are until their layout has been checked with the wider filters.
+*/
+
+bool sstvRx::adaptiveFilterMode(esstvMode m)
+{
+  return m==R24 || m==R36 || m==R72 || m==BW8 || m==BW12;
+}
+
+// The noise (rms of the demodulated sync tone, in Hz, measured with the narrow filter) below which the next wider track is better, from the
+// luma PSNR of Robot 36 and 72 at SNRs from 5 to 30 dB with each track forced (tests/adaptivefilter): the two modes cross over at 175-185 Hz
+// (track 0 to 1, SNR 13 dB), 95-125 Hz (1 to 2, 18 dB) and 68 Hz (2 to 3, 22 dB). A track is used where sigma is below its bound.
+static const double videoTrackBound[VIDEOTRACKS-1]={180,110,68};
+
+/**
+  \brief choose the video filter track for the picture being received from the noise on its sync pulses
+*/
+
+void sstvRx::updateVideoTrack()
+{
+  int want=0;
+  if(forcedTrack==-2 || syncProcPtr==NULL || syncProcPtr->currentModePtr==NULL || !adaptiveFilterMode(syncProcPtr->getMode()))
+    {
+      videoTrack=0;
+      return;
+    }
+  if(forcedTrack>=0) videoTrack=forcedTrack<VIDEOTRACKS?forcedTrack:VIDEOTRACKS-1;      // tests
+  modeBase *m=syncProcPtr->currentModePtr;
+  unsigned int lines=m->syncNoiseMeasurements();
+  if(lines<noiseLinesSeen) noiseLinesSeen=0;       // the picture was set up again (a new clock): its lines come again, the noise history stays
+  if(lines==noiseLinesSeen) return;
+  noiseLinesSeen=lines;
+  noiseVariances.push_back(m->syncNoiseVarianceHz2());
+  if(noiseVariances.size()>7) noiseVariances.erase(noiseVariances.begin());
+  if(noiseVariances.size()<3) return;              // a few pulses first (the picture starts with the narrow filter)
+  std::vector<double> v=noiseVariances;
+  std::sort(v.begin(),v.end());
+  double sigma=sqrt(v[v.size()/2]);                 // the median: a burst of QRN in one pulse does not count
+  want=videoTrack;
+  if(forcedTrack>=0) want=forcedTrack<VIDEOTRACKS?forcedTrack:VIDEOTRACKS-1;      // tests: the noise is measured and logged, the track is the one asked for
+  else
+  while(want<VIDEOTRACKS-1 && sigma<videoTrackBound[want]*0.9) want++;
+  if(forcedTrack<0) while(want>0 && sigma>videoTrackBound[want-1]*1.1) want--;
+  if(rxTraceOn())
+    {
+      rxTrace("VIDEOFILTER",QString("%1\tmode=%2\tline=%3\tsigma_hz=%4\ttrack=%5\tchanged=%6").arg(syncProcPtr->sampleCounter/(double)SAMPLERATE,0,'f',2)
+              .arg(getSSTVModeNameShort(syncProcPtr->getMode())).arg(lines).arg(sigma,0,'f',1).arg(want).arg(want!=videoTrack?1:0));
+    }
+  videoTrack=want;
 }
 
 void sstvRx::advanceBuffers()
@@ -252,6 +357,7 @@ void sstvRx::process()
     {
       switchState(SYNCLOST);
     }
+  updateVideoTrack();
   switch (SSTVState)
     {
     case HUNTING:
@@ -267,6 +373,9 @@ void sstvRx::process()
       lastModeLongStr=getSSTVModeNameLong(syncProcPtr->getMode());
       QApplication::postEvent( dispatcherPtr, stce );  // Qt will delete it when done
       // fallthrough for first processing
+      videoTrack=0;                // a new picture starts with the narrow filter until its sync pulses say how noisy it is
+      noiseLinesSeen=0;
+      noiseVariances.clear();
       switchState(SLANTADJUST); // for logging
       // clear the call received via fskID
       emit (resetCall());
@@ -282,7 +391,7 @@ void sstvRx::process()
       syncProcPtr->sampleCounter=block*RXSTRIPE;
       syncProcPtr->currentModePtr->setRxSampleCounter(syncProcPtr->sampleCounter);
       syncProcPtr->currentModePtr->redrawFast(true);
-      if(syncProcPtr->currentModePtr->process(modeDemodPtr(),syncPosition-syncProcPtr->sampleCounter,true,syncProcPtr->sampleCounter)!=modeBase::MBRUNNING)
+      if(processMode(syncPosition-syncProcPtr->sampleCounter,true,syncProcPtr->sampleCounter)!=modeBase::MBRUNNING)
         {
           endCause="imageend";
           switchState(END);
@@ -302,7 +411,7 @@ void sstvRx::process()
           demodSkip(RXSTRIPE);
           syncProcPtr->sampleCounter+=RXSTRIPE;
           //          addToLog(QString("loop readIndex: %1,syncProcPtr->sampleCounter: %2").arg(rxHoldingBuffer.getReadIndex()).arg(syncProcPtr->sampleCounter),LOGRXFUNC);
-          syncProcPtr->currentModePtr->process(modeDemodPtr(),0,false,syncProcPtr->sampleCounter);
+          processMode(0,false,syncProcPtr->sampleCounter);
           //      scopeViewerData->addData(SCDATA2,bufferVideoDemod.readPointer(),syncProcPtr->sampleCounter,RXSTRIPE);
 #ifndef QT_NO_DEBUG
           scopeViewerData->addData(SCDATA3,syncProcPtr->currentModePtr->debugStatePtr,syncProcPtr->sampleCounter,RXSTRIPE);
@@ -333,7 +442,7 @@ void sstvRx::process()
         }
       else
         {
-          if(syncProcPtr->currentModePtr->process(modeDemodPtr(),0,false,syncProcPtr->sampleCounter)!=modeBase::MBRUNNING)
+          if(processMode(0,false,syncProcPtr->sampleCounter)!=modeBase::MBRUNNING)
             {
               endCause="imageend";
               switchState(END);
@@ -385,14 +494,14 @@ void sstvRx::process()
                 demodSetReadIndex(bufferIdx);
                 while(bufferVideoDemod.getReadIndex()!=currentIdx)
                   {
-                    if(syncProcPtr->currentModePtr->process(modeDemodPtr(),0,false,syncProcPtr->sampleCounter)==modeBase::MBENDOFIMAGE)
+                    if(processMode(0,false,syncProcPtr->sampleCounter)==modeBase::MBENDOFIMAGE)
                       {
                         endCause="imageend";
                         switchState(END);
                       }
                     demodSkip(RXSTRIPE);
                   }
-                if(syncProcPtr->currentModePtr->process(modeDemodPtr(),0,false,syncProcPtr->sampleCounter)==modeBase::MBENDOFIMAGE)
+                if(processMode(0,false,syncProcPtr->sampleCounter)==modeBase::MBENDOFIMAGE)
                   {
                     endCause="imageend";
                     switchState(END);

@@ -48,6 +48,12 @@ const QString stateStr[modeBase::MBTXGAPROBOT+1]=
 
 modeBase::modeBase(esstvMode m, unsigned int len, bool tx, bool narrowMode)
 {
+  noiseDemodPtr=NULL;
+  videoWidthScale=1.0;
+  syncNoiseLines=0;
+  syncNoiseVariance=0;
+  syncNoiseSum=syncNoiseSumSq=0;
+  syncNoiseCount=0;
   mode=m;
   narrow=narrowMode;
   if(narrow)
@@ -155,6 +161,9 @@ void modeBase::init(DSPFLOAT clk)
   activeSSTVParam->pixelDuration=visibleLineLength/(double)activeSSTVParam->numberOfPixels;
   avgSample=0;
   avgSampleCounter=0;
+  syncNoiseLines=0;
+  syncNoiseSum=syncNoiseSumSq=0;
+  syncNoiseCount=0;
   isRunning=false;
   //  if(transmit)
   //    {
@@ -175,6 +184,77 @@ void modeBase::redrawFast(bool r)
       lineDisplayEvent *ce= new lineDisplayEvent(displayLineCounter);
       QApplication::postEvent( dispatcherPtr, ce );  // Qt will delete it when done
     }
+}
+
+/**
+  \brief the pixels at the two ends of a line of the picture are what the video filter makes of the tone of the picture and the tones round it
+
+  The video filter takes about a millisecond to rise (less, in a wider filter), and what is before and after the part of a line that holds the
+  picture is the porch, the sync pulse or a separator, at 1200 to 1500 Hz, which is black or blacker than black. The first and last pixels of
+  a line are therefore pulled toward black, and where the chroma of Robot ends, both chroma values toward zero: the last pixels are green
+  (a column of pure green and a ramp over six pixels in Robot 36, issue #213). The pixels the filter has reached into (EDGEHOLDMS, shorter the
+  wider the filter) are replaced by the mean of the two pixels next to them that it has not. In a simulation of the filter on a line end
+  this is the most accurate (3 levels of 255 against 26 for what comes out of the filter) and the one that does not depend on knowing the
+  end of the line to better than the timing of the picture allows; the alternatives (undoing the known step to the porch, the filter
+  truncated at the end, a short filter for the last pixels) were less accurate, or much worse when the end is a few samples off.
+  \param a the n pixels of a line
+  \param pixelDuration the duration of a pixel (samples)
+*/
+
+#define EDGEHOLDMS 1.0
+
+void modeBase::holdEdges(unsigned char *a,double pixelDuration)
+{
+  unsigned int n=activeSSTVParam->numberOfPixels;
+  if(pixelDuration<=0 || n<16) return;
+  unsigned int k=(unsigned int)ceil(EDGEHOLDMS*SAMPLERATE/1000./(videoWidthScale*pixelDuration));
+  if(k<1) k=1;
+  if(k>8) k=8;
+  if(k>n/8) k=n/8;
+  unsigned char l=(unsigned char)((a[k]+a[k+1]+1)/2);
+  unsigned char r=(unsigned char)((a[n-1-k]+a[n-2-k]+1)/2);
+  for(unsigned int i=0;i<k;i++)
+    {
+      a[i]=l;
+      a[n-1-i]=r;
+    }
+}
+
+/**
+  \brief noise of the demodulated signal, measured on the sync pulses
+
+  A sync pulse is one tone (1200 Hz) for several milliseconds, so what the demodulator output does inside it is noise (the filter's own
+  rise and fall at the two ends are left out: SYNCNOISETRIMMS, which also covers the delay between the mode's time line and the signal).
+  The variance of the samples says how noisy the signal is in the units of the picture (Hz), whatever the cause (noise, QRN, fading); the
+  receiver chooses the bandwidth of its video filter by it (sstvRx).
+  \param syncEnd the sample counter where the pulse ends
+*/
+
+#define SYNCNOISETRIMMS 2.0
+#define SYNCNOISEMINSAMPLES 16
+
+void modeBase::syncNoise(unsigned int syncEnd,quint16 noiseSample)
+{
+  double trim=SYNCNOISETRIMMS*SAMPLERATE/1000.;
+  double first=(double)syncEnd-syncDuration+trim;
+  double last=(double)syncEnd-trim;
+  if((double)sampleCounter<first || (double)sampleCounter>=last) return;
+  syncNoiseSum+=noiseSample;
+  syncNoiseSumSq+=(double)noiseSample*noiseSample;
+  syncNoiseCount++;
+}
+
+void modeBase::syncNoiseEnd()
+{
+  if(syncNoiseCount>=SYNCNOISEMINSAMPLES)
+    {
+      double n=syncNoiseCount;
+      double var=(syncNoiseSumSq-syncNoiseSum*syncNoiseSum/n)/(n-1.);
+      syncNoiseVariance=var<0?0:var;
+      syncNoiseLines++;
+    }
+  syncNoiseSum=syncNoiseSumSq=0;
+  syncNoiseCount=0;
 }
 
 modeBase::eModeBase modeBase::process(quint16 *demod,unsigned int syncPos,bool goToSync,unsigned int rxPos)
@@ -242,9 +322,11 @@ modeBase::eModeBase modeBase::process(quint16 *demod,unsigned int syncPos,bool g
             }
           break;
         case MBSYNC:
+          syncNoise(syncPosition,noiseDemodPtr?noiseDemodPtr[i]:sample);
           if(sampleCounter>=syncPosition)
             {
               //    addToLog(QString("modebase:mbsync =%1").arg(sampleCounter+rxSampleCounter),LOGMODES);
+              syncNoiseEnd();
               switchState(MBSETUPLINE);
             }
           break;

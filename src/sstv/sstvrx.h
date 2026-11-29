@@ -2,6 +2,7 @@
 #define SSTVRX_H
 
 #include <QObject>
+#include <vector>
 #include "appdefs.h"
 #include "buffermanag.h"
 #include "syncprocessor.h"
@@ -10,9 +11,11 @@
 
 extern int minCompletion;
 
+#define VIDEOTRACKS 4      // video filters of different width (1, 1.3, 1.7 and 2.2 times the picture filter), see sstvRx
 
 
-class modeBase;
+
+#include "modes/modebase.h"
 
 class syncFilter;
 class videoFilter;
@@ -56,6 +59,9 @@ private:
   void advanceBuffers();
   void rewindBuffers(uint rlen);
   quint16 *modeDemodPtr();
+  void updateVideoTrack();
+  modeBase::eModeBase processMode(unsigned int syncPos,bool goToSync,unsigned int rxPos);
+  static bool adaptiveFilterMode(esstvMode m);
   void demodSkip(unsigned int n);
   void demodRewind(unsigned int n);
   void demodSetReadIndex(unsigned int idx);
@@ -73,6 +79,15 @@ private:
 
   syncFilter *syncFilterPtr;
   videoFilter *videoFilterPtr;
+  // The picture filter of the first track (bufferVideoDemod) is narrow, for noise; the same demodulator with wider filters (VIDEOTRACKS-1 more
+  // tracks) has sharper edges and more noise. A picture of a mode that adaptiveFilterMode() says is limited by the filter is read from the
+  // track that fits the noise measured on its sync pulses (updateVideoTrack). Sync detection always uses the first track.
+  videoFilter *videoFilterAltPtr[VIDEOTRACKS-1];
+  buffer<quint16,22> *bufferVideoDemodAlt[VIDEOTRACKS-1];
+  int videoTrack;                    // the track the picture is read from now
+  int forcedTrack;                   // >=0: always this track (tests), -1: adaptive, -2: the first track only (no wider filters are run)
+  unsigned int noiseLinesSeen;
+  std::vector<double> noiseVariances;  // the variances (Hz squared) of the last sync pulses, the median of them is the noise
   eSSTVState SSTVState;
   unsigned int bufferCounter;
   QString lastUsedModeStr;
