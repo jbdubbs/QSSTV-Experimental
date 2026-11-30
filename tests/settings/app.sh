@@ -34,4 +34,9 @@ echo "== the same with JPEG2000, the default picture encoding (its size range co
 run "$SCRATCH/home-jp2" set jp2
 echo
 run "$SCRATCH/home-jp2" check jp2
+echo
+echo "== a settings file with RX/sensitivity out of range (issue #221)"
+mkdir -p "$SCRATCH/home-bad1" "$SCRATCH/home-bad2"
+run "$SCRATCH/home-bad1" badsens 99
+run "$SCRATCH/home-bad2" badsens -5
 exit $rc

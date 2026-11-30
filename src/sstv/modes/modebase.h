@@ -92,6 +92,7 @@ public:
   double syncNoiseVarianceHz2() const {return syncNoiseVariance;}       //!< variance (Hz squared) of the demodulated tone in the last pulse measured
 protected:
   bool robotLevels() const;
+  QRgb *rxRow(); // the scan line of the picture row displayLineCounter, or NULL when that row is not in the picture (#221)
   //! number of sync pulses whose noise has been measured since the picture was set up, and the variance (Hz squared) of the last one (see syncNoise)
   unsigned int syncNoiseLines;
   double syncNoiseVariance;

@@ -125,6 +125,7 @@ void rxWidget::readSettings()
   autoSlantAdjust=qSettings.value("autoSlantAdjust",uiMode::qml()).toBool();
   autoSave=qSettings.value("autoSave",true).toBool();
   sensitivity=qSettings.value("sensitivity",1).toInt();
+  if(sensitivity<0 || sensitivity>=NUMBEROFSENSITIVITIES) sensitivity=1;   // an index into a table: a damaged settings file must not read past it (#221)
   sstvModeIndexRx=(esstvMode)qSettings.value("sstvModeIndexRx",0).toInt();
   defaultImageFormat=qSettings.value("defaultImageFormat","png").toString();
   if(ui->defaultImageFormatComboBox->findText(defaultImageFormat)<0) defaultImageFormat="png"; // saved format no longer offered

@@ -427,10 +427,32 @@ void modeBase::showLine()
   Combine  R, G and B arrays (like in Martin mode) into the rxImage and advances the displayCounter
 */
 
+/**
+  \brief the scan line the next received row is written to
+
+  A mode counts its rows itself, and a noisy or hostile transmission can make it count more than the picture has: the row is only
+  handed out when it is inside the picture and as wide as the mode says (a write past the image is memory corruption, #221).
+  The caller still counts the row, so the end of the picture is found as before.
+*/
+
+QRgb *modeBase::rxRow()
+{
+  QImage *im=rxWidgetPtr->getImageViewerPtr()->getDisplayedImage();
+  if(im==NULL || im->isNull()) return NULL;
+  if(displayLineCounter>=activeSSTVParam->numberOfDisplayLines) return NULL;
+  if((int)displayLineCounter>=im->height() || (int)activeSSTVParam->numberOfPixels>im->width()) return NULL;
+  return rxWidgetPtr->getImageViewerPtr()->getScanLineAddress(displayLineCounter);
+}
+
 void modeBase::combineColors()
 {
   unsigned int i;
-  QRgb *pixelArray=rxWidgetPtr->getImageViewerPtr()->getScanLineAddress(displayLineCounter);
+  QRgb *pixelArray=rxRow();
+  if(pixelArray==NULL)
+    {
+      displayLineCounter++;
+      return;
+    }
   for(i=0;i<activeSSTVParam->numberOfPixels;i++)
     {
       pixelArray[i]=qRgb(redArrayPtr[i],greenArrayPtr[i],blueArrayPtr[i]);
@@ -480,7 +502,12 @@ void modeBase::robotYRyBy(QRgb c,int &y,int &ry,int &by)
 void modeBase::grayConversion()
 {
   unsigned int i;
-  QRgb *pixelArray=rxWidgetPtr->getImageViewerPtr()->getScanLineAddress(displayLineCounter);
+  QRgb *pixelArray=rxRow();
+  if(pixelArray==NULL)
+    {
+      displayLineCounter++;
+      return;
+    }
   bool robot=robotLevels();
   for(i=0;i<activeSSTVParam->numberOfPixels;i++)
     {
@@ -510,7 +537,12 @@ void modeBase::yuvConversion(const unsigned char *array,const unsigned char *red
 {
   unsigned int i;
   int r,g,b;
-  QRgb *pixelArray=rxWidgetPtr->getImageViewerPtr()->getScanLineAddress(displayLineCounter);
+  QRgb *pixelArray=rxRow();
+  if(pixelArray==NULL)
+    {
+      displayLineCounter++;
+      return;
+    }
   bool robot=robotLevels();
   for (i=0;i<activeSSTVParam->numberOfPixels;i++)
     {

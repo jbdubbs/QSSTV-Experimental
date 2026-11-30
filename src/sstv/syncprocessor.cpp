@@ -88,7 +88,6 @@ static unsigned int pulsePosition(const ssyncEntry &e,bool narrow,esstvMode m,un
 #define MAXSYNCWIDTHRATIO 2
 
 
-#define NUMBEROFSENSITIVITIES 4
 #define OUTOFSYNCEXTRALINES 4 // lines after the expected end of the picture that are still waited for (the end is an estimate)
 
 // What noise can and cannot do to a picture it started (issue #135). On a busy band 15 or so pulses a second pass the width test,
@@ -321,6 +320,7 @@ void syncProcessor::init()
   syncArray[0].init();
   retraceFlag=false;
   syncState=SYNCOFF;
+  if(sensitivity<0 || sensitivity>=NUMBEROFSENSITIVITIES) sensitivity=1; // an index into sensitivityArray, and it comes from the settings file (#221)
   displaySyncEvent* ce;
   ce = new displaySyncEvent(0); // reset sync vuMeter
   QApplication::postEvent(dispatcherPtr, ce);
@@ -614,6 +614,7 @@ bool syncProcessor::validateSync()
       break;
 
     }
+    if(syncArrayIndex+1>=MAXSYNCENTRIES) dropTop(); // checkSyncArray() keeps the index below the end already; this one makes it certain (#221)
     syncArrayIndex++;
     syncArray[syncArrayIndex].init();
   }

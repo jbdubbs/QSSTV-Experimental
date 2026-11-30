@@ -212,10 +212,14 @@ void sstvRx::demodSkip(unsigned int n)
   if(forcedTrack!=-2) for(int k=0;k<VIDEOTRACKS-1;k++) bufferVideoDemodAlt[k]->skip(n);
 }
 
+// The stripes are read in one piece from readPointer(), so the read index must stay a multiple of RXSTRIPE: a rewind is rounded down to
+// whole stripes (all the callers already give whole stripes), and one that the buffer refuses is logged instead of going unnoticed (#221).
 void sstvRx::demodRewind(unsigned int n)
 {
-  bufferVideoDemod.rewind(n);
-  if(forcedTrack!=-2) for(int k=0;k<VIDEOTRACKS-1;k++) bufferVideoDemodAlt[k]->rewind(n);
+  n-=n%RXSTRIPE;
+  bool ok=bufferVideoDemod.rewind(n);
+  if(forcedTrack!=-2) for(int k=0;k<VIDEOTRACKS-1;k++) ok=bufferVideoDemodAlt[k]->rewind(n) && ok;
+  if(!ok) addToLog(QString("rewind of %1 samples refused by the buffer").arg(n),LOGRXFUNC);
 }
 
 void sstvRx::demodSetReadIndex(unsigned int idx)
@@ -292,6 +296,7 @@ void sstvRx::advanceBuffers()
 
 void sstvRx::rewindBuffers(uint rlen)
 {
+  rlen-=rlen%RXSTRIPE;   // whole stripes, as demodRewind() does
   syncWideProc.sampleCounter-=rlen;
   syncNarrowProc.sampleCounter-=rlen;
   demodRewind(rlen);
@@ -385,6 +390,11 @@ void sstvRx::process()
 //      ri=bufferVideoDemod.getReadIndex();
 //      addToLog(QString("rxFunctions: sampleCounterLatch= %1,readIndex=%2").arg(sampleCounterLatch).arg(ri),LOGRXFUNC);
       block=(syncPosition)/RXSTRIPE;
+      if(block*RXSTRIPE>syncProcPtr->sampleCounter) // a sync position in the future would make the rewind a huge unsigned number (#221)
+        {
+          addToLog(QString("slant adjust: sync position %1 is beyond the sample counter %2").arg(syncPosition).arg(syncProcPtr->sampleCounter),LOGRXFUNC);
+          block=syncProcPtr->sampleCounter/RXSTRIPE;
+        }
       demodRewind(syncProcPtr->sampleCounter-block*RXSTRIPE);
 //      ri=bufferVideoDemod.getReadIndex();
       //      addToLog(QString("sc_rewind: block=%1,new readIndex= %2").arg(block).arg(ri),LOGRXFUNC);

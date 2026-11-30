@@ -1,5 +1,7 @@
 // The Transmit and Receive tab settings in the REAL application objects (main window, TX tab, RX tab), offscreen (issue #149):
 //   app <scratch-dir> set|check|gone [jp2]
+//   app <scratch-dir> badsens <value>   the settings file holds RX/sensitivity=<value> (out of range): the receiver must end up on a row
+//                                       of the sensitivity table (issue #221)
 // "set" changes the settings the way a user does, waits for the program to save them and ends WITHOUT a clean quit (_exit: no
 // closeEvent, no writeSettings(), like a Windows shutdown with the program open, End Task or a crash); "check" is the next start.
 // "gone" is a start after the selected template was deleted; "jp2" runs the DRM size with JPEG2000 (the default encoding) instead of AVIF.
@@ -78,6 +80,7 @@ int main(int argc, char **argv)
   const bool setPhase = QString(argv[2]) == "set";
   const bool gonePhase = QString(argv[2]) == "gone";
   const bool jp2 = argc > 3 && QString(argv[3]) == "jp2";
+  const bool badSens = QString(argv[2]) == "badsens";
   qputenv("HOME", scratch.toLocal8Bit());
   qputenv("XDG_CONFIG_HOME", (scratch + "/config").toLocal8Bit());
   qputenv("XDG_DATA_HOME", (scratch + "/data").toLocal8Bit());
@@ -95,6 +98,7 @@ int main(int argc, char **argv)
     qs.setValue("update/asked", true);
     qs.setValue("update/autoCheck", false);
     qs.setValue("appimage/integrationAsked", true);
+    if (badSens) qs.setValue("RX/sensitivity", argc > 3 ? atoi(argv[3]) : 99);
   }
   // templates: the TX tab lists the templates of the templates folder, sorted by path (the gallery drops what it cannot open)
   const QString templatesDir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/" + APPNAME + "/templates/";
@@ -139,6 +143,13 @@ int main(int argc, char **argv)
   QSlider *sizeSlider = txw->findChild<QSlider *>("sizeSlider");
   QComboBox *interleave = txBox("drmTxInterleaveComboBox"), *protection = txBox("drmTxProtectionComboBox");
   QComboBox *robMode = txBox("drmTxModeComboBox"), *reedSolomon = txBox("drmTxReedSolomonComboBox"), *templates = txBox("templatesComboBox");
+
+  if (badSens) {
+    printf("== RX/sensitivity=%d in the settings file\n", argc > 3 ? atoi(argv[3]) : 99);
+    check(::sensitivity >= 0 && ::sensitivity < NUMBEROFSENSITIVITIES, QString("the sensitivity in use is a row of the table (%1)").arg(::sensitivity));
+    check(rxMode && sensitivity && sensitivity->currentIndex() >= 0 && sensitivity->currentIndex() < NUMBEROFSENSITIVITIES, "and the box shows one of the settings");
+    finish();
+  }
 
   printf("== the tabs\n");
   check(mode && framing && drmFraming && grid && drmGrid && profile && qam && bandwidth && encoding && vox && cw && hybrid && useTemplate && txTabs,
