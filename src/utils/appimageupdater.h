@@ -26,6 +26,9 @@ public:
   static bool parseProgress(const QString &line,double &percent,double &doneMiB,double &totalMiB);
   //! the path after "New file created:" in the tool's output, or empty
   static QString parseNewFile(const QString &output);
+  //! true when path is a file that the update may have made: an existing .AppImage in the folder of the running one (#221: the
+  //! name comes from the update server, through the tool, and the program starts the file it names)
+  static bool acceptNewFile(const QString &path,const QString &currentAppImage);
 
 signals:
   void progress(double percent,double doneMiB,double totalMiB);

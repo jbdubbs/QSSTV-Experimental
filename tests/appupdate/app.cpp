@@ -92,10 +92,13 @@ int main(int argc, char **argv)
   const QString oldApp = scratch + "/old.AppImage", newApp = scratch + "/new.AppImage", marker = scratch + "/started";
   writeScript(oldApp, "exit 0\n");
   writeScript(newApp, "echo started > '" + marker + "'\n");
+  const QString otherApp = scratch + "/elsewhere/new.AppImage";   // a file the tool names outside the folder of the running AppImage
+  QDir().mkpath(scratch + "/elsewhere");
+  writeScript(otherApp, "echo started > '" + marker + "'\n");
   const QString toolDir = scratch + "/bin";
   QDir().mkpath(toolDir);
   const QString toolMode = scratch + "/mode";
-  // mode file: ok | fail | slow
+  // mode file: ok | fail | slow | elsewhere
   writeScript(toolDir + "/appimageupdatetool",
               "mode=$(cat '" + toolMode + "')\n"
               "echo 'Starting update...' >&2\n"
@@ -104,6 +107,7 @@ int main(int argc, char **argv)
               "[ \"$mode\" = slow ] && sleep 30\n"
               "echo\n"
               "if [ \"$mode\" = fail ]; then echo 'Error: could not download the control file' >&2; exit 2; fi\n"
+              "if [ \"$mode\" = elsewhere ]; then echo 'Update successful. New file created: " + otherApp + "' >&2; exit 0; fi\n"
               "echo 'Update successful. New file created: " + newApp + "' >&2\n"
               "exit 0\n");
   qputenv("APPIMAGE", oldApp.toLocal8Bit());
@@ -127,6 +131,14 @@ int main(int argc, char **argv)
   check(!appImageUpdater::parseProgress("zsync2: checksum matches OK", p, d, t), "another line is not progress");
   check(appImageUpdater::parseNewFile("x\nUpdate successful. New file created: /a b/new.AppImage\n") == "/a b/new.AppImage", "the new file, with a space in the path");
   check(appImageUpdater::parseNewFile("Update successful.\n").isEmpty(), "no new file named");
+  // #221: the file the tool names is started, so it must be an AppImage in the folder of the running one
+  check(appImageUpdater::acceptNewFile(newApp, oldApp), "a new AppImage next to the running one is accepted");
+  check(appImageUpdater::acceptNewFile(oldApp, oldApp), "an update in place is accepted");
+  check(!appImageUpdater::acceptNewFile(otherApp, oldApp), "an AppImage in another folder is refused");
+  check(!appImageUpdater::acceptNewFile(scratch + "/sub/../elsewhere/new.AppImage", oldApp), "so is one reached through ..");
+  check(!appImageUpdater::acceptNewFile(scratch + "/missing.AppImage", oldApp), "a file that is not there is refused");
+  check(!appImageUpdater::acceptNewFile("/bin/sh", oldApp), "a program that is not an AppImage is refused");
+  check(!appImageUpdater::acceptNewFile(QString(), oldApp) && !appImageUpdater::acceptNewFile(newApp, QString()), "and empty names");
 
   globalInit();
   mainWindowPtr = new mainWindow;
@@ -185,6 +197,15 @@ int main(int argc, char **argv)
   const QString m = box("The update failed");
   check(m.contains("could not download the control file"), "with the last line of the tool");
   check(m.contains("releases"), "and where to get it by hand");
+  QTest::qWait(1500);
+  check(!QFile::exists(marker) && !mainWindowPtr->quitting, "nothing was started");
+  reset();
+
+  printf("\n== the tool names a file outside the folder of the running AppImage\n");
+  reset(); setMode("elsewhere");
+  mainWindowPtr->startAppImageUpdate();
+  check(waitFor([&] { return !box("The update failed").isEmpty(); }, 10000), "a message says the update failed");
+  check(box("The update failed").contains("not an AppImage next to this one"), "and why");
   QTest::qWait(1500);
   check(!QFile::exists(marker) && !mainWindowPtr->quitting, "nothing was started");
   reset();

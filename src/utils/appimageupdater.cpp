@@ -1,5 +1,7 @@
 #include "appimageupdater.h"
 #include "appimageintegration.h"
+#include <QDir>
+#include <QFileInfo>
 #include <QRegularExpression>
 
 appImageUpdater::appImageUpdater(QObject *parent) : QObject(parent)
@@ -59,6 +61,17 @@ QString appImageUpdater::parseNewFile(const QString &text)
   return m.hasMatch() ? m.captured(1) : QString();
 }
 
+bool appImageUpdater::acceptNewFile(const QString &path,const QString &currentAppImage)
+{
+  if(path.isEmpty() || currentAppImage.isEmpty()) return false;
+  const QFileInfo f(path),cur(currentAppImage);
+  if(!f.isFile()) return false;
+  if(f.canonicalFilePath()==cur.canonicalFilePath()) return true;   // an update in place (the file may have another name than *.AppImage)
+  if(f.suffix().compare(QLatin1String("AppImage"),Qt::CaseInsensitive)!=0) return false;
+  const QString dir=f.absoluteDir().canonicalPath(),curDir=cur.absoluteDir().canonicalPath();
+  return !dir.isEmpty() && dir==curDir;
+}
+
 void appImageUpdater::readOutput()
 {
   pending+=process.readAll();
@@ -97,6 +110,11 @@ void appImageUpdater::processFinished(int exitCode,QProcess::ExitStatus status)
     {
       QString path=parseNewFile(output);
       if(path.isEmpty()) path=appImage;   // an update in place names no new file
+      else if(!acceptNewFile(path,appImage))
+        {
+          emitFinished(false,QString(),tr("The update tool named a file that is not an AppImage next to this one: %1").arg(path));
+          return;
+        }
       emitFinished(true,path,QString());
       return;
     }
