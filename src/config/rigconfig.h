@@ -22,6 +22,7 @@ public:
   void readSettings();
   void writeSettings();
   void getParams();
+  void applyXmlRpc();
   void setParams();
 
 public slots:

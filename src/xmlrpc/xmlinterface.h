@@ -25,6 +25,7 @@ class xmlInterface : public QObject
 public:
   explicit xmlInterface(QObject *parent = 0);
   void activatePTT(bool b);
+  void setServerEnabled(bool enable,int port); // starts or stops the XML-RPC server (#220)
 
   
 public slots:
@@ -46,6 +47,7 @@ public slots:
 
 private:
   MaiaXmlRpcServer *rpcServer;
+  int serverPort;
   void log(QString cmd,QString t);
   void log(QString cmd, QVariantList t);
   sxmlInfo rigInfo;

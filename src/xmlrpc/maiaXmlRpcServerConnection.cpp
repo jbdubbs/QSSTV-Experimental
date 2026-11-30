@@ -28,6 +28,11 @@
 #include "maiaXmlRpcServerConnection.h"
 #include "maiaXmlRpcServer.h"
 #include "appglobal.h"
+#include <QTimer>
+
+// the largest request the server reads (#220): a call is a few hundred bytes
+#define MAX_HEADER_BYTES 16384
+#define MAX_BODY_BYTES 65536
 
 MaiaXmlRpcServerConnection::MaiaXmlRpcServerConnection(QTcpSocket *connection, QObject* parent) : QObject(parent)
 {
@@ -35,6 +40,8 @@ MaiaXmlRpcServerConnection::MaiaXmlRpcServerConnection(QTcpSocket *connection, Q
   clientConnection = connection;
   connect(clientConnection, SIGNAL(readyRead()), this, SLOT(readFromSocket()));
   connect(clientConnection, SIGNAL(disconnected()), this, SLOT(slotDisconnect()));
+  // a client that does not finish its request is dropped (#220)
+  QTimer::singleShot(30000, this, SLOT(slotDisconnect()));
 }
 
 MaiaXmlRpcServerConnection::~MaiaXmlRpcServerConnection()
@@ -46,6 +53,7 @@ MaiaXmlRpcServerConnection::~MaiaXmlRpcServerConnection()
 
 void MaiaXmlRpcServerConnection::slotDisconnect()
 {
+  clientConnection->abort();
   deleteLater();
 }
 
@@ -55,8 +63,14 @@ void MaiaXmlRpcServerConnection::readFromSocket()
 
   while(clientConnection->canReadLine() && !header)
     {
-      lastLine = clientConnection->readLine();
+      lastLine = clientConnection->readLine(4096);
       headerString += lastLine;
+      if(headerString.size()>MAX_HEADER_BYTES)
+        {
+          errorOut() << "Header too long";
+          slotDisconnect();
+          return;
+        }
       if(lastLine == "\r\n") { /* http header end */
           header = new QHttpRequestHeader(headerString);
           if(!header->isValid())
@@ -75,6 +89,12 @@ void MaiaXmlRpcServerConnection::readFromSocket()
             {
               /* return fault */
               errorOut() << "No Content Length";
+              return;
+            }
+          else if(header->contentLength()>MAX_BODY_BYTES)
+            {
+              errorOut() << "Request too long";
+              slotDisconnect();
               return;
             }
         }

@@ -4,12 +4,29 @@
 xmlInterface::xmlInterface(QObject *parent) : QObject(parent)
 {
   rigInfo.trxState="RX";
-#ifdef Q_OS_ANDROID
-  // Nothing on a phone drives this fldigi/flrig style interface, and the server listens on every network
-  // interface without authentication: it is not started. The getters still answer from rigInfo.
   rpcServer=nullptr;
+  serverPort=0;
+}
+
+// The fldigi/flrig style server listens only while the "Enable XML-RPC" rig setting is on (#220: it used to listen on every
+// interface, in every mode, from the start, without that setting having any effect). The getters answer from rigInfo either way.
+void xmlInterface::setServerEnabled(bool enable,int port)
+{
+#ifdef Q_OS_ANDROID
+  // Nothing on a phone drives this interface
+  Q_UNUSED(enable)
+  Q_UNUSED(port)
 #else
-  rpcServer = new MaiaXmlRpcServer(7362, this);
+  if(port<1 || port>65535) port=7362;
+  if(enable && rpcServer && serverPort==port) return;
+  if(rpcServer)
+    {
+      delete rpcServer;   // closes the listening socket
+      rpcServer=nullptr;
+    }
+  if(!enable) return;
+  serverPort=port;
+  rpcServer = new MaiaXmlRpcServer(port, this);
   rpcServer->addMethod("main.get_trx_state", this, "getTrxState");
   rpcServer->addMethod("rig.take_control", this, "takeControl");
   rpcServer->addMethod("rig.set_name", this, "setName");

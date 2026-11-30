@@ -173,6 +173,7 @@ mainWindow::mainWindow(QWidget *parent) : QMainWindow(parent),  ui(new Ui::MainW
   fileDecoderPtr=new fileDecoder(this);
   waterfallPtr=new waterfallText;
   xmlIntfPtr=new xmlInterface;
+  xmlIntfPtr->setServerEnabled(rigControllerPtr->params()->enableXMLRPC,rigControllerPtr->params()->XMLRPCPort);
   logBookPtr=new logBook;
 
   // setup connections

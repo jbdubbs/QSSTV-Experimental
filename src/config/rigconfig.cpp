@@ -27,6 +27,7 @@
 #include "rigcontrol.h"
 #include "serialports.h"
 #include "cm108lines.h"
+#include "xmlinterface.h"
 #include <QSettings>
 #include <QMessageBox>
 
@@ -103,6 +104,7 @@ void rigConfig::writeSettings()
 {
   QSettings qSettings;
   getParams();
+  applyXmlRpc();
   qSettings.beginGroup(cp->configLabel);
   qSettings.setValue("serialPort",cp->serialPort);
   qSettings.setValue("radioModel",cp->radioModel);
@@ -333,6 +335,14 @@ void rigConfig::slotEnableXMLRPC()
   ui->enableCATCheckBox->setChecked(false);
   ui->enablePTTCheckBox->setChecked(false);
   ui->enableCM108CheckBox->setChecked(false);
+  getParams();
+  applyXmlRpc();
+}
+
+// the XML-RPC server listens only while the setting is on (#220)
+void rigConfig::applyXmlRpc()
+{
+  if(xmlIntfPtr) xmlIntfPtr->setServerEnabled(cp->enableXMLRPC,cp->XMLRPCPort);
 }
 
 void rigConfig::slotRestart()
