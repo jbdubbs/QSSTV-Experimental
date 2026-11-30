@@ -115,6 +115,7 @@ bool  wavIO::openFileForRead(QString fname,bool ask)
 
   if( (waveHeader.subChunk1Size!=16)
       ||(waveHeader.audioFormat!=1)
+      ||(waveHeader.numChannels==0)   // a header without channels divided by zero below (#220)
       ||(waveHeader.numChannels>STEREOCHANNEL)
       ||(waveHeader.sampleRate!=samplingrate)
       //      ||(waveHeader.byteRate!=sizeof(SOUNDFRAME)*samplingrate)

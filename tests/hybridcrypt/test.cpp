@@ -58,7 +58,7 @@ int main()
         hybridCrypt rx;
         bool ret = rx.deCrypt(&in);
         bool expect = (n - 2) % 2 == 0 && n - 2 >= 20;     // the size rules that were already there
-        if (ret != expect) wrongRet++;
+        if (ret && !expect) wrongRet++;   // since #220 a payload whose text has no login in it is refused as well
         // A truncated payload may give a wrong login, but the real one (n == goodSize) and the real one followed by an even number
         // of pad bytes (0, 2, 4, 6) must give it back: ignoring the part of a group that is not complete costs those nothing.
         if (n >= goodSize && n <= goodSize + 6 && (n - goodSize) % 2 == 0)
@@ -66,8 +66,26 @@ int main()
             if (!(rx.host() == "ftp.example.org" && rx.user() == "user" && rx.passwd() == "s3cret" && rx.dir() == "pics")) wrongLogin++;
           }
       }
-    check(wrongRet == 0, "every length from 0 to the payload + 16 bytes: the size rules still decide true / false");
+    check(wrongRet == 0, "every length from 0 to the payload + 16 bytes: a size the rules refuse is still refused");
     check(wrongLogin == 0, "the payload followed by 0, 2, 4 or 6 pad bytes still gives the login back");
+  }
+
+  // Issue #220: the login of a received picture goes into FTP commands, so it must not carry a line break (it would add commands
+  // of the sender's own to the control channel).
+  printf("== a login with control characters (issue #220)\n");
+  {
+    hybridFtpRemoteHost = "ftp.example.org";
+    hybridFtpPassword = "s3cret";
+    hybridFtpRemoteDirectory = "pics";
+    hybridFtpLogin = QString("user\r\nDELE important");
+    QByteArray evil;
+    { hybridCrypt tx; tx.enCrypt(&evil); }
+    hybridCrypt rx;
+    check(!rx.deCrypt(&evil), "deCrypt refuses a login with CR LF");
+    check(rx.host().isEmpty() && rx.user().isEmpty() && rx.passwd().isEmpty() && rx.dir().isEmpty(), "and keeps nothing of it");
+    QByteArray junk(26, 'A');
+    hybridCrypt rx2;
+    check(!rx2.deCrypt(&junk), "a payload without the delimiters is refused");
   }
 
   printf("== no Hybrid settings (issue #155)\n");

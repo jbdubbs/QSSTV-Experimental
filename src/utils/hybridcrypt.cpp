@@ -173,8 +173,7 @@ bool hybridCrypt::deCrypt(QByteArray *ba)
     }
   while(charCount+8<=baSize); // only whole groups of 4 pairs: a payload that is not 8 * n + 2 bytes long used to be read past its end (issue #156)
   reverseString(result);
-  getParam(result);
-  return true;
+  return getParam(result);
 }
 
 
@@ -192,6 +191,9 @@ bool hybridCrypt::getParam(QString resultStr)
   c=resultStr.indexOf(QChar(60),b+1);
   d=resultStr.indexOf(QChar(62),c+1);
   e=resultStr.indexOf(QChar(58),d+1);
+  // the text comes from a received picture (#220): every delimiter must be there, in order
+  hcFtpRemoteHost.clear(); hcFtpLogin.clear(); hcFtpPassword.clear(); hcFtpRemoteDirectory.clear();
+  if(a<0 || b<0 || c<0 || d<0 || e<0) return false;
   hcFtpRemoteHost=resultStr.mid(a+1,b-a-1);
   hcFtpLogin=resultStr.mid(b+1,c-b-1);
   hcFtpPassword=resultStr.mid(c+1,d-c-1);
@@ -204,6 +206,16 @@ bool hybridCrypt::getParam(QString resultStr)
   else
     {
       hcFtpRemoteDirectory="";
+    }
+  // and the strings end up in FTP commands: a line break or other control character would add commands of the sender's own
+  const QString all=hcFtpRemoteHost+hcFtpLogin+hcFtpPassword+hcFtpRemoteDirectory;
+  for(const QChar ch:all)
+    {
+      if(ch.unicode()<0x20 || ch.unicode()==0x7f)
+        {
+          hcFtpRemoteHost.clear(); hcFtpLogin.clear(); hcFtpPassword.clear(); hcFtpRemoteDirectory.clear();
+          return false;
+        }
     }
   addToLog(QString("host: %1, login: %2, pwd: %3, dir: %4").arg(hcFtpRemoteHost).arg(hcFtpLogin).arg(hcFtpPassword).arg(hcFtpRemoteDirectory),LOGALL);
   return true;
