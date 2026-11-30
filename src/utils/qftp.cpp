@@ -818,6 +818,20 @@ bool QFtpPI::sendCommands(const QStringList &cmds)
   if (!pendingCommands.isEmpty())
     return false;
 
+  // A name that came from the server (a LIST reply) or from a received picture ends up in these lines, and a line break in it would
+  // send a command of the other side's own choosing (#221): one command is one line, ended by the CR LF that the caller added.
+  for (const QString &c : cmds)
+    {
+      QString line = c;
+      if (line.endsWith(QLatin1String("\r\n"))) line.chop(2);
+      if (line.contains(QLatin1Char('\r')) || line.contains(QLatin1Char('\n')) || line.contains(QChar(0)))
+        {
+          addToLog("refused a command with a line break in it",LOGQFTP);
+          emit error(QFtp::UnknownError, QFtp::tr("The command contains a line break"));
+          return true; // nothing is pending
+        }
+    }
+
   if (commandSocket.state() != QTcpSocket::ConnectedState || state!=IDLE)
     {
       emit error(QFtp::NotConnected, QFtp::tr("Not connected"));
@@ -1047,8 +1061,13 @@ bool QFtpPI::processReply()
           QStringList lst = match.capturedTexts();
           QString host = lst[1] + QLatin1Char('.') + lst[2] + QLatin1Char('.') + lst[3] + QLatin1Char('.') + lst[4];
           quint16 port = (lst[5].toUInt() << 8) + lst[6].toUInt();
+          // The data connection goes to the machine that holds the command connection, whatever address the reply gives: a server
+          // that names another host would make this program connect to it (#221). Only the port is taken from the reply.
+          const QString peer = commandSocket.peerAddress().toString();
+          if (host != peer)
+            addToLog(QString("227 reply names %1, the data connection goes to %2").arg(host).arg(peer),LOGQFTP);
           waitForDtpToConnect = true;
-          dtp.connectToHost(host, port);
+          dtp.connectToHost(peer, port);
         }
     } else if (replyCodeInt == 229) {
       // 229 Extended Passive mode OK (|||10982|)
