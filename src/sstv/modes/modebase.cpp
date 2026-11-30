@@ -18,6 +18,7 @@
  *   Free Software Foundation, Inc.,                                       *
  *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
  ***************************************************************************/
+#include <algorithm>
 #include "applog.h"
 #include "modebase.h"
 #include "appglobal.h"
@@ -193,10 +194,14 @@ void modeBase::redrawFast(bool r)
   picture is the porch, the sync pulse or a separator, at 1200 to 1500 Hz, which is black or blacker than black. The first and last pixels of
   a line are therefore pulled toward black, and where the chroma of Robot ends, both chroma values toward zero: the last pixels are green
   (a column of pure green and a ramp over six pixels in Robot 36, issue #213). The pixels the filter has reached into (EDGEHOLDMS, shorter the
-  wider the filter) are replaced by the mean of the two pixels next to them that it has not. In a simulation of the filter on a line end
-  this is the most accurate (3 levels of 255 against 26 for what comes out of the filter) and the one that does not depend on knowing the
-  end of the line to better than the timing of the picture allows; the alternatives (undoing the known step to the porch, the filter
-  truncated at the end, a short filter for the last pixels) were less accurate, or much worse when the end is a few samples off.
+  wider the filter) are replaced by the pixels next to them that it has not, mirrored about the end of the zone. A line end in a simulation of the
+  filter comes out within 4 levels of 255 of the truth (26 for what comes out of the filter, 3 for one pixel repeated over the zone), and does not
+  depend on knowing the end of the line to better than the timing of the picture allows; the alternatives (undoing the known step to the porch, the
+  filter truncated at the end, a short filter for the last pixels) were less accurate, or much worse when the end is a few samples off.
+
+  One pixel repeated over the zone was the first version: it drew a streak in every row of a noisy picture, four pixels wide in luma and up to eight in
+  chroma, on both sides; the mirror has the grain of the picture in it. Fitting the ramp of the filter and keeping the residual did not work
+  (the ramp is clipped at 0, and is not a polynomial).
   \param a the n pixels of a line
   \param pixelDuration the duration of a pixel (samples)
 */
@@ -206,17 +211,15 @@ void modeBase::redrawFast(bool r)
 void modeBase::holdEdges(unsigned char *a,double pixelDuration)
 {
   unsigned int n=activeSSTVParam->numberOfPixels;
-  if(pixelDuration<=0 || n<16) return;
+  if(pixelDuration<=0 || n<24) return;
   unsigned int k=(unsigned int)ceil(EDGEHOLDMS*SAMPLERATE/1000./(videoWidthScale*pixelDuration));
   if(k<1) k=1;
   if(k>8) k=8;
   if(k>n/8) k=n/8;
-  unsigned char l=(unsigned char)((a[k]+a[k+1]+1)/2);
-  unsigned char r=(unsigned char)((a[n-1-k]+a[n-2-k]+1)/2);
-  for(unsigned int i=0;i<k;i++)
+  for(unsigned int j=0;j<k;j++)
     {
-      a[i]=l;
-      a[n-1-i]=r;
+      a[k-1-j]=a[k+j];                 // left end: the pixel just inside the zone is the first one of the zone, and so on
+      a[n-k+j]=a[n-k-1-j];             // right end
     }
 }
 

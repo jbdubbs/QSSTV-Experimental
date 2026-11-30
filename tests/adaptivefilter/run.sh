@@ -6,7 +6,10 @@
 #   2. at 26 dB SNR Robot 36 is at least 1 dB better; at 20, 10 and 5 dB it is not worse than the picture filter alone by more than 0.15 dB
 #      (at 20 dB the tracks are within 0.4 dB of one another, which one is best depends on the noise)
 #   3. a mode that is not adaptive (Martin 2) decodes to exactly the same picture with and without it
-#   4. the receiver trace shows the filter being chosen (VIDEOFILTER events), the widest track on a clean signal, the narrowest at 5 dB
+#   4. the ends of the lines of a noisy picture have the grain of the rest of it: the first columns are not copies of one another
+#      (the first version of the edge fix repeated one pixel over the zone: luma columns 0 to 3 were the same in 90 % of the rows of a noisy
+#      picture, a streak four pixels wide in luma and eight in chroma on both sides; in the middle it is 4 %)
+#   5. the receiver trace shows the filter being chosen (VIDEOFILTER events), the widest track on a clean signal, the narrowest at 5 dB
 # The picture is a test card of sharp bars, a gray ramp and shapes (known_320x240.png), sent by our transmitter; noise is band-limited
 # (300-2700 Hz) Gaussian noise at the SNR given in 2.4 kHz (../slant/sweep/impair.py).
 #
@@ -60,7 +63,33 @@ QSSTV_VIDEO_TRACK=-1 app --batch --min-complete 0 -o "$T/o1" "$T/M2.wav" >/dev/n
 QSSTV_VIDEO_TRACK=-2 app --batch --min-complete 0 -o "$T/o2" "$T/M2.wav" >/dev/null
 cmp -s "$T"/o1/*.png "$T"/o2/*.png && ok "Martin 2 decodes to the same picture" || bad "Martin 2 differs with the adaptive filter"
 
-echo "== 4. the choice in the receiver trace"
+echo "== 4. the ends of the lines of a noisy picture"
+rm -rf "$T/o"; mkdir "$T/o"
+QSSTV_VIDEO_TRACK=-1 app --batch --min-complete 0 -o "$T/o" "$T/R36_10.wav" >/dev/null
+f=$(ls "$T/o"/*.png | head -1)
+r=$(python3 -c "
+from PIL import Image
+import numpy as np
+y=np.asarray(Image.open('$f').convert('YCbCr')).astype(int)[...,0]
+print('%.2f %.2f'%(max((y[:,x]==y[:,x+1]).mean() for x in range(3)),(y[:,150:154]==y[:,151:155]).mean()))")
+set -- $r
+awk -v a="$1" 'BEGIN{exit !(a<0.2)}' && ok "luma columns 0 to 2 (and their right neighbours): at most $1 of the rows equal to the next column (middle $2)" || bad "the first columns are copies of one another: $1 of the rows (middle $2)"
+
+# the same for MR90, which the Robot receiver class also receives: the edge fix is not for it (the chroma of its pictures was copied in the first version)
+app --encode "$HERE/known_320x240.png" --mode MR90 --wav-out "$T/MR90.wav" >/dev/null
+python3 "$IMPAIR" "$T/MR90.wav" "$T/MR90_10.wav" --snr 10 --seed 1
+rm -rf "$T/o"; mkdir "$T/o"
+app --batch --min-complete 0 -o "$T/o" "$T/MR90_10.wav" >/dev/null
+f=$(ls "$T/o"/*.png | head -1)
+r=$(python3 -c "
+from PIL import Image
+import numpy as np
+a=np.asarray(Image.open('$f').convert('RGB')).astype(float)
+y=0.299*a[...,0]+0.587*a[...,1]+0.114*a[...,2]; ry=a[...,0]-y
+print('%.2f'%max((np.abs(ry[:,x]-ry[:,x+1])<3).mean() for x in range(3)))")
+awk -v a="$r" 'BEGIN{exit !(a<0.3)}' && ok "MR90 chroma columns 0 to 2: at most $r of the rows equal to the next column" || bad "MR90: the first columns are copies of one another: $r of the rows"
+
+echo "== 5. the choice in the receiver trace"
 tr=$(grep -a VIDEOFILTER "$T/trace_R36_clean_a" | tail -1 | sed 's/.*track=\([0-9]\).*/\1/')
 [ "$tr" = 3 ] && ok "clean signal: track 3 (the widest)" || bad "clean signal: track $tr"
 tr=$(grep -a VIDEOFILTER "$T/trace_R36_5" | tail -1 | sed 's/.*track=\([0-9]\).*/\1/')

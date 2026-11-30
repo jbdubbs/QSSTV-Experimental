@@ -109,10 +109,13 @@ modeBase::embState modeRobot2::rxSetupLine()
 
 void modeRobot2::showLine()
 {
-  unsigned int n=activeSSTVParam->numberOfPixels;
-  holdEdges(yArrayPtr,2*visibleLineLength/n);
-  holdEdges(redArrayPtr,visibleLineLength/n);
-  holdEdges(blueArrayPtr,visibleLineLength/n);
+  if(mode==R24 || mode==R72)          // (the class also receives the MR and ML modes, whose pixels are long enough for the filter: nothing is taken off their ends)
+    {
+      unsigned int n=activeSSTVParam->numberOfPixels;
+      holdEdges(yArrayPtr,2*visibleLineLength/n);
+      holdEdges(redArrayPtr,visibleLineLength/n);
+      holdEdges(blueArrayPtr,visibleLineLength/n);
+    }
 	yuvConversion(yArrayPtr);
 }
 
