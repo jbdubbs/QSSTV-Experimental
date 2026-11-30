@@ -293,6 +293,7 @@ bool reedSolomonCoder::encode(QByteArray &ba,QString extension,eRSType rsType)
   dataByte=0;
   ec_buf.append(dataByte);
   ec_buf.append(tr_buf.left(rs_dsize-7));
+  if(ec_buf.size()<rs_dsize) ec_buf.append(QByteArray(rs_dsize-ec_buf.size(),0)); // a short file: the first block is still a whole block (the parity was written past the end of the buffer, #221)
   ec_buf.resize(ec_buf.size()+RSBSIZE-rs_dsize);
   rse32(((_BYTE *)ec_buf.data()),((_BYTE *)ec_buf.data()+(rs_dsize)));
   for (i=1;i<bep_size;i++)

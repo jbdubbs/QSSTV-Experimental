@@ -103,6 +103,33 @@ int main(int argc, char **argv)
     reedSolomonCoder dec; QString nn; QByteArray out;
     check(!dec.decode(c2, "t.rs1", nn, out, "rs1", er), "an extension with a '/' is refused");
   }
+  // #221: every payload size and a few lost segments through the encoder and the decoder, so a read or write outside a buffer shows
+  // under valgrind (tests/drmsecurity/run.sh valgrind); a decode that is refused is fine, a crash or a wrong picture is not
+  printf("== payload size sweep\n");
+  {
+    int bad = 0, total = 0;
+    for (int n = 1; n <= 1500; n += (n < 300 ? 1 : 37))
+      for (int lost = 0; lost < 3; lost++)
+        {
+          QByteArray pl = payload(n), coded = pl;
+          { reedSolomonCoder enc; enc.encode(coded, "bin", RST2); }
+          const int sl = 100 + (n % 7) * 13;
+          const int tot = (coded.size() + sl - 1) / sl;
+          QList<int> er{tot, sl};
+          for (int k = 0; k < lost && k < tot; k++)
+            {
+              const int idx = (k * 5 + n) % tot;
+              if (er.mid(2).contains(idx)) continue;
+              er << idx;
+              for (int i = 0; i < sl && idx * sl + i < coded.size(); i++) coded[idx * sl + i] = 0;
+            }
+          reedSolomonCoder dec; QString nn; QByteArray out;
+          total++;
+          if (dec.decode(coded, "t.rs2", nn, out, "rs2", er) && !out.startsWith(pl)) bad++;
+        }
+    printf("       %d decodes\n", total);
+    check(bad == 0, "an accepted decode always gives the payload back");
+  }
   printf("\n%s (%d failed)\n", fails ? "FAILED" : "passed", fails);
   return fails ? 1 : 0;
 }
