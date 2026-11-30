@@ -41,6 +41,7 @@
 #include <QApplication>
 #include <QFileInfo>
 #include <QFile>
+#include <QTemporaryFile>
 #include <QDir>
 #include <QImage>
 #include <QDateTime>
@@ -521,14 +522,14 @@ void sourceDecoder::previewPartialImage(transportBlock *tbPtr)
   tbPtr->previewMs=now;
   if(ext=="jp2" || ext=="j2k")
     {
-      QString fn=QDir::tempPath()+"/qsstv-drmpreview.jp2";
-      QFile tf(fn);
-      if(!tf.open(QIODevice::WriteOnly)) return;
+      // a file of its own that nobody can have made before (#221): a fixed name in a shared temp directory could be a link to a file of
+      // the user's, or be read by another user; QTemporaryFile makes a new file with a random name and the rights of the owner only
+      QTemporaryFile tf(QDir::tempPath()+"/qsstv-drmpreview-XXXXXX.jp2");
+      if(!tf.open()) return;
       tf.write(prefix);
       tf.close();
       jp2IO jp2;
-      im=jp2.decodePartial(fn);
-      tf.remove();
+      im=jp2.decodePartial(tf.fileName());   // removed with tf
     }
   else
     {
