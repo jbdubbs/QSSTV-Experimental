@@ -5,6 +5,7 @@
 #include "configparams.h"
 
 #define RSBSIZE 255
+#define RS_MAX_LABELS (64*1024*1024) // erasure labels (ints) one decode may hold: the stream sizes it (#220)
 #define rse32 encode_rs
 #define rsd32 eras_dec_rs
 #define ENCODE 0
@@ -21,14 +22,10 @@ QString rsTypeStr[RST4+1]=
 
 reedSolomonCoder::reedSolomonCoder()
 {
-  zeroPositions=NULL;
-  newZeroPositions=NULL;
 }
 
 reedSolomonCoder::~reedSolomonCoder()
 {
-  if(zeroPositions!=NULL) delete zeroPositions;
-  if(newZeroPositions!=NULL) delete newZeroPositions;
 }
 
 void reedSolomonCoder::init()
@@ -42,8 +39,8 @@ void reedSolomonCoder::init()
   bep_size=0;
   sumOfFailures=0;
   uncorrectableFailures=0;
-  if(zeroPositions!=NULL) delete zeroPositions;
-  if(newZeroPositions!=NULL) delete newZeroPositions;
+  zeroPositions.clear();
+  newZeroPositions.clear();
 }
 
 
@@ -68,6 +65,7 @@ bool reedSolomonCoder::decode(QByteArray &ba,QString fn,QString &newFileName,QBy
     {
       return false;
     }
+  if(ba.size()<7) return false; // the header alone is 7 bytes (#220)
   tr_buf=ba;
   got=tr_buf.size();
   bep_size = got/RSBSIZE;
@@ -104,11 +102,13 @@ bool reedSolomonCoder::decode(QByteArray &ba,QString fn,QString &newFileName,QBy
       totalSegments=erasuresArray.at(0);
       segmentLength=erasuresArray.at(1);
       numMissing=erasuresArray.count()-2;
-      if(zeroPositions) delete zeroPositions;
-      if(newZeroPositions) delete newZeroPositions;
-      zeroPositions=new int[segmentLength*(totalSegments+1)];
-      newZeroPositions=new int[256*bep_size];
-      for(i=0;i<(segmentLength*totalSegments);i++) zeroPositions[i]=-1;
+      // totalSegments and segmentLength come from the received stream (#220): the labels are held in a buffer that covers every
+      // index the loops below use, and nothing is labeled outside it
+      if(totalSegments<=0 || segmentLength<=0) return false;
+      const qint64 zeroCount=qMax<qint64>((qint64)segmentLength*totalSegments,(qint64)RSBSIZE*bep_size);
+      if(zeroCount>RS_MAX_LABELS) return false;
+      zeroPositions.fill(-1,(int)zeroCount);
+      newZeroPositions.fill(-1,256*bep_size);
     }
   else
     {
@@ -118,21 +118,24 @@ bool reedSolomonCoder::decode(QByteArray &ba,QString fn,QString &newFileName,QBy
   /* now label the erasures positions */
   for (i= 0 ; i < numMissing; i++)
     {
-      startOfSegment = erasuresArray.at(i+2)*segmentLength ;  // +2 because of header in array
+      const int missingIdx=erasuresArray.at(i+2);  // +2 because of header in array
+      if(missingIdx<0 || missingIdx>=totalSegments) return false; // a segment that was never announced (#220)
+      startOfSegment = missingIdx*segmentLength ;
       for (j=0; j < segmentLength ; j++)
         {
+          if(startOfSegment+j>=zeroPositions.size()) return false;
           row = (startOfSegment +j ) / bep_size;
-          /* if ( row < rs_dsize)  */
+          if(row>=RSBSIZE) continue; // padding of the last segment lies beyond the coded data
           zeroPositions[startOfSegment+j] = row;
         }
     }
   /*  distribute version pa0mbo for the indexes */
-  int *pointzero=newZeroPositions;
+  int *pointzero=newZeroPositions.data();
   for (i=0; i < bep_size ; i++)
     {
       for (j=0; j < 255 ; j++)
         {
-          *(pointzero++) = *(zeroPositions + j*bep_size + i);
+          *(pointzero++) = zeroPositions.at(j*bep_size + i);
         }
     }
 
@@ -156,6 +159,7 @@ bool reedSolomonCoder::decode(QByteArray &ba,QString fn,QString &newFileName,QBy
       return false;
     }
   coded_file_size = bep_size*rs_dsize - (int)tr_buf[0];
+  if(coded_file_size<0) return false;
   strncpy(coded_file_ext, tr_buf.data()+3,3);
   coded_file_ext[3]=0;
 
@@ -164,6 +168,12 @@ bool reedSolomonCoder::decode(QByteArray &ba,QString fn,QString &newFileName,QBy
   QString baseName=rxDRMImagesPath+"/"+fileInfo.completeBaseName();
   baseName.append(".");
   // the RS header only holds a 3 character extension, so "avif" (#108) is sent truncated as "avi"; DRM never carries video
+  // the 3 characters come from the received stream: letters and digits only, or the name could leave the directory (#220)
+  for(int k=0;k<3;k++)
+    {
+      const char c=coded_file_ext[k];
+      if(!((c>='0'&&c<='9')||(c>='a'&&c<='z')||(c>='A'&&c<='Z'))) return false;
+    }
   baseName.append(strcmp(coded_file_ext,"avi")==0 ? "avif" : coded_file_ext);
 
   tr_buf=tr_buf.right(tr_buf.size()-7);

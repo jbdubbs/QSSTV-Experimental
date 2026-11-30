@@ -4,6 +4,7 @@
 #include "appdefs.h"
 #include <QFile>
 #include <QByteArray>
+#include <QVector>
 
 enum eRSType {RSTNONE,RST1,RST2,RST3,RST4};
 
@@ -45,8 +46,8 @@ private:
   eRSType fileType;
   int totalSegments;
   int segmentLength;
-  int *zeroPositions;
-  int *newZeroPositions;
+  QVector<int> zeroPositions;
+  QVector<int> newZeroPositions;
   int numMissing;
 };
 

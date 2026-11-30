@@ -34,6 +34,7 @@
 #include "drmstatusframe.h"
 #include "dispatch/filedecoder.h"
 #include "jp2io.h"
+#include "receivedname.h"
 
 
 #include <QThread>
@@ -411,7 +412,7 @@ void sourceDecoder::loadParams(transportBlock *tbPtr,unsigned char paramID,int l
     case 6:
       break;
     case 12:
-      tbPtr->fileName=QString::fromLatin1(currentDataPacket.ba.data()+1).left(len-1);
+      tbPtr->fileName=receivedFileName(QString::fromLatin1(currentDataPacket.ba.data()+1).left(len-1)); // never a path (#220)
       stce= new rxDRMStatusEvent(QString("%1").arg(tbPtr->fileName));
       QApplication::postEvent( dispatcherPtr, stce );  // Qt will delete it when done
       break;
@@ -437,6 +438,23 @@ void sourceDecoder::addDataSegment()
     {
       msc_valid=ALREADYRECEIVED;
       //      return;
+    }
+  // what a transmitter claims is checked before it sizes anything (#220): an object is capped, a last segment cannot end the
+  // object before segments that already arrived, and nothing comes after the last segment
+  if(((currentDataPacket.segmentNumber+1)*(qint64)qMax<unsigned int>(tbPtr->defaultSegmentSize,currentDataPacket.segmentSize))>RECEIVED_MAX_OBJECT_BYTES)
+    {
+      addToLog("Segment beyond the size limit dropped",LOGDRMSRC);
+      return;
+    }
+  if(tbPtr->lastSegmentReceived && (currentDataPacket.segmentNumber>=tbPtr->totalSegments))
+    {
+      addToLog("Segment after the last segment dropped",LOGDRMSRC);
+      return;
+    }
+  if(currentDataPacket.lastSegment && (currentDataPacket.segmentNumber+1<tbPtr->dataSegmentPtrList.count()))
+    {
+      addToLog("Inconsistent last segment dropped",LOGDRMSRC);
+      return;
     }
   if(currentDataPacket.lastSegment)
     {
@@ -733,6 +751,7 @@ bool sourceDecoder::checkSaveImage(QByteArray ba,transportBlock *tbPtr)
   QString extension;
   fileName=rxDRMImagesPath+"/"+tbPtr->fileName;
   tbPtr->newFileName=fileName;
+  if(tbPtr->fileName.isEmpty() || !receivedPathInside(rxDRMImagesPath,fileName)) return false; // #220
   QByteArray baFile;
   QByteArray *baFilePtr;
 
