@@ -332,6 +332,23 @@ QImage jp2IO::decode(QString fileName)
   //  height = jp2Image->comps[0].h;
   hr = int_ceildivpow2(jp2Image->comps[0].h, jp2Image->comps[0].factor);
 
+  // the picture comes from the air (#220): it is only drawn from planes that exist and are as big as the first one. A grayscale
+  // image (one or two components) has only comps[0]; 1/2 are read for a color image only
+  const bool color=(jp2Image->numcomps>=3);
+  bool planesOk=(wr>0 && hr>0 && (qint64)wr*hr<=100000000 && jp2Image->comps[0].data!=NULL);
+  for(unsigned int k=1;color && k<3 && planesOk;k++)
+    {
+      planesOk=(jp2Image->comps[k].data!=NULL && jp2Image->comps[k].w>=jp2Image->comps[0].w && jp2Image->comps[k].h>=jp2Image->comps[0].h);
+    }
+  if(!planesOk)
+    {
+      addToLog("ERROR -> jp2 image planes do not match",LOGALL);
+      destroy_parameters(&parameters);
+      opj_destroy_codec(l_codec);
+      opj_image_destroy(jp2Image);
+      return qimage;
+    }
+
   // alloc memory for a new image
   qimage=QImage(wr, hr, QImage::Format_RGB32);
 
@@ -347,8 +364,16 @@ QImage jp2IO::decode(QString fileName)
 #define idx( _x, _y ) ( _x + _y * width )
 
       R = jp2Image->comps[0].data[ idx( x, y ) ];
-      G = jp2Image->comps[1].data[ idx( x, y ) ];
-      B = jp2Image->comps[2].data[ idx( x, y ) ];
+      if(color)
+        {
+          G = jp2Image->comps[1].data[ idx( x, y ) ];
+          B = jp2Image->comps[2].data[ idx( x, y ) ];
+        }
+      else
+        {
+          G=R;
+          B=R;
+        }
 
       // fill the bit with read palette
       bits[i] = qRgb(R, G, B);

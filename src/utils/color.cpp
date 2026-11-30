@@ -45,6 +45,28 @@
 #include "color.h"
 
 
+/* The image comes from the air (#220): the planes must exist and be big enough for the sub-sampling they claim, and the
+   buffers that are made from the size must be allocatable. */
+#define COLOR_MAX_PIXELS 50000000ULL
+static int sycc_planes_ok(opj_image_t *img, int full)
+{
+	unsigned int k;
+	unsigned long long w0, h0;
+	if(img->numcomps < 3) return 0;
+	if(img->comps[0].prec < 1 || img->comps[0].prec > 16) return 0;
+	w0 = img->comps[0].w; h0 = img->comps[0].h;
+	if(w0 == 0 || h0 == 0 || w0 * h0 > COLOR_MAX_PIXELS) return 0;
+	for(k = 0; k < 3; k++)
+	{
+		unsigned long long need_w, need_h;
+		if(img->comps[k].data == NULL || img->comps[k].dx == 0 || img->comps[k].dy == 0) return 0;
+		need_w = full ? w0 : (w0 + img->comps[k].dx - 1) / img->comps[k].dx;
+		need_h = full ? h0 : (h0 + img->comps[k].dy - 1) / img->comps[k].dy;
+		if((unsigned long long)img->comps[k].w < need_w || (unsigned long long)img->comps[k].h < need_h) return 0;
+	}
+	return 1;
+}
+
 /*--------------------------------------------------------
 Matrix for sYCC, Amendment 1 to IEC 61966-2-1
 
@@ -95,6 +117,11 @@ static void sycc444_to_rgb(opj_image_t *img)
 	d0 = r = (int*)malloc(sizeof(int) * (size_t)max);
 	d1 = g = (int*)malloc(sizeof(int) * (size_t)max);
 	d2 = b = (int*)malloc(sizeof(int) * (size_t)max);
+	if(d0 == NULL || d1 == NULL || d2 == NULL)
+	{
+		free(d0); free(d1); free(d2);
+		return;
+	}
 
 	for(i = 0U; i < max; ++i)
 	{
@@ -128,6 +155,11 @@ static void sycc422_to_rgb(opj_image_t *img)
 	d0 = r = (int*)malloc(sizeof(int) * (size_t)max);
 	d1 = g = (int*)malloc(sizeof(int) * (size_t)max);
 	d2 = b = (int*)malloc(sizeof(int) * (size_t)max);
+	if(d0 == NULL || d1 == NULL || d2 == NULL)
+	{
+		free(d0); free(d1); free(d2);
+		return;
+	}
 
 	for(i=0U; i < maxh; ++i)
 	{
@@ -182,6 +214,11 @@ static void sycc420_to_rgb(opj_image_t *img)
 	d0 = r = (int*)malloc(sizeof(int) * (size_t)max);
 	d1 = g = (int*)malloc(sizeof(int) * (size_t)max);
 	d2 = b = (int*)malloc(sizeof(int) * (size_t)max);
+	if(d0 == NULL || d1 == NULL || d2 == NULL)
+	{
+		free(d0); free(d1); free(d2);
+		return;
+	}
 
 	for(i=0U; i < (maxh & ~(unsigned int)1U); i += 2U)
 	{
@@ -254,6 +291,8 @@ void color_sycc_to_rgb(opj_image_t *img)
 		return;
 	}
 
+	if(!sycc_planes_ok(img, 0)) return;
+
 	if((img->comps[0].dx == 1)
 	&& (img->comps[1].dx == 2)
 	&& (img->comps[2].dx == 2)
@@ -302,7 +341,7 @@ void color_esycc_to_rgb(opj_image_t *image)
 	int flip_value = (1 << (image->comps[0].prec-1));
 	int max_value = (1 << image->comps[0].prec) - 1;
 	
-	if(image->numcomps < 3) return;
+	if(!sycc_planes_ok(image, 1)) return;
 	
 	w = image->comps[0].w;
 	h = image->comps[0].h;
