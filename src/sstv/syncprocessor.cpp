@@ -222,6 +222,7 @@ syncProcessor::syncProcessor(bool narrow, QObject *parent) :  QObject(parent),st
   visAnchored=false;
   pendingVisStart=false;
   visRestart.valid=false;
+  visSeen.valid=false;
   trHits=trFarHits=trFreezes=trResyncs=trMaxGapLines=0;
   trStripes=trStarts=trAccepted=trRetrace=trVis=trGateOpen=0;
   trLevelSum=0;
@@ -341,6 +342,7 @@ void syncProcessor::init()
     pendingVisStart=true;
   }
   visRestart.valid=false;
+  visSeen.valid=false;
 }
 
 /**
@@ -500,6 +502,13 @@ void syncProcessor::extractSync()
             if(rxTraceOn()) rxTrace("FREEZE",QString("%1\tproc=%2\tmode=%3\tlines=%4\tchain=%5").arg(traceTime(sampleCounter)).arg(detectNarrow?"N":"W").arg(getSSTVModeNameShort(currentMode)).arg(currentModePtr->receivedLines()).arg(activeChainPtr->count()));
           }
           tempOutOfSync=true;
+          // no pulse since the code that came during the picture: the picture is over and the code started the next one, which is not
+          // waited for until this one has given up (a Scottie 1 that went silent kept the receiver 16 s, and the Martin 2 after it lost 19 s)
+          if(visSeen.valid && (int)visSeen.counter>(int)trustedEnd)
+          {
+            if(rxTraceOn()) traceLost("viscode");
+            switchProcessState(SYNCLOST);
+          }
         }
       }
       missingLines=(uint) round(((sampleCounter+RXSTRIPE-RXSTRIPE/7)-(lastSync+samplesPerLine))/samplesPerLine+1);
@@ -918,6 +927,21 @@ void syncProcessor::chainUpdated(bool added)
   }
 }
 
+/**
+ * @brief syncProcessor::takeSeenVis the picture is over: did a VIS code come after its last pulse?
+ * @param visCounter the end of that code (the sample counter)
+ * @return true if so; the next picture then starts from the code (init() takes visRestart as the start of the picture)
+ */
+
+bool syncProcessor::takeSeenVis(uint &visCounter)
+{
+  if(!visSeen.valid || (int)visSeen.counter<=(int)trustedEnd) return false;
+  visRestart=visSeen;
+  visSeen.valid=false;
+  visCounter=visRestart.counter;
+  return true;
+}
+
 void syncProcessor::slotNewCall(QString call)
 {
   if(rxTraceOn()) rxTrace("FSKID",QString("%1\tproc=%2\tcall=%3\tstate=%4").arg(traceTime(sampleCounter)).arg(detectNarrow?"N":"W").arg(call).arg(stateStr[syncProcesState]));
@@ -963,6 +987,14 @@ void syncProcessor::slotVisCodeDetected(int mode,uint visSampleCounter)
       retraceFlag=true;
       visMode=NOTVALID;
       return;
+    }
+    if(syncProcesState==INSYNC && !detectNarrow && !(visMode>=AVT24 && visMode<=AVT94))
+    {
+      // A picture that pulses started (no code) goes on when a code is heard: noise can make one, and the picture goes on with its pulses.
+      // If the pulses stop after it, the code was the start of the next picture (the picture was over): takeSeenVis().
+      visSeen.valid=true;
+      visSeen.mode=(esstvMode)mode;
+      visSeen.counter=visSampleCounter;
     }
     idxStart=idxEnd=(esstvMode)mode;
     minMatchedLines=3;

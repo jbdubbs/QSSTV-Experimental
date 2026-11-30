@@ -520,6 +520,19 @@ void sstvRx::process()
       break;
     case SYNCLOST:
       saveImage("synclost");
+      {
+        // a VIS code came after the last pulse of the picture: the next picture starts from it, and its audio is still here
+        uint visCounter;
+        if(syncProcPtr->takeSeenVis(visCounter) && syncProcPtr->sampleCounter>visCounter)
+          {
+            uint back=((syncProcPtr->sampleCounter-visCounter)/RXSTRIPE+4)*RXSTRIPE;
+            addToLog(QString("restart from a VIS code, rewind %1").arg(back),LOGRXFUNC);
+            rewindBuffers(back);
+            syncProcPtr->resetRetraceFlag();
+            resetParams(false);
+            break;
+          }
+      }
       diff=(syncProcPtr->sampleCounter-syncProcPtr->lastValidSyncCounter)/RXSTRIPE;
       addToLog(QString("rewind after synclost %1").arg(diff),LOGRXFUNC);
       rewindBuffers(diff*RXSTRIPE);

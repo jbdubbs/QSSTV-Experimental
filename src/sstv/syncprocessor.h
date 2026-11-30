@@ -131,6 +131,7 @@ public:
   void clear();
   void recalculateMatchArray();
   DSPFLOAT getNewClock() {return modifiedClock;}
+  bool takeSeenVis(uint &visCounter);
   void setSyncDetectionEnabled(bool enable) {enableSyncDetection=enable;}
   QString traceSummary();
 
@@ -250,6 +251,7 @@ private:
   double trainDelayEnd;      // events of the train detector are made into pulses that end this long (samples) after them ...
   double trainWidth;         // ... and are this wide
   struct svisRestart {bool valid; esstvMode mode; uint counter;} visRestart;   // a VIS code that arrived during a picture: starts the next one
+  svisRestart visSeen;       // a VIS code that came while a picture that pulses started was running (see slotVisCodeDetected)
 
   // receiver trace (rxtrace.h, QSSTV_RX_TRACE): only written, never read by the receiver
   void traceStats();
