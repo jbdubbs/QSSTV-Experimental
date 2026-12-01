@@ -1671,6 +1671,7 @@ bool imageViewer::setLiveFrame(const QImage &frame)
   compressedImageData.clear();
   validImage=true;
   displayImage();
+  emit liveFrameShown();
   return true;
 }
 

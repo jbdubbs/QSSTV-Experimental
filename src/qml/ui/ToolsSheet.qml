@@ -79,7 +79,7 @@ BottomSheet {
         WideButton {
             x: 24; width: parent.width - 48
             text: qsTr("Send"); icon: Icons.send
-            onClicked: { TxController.sendTone(tone.value, toneTime.value); sheet.open = false }
+            onClicked: { tone.commit(); toneTime.commit(); TxController.sendTone(tone.value, toneTime.value); sheet.open = false }
         }
     }
 
@@ -103,7 +103,7 @@ BottomSheet {
             x: 24; width: parent.width - 48
             text: qsTr("Send"); icon: Icons.send
             enabledLook: high.value > low.value
-            onClicked: { TxController.sendSweep(low.value, high.value, sweepTime.value); sheet.open = false }
+            onClicked: { low.commit(); high.commit(); sweepTime.commit(); TxController.sendSweep(low.value, high.value, sweepTime.value); sheet.open = false }
         }
     }
     Item { width: 1; height: 16 }

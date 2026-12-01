@@ -56,6 +56,7 @@ void TxController::connectToPage()
   connect(txWidgetPtr,&txWidget::progressChanged,this,&TxController::progressTick);
   connect(txWidgetPtr,&txWidget::txTimeChanged,this,[this]{refreshPicture(); emit timeChanged();});
   connect(txWidgetPtr->getImageViewerPtr(),&imageViewer::imageChanged,this,&TxController::refreshPicture);
+  connect(txWidgetPtr->getImageViewerPtr(),&imageViewer::liveFrameShown,this,&TxController::refreshPicture);   // the live camera picture of the beacon (#160)
   connect(txWidgetPtr,&txWidget::calibrationTxFailed,this,&TxController::sampleFailed);
   connect(txWidgetPtr,&txWidget::beaconCountdownChanged,this,[this](const QString &text,bool error)
     {
@@ -749,6 +750,7 @@ void TxController::beginBeacon(int minutes,bool useCamera)
     s.setValue(QStringLiteral("source"),useCamera ? QStringLiteral("camera") : QStringLiteral("picture"));
   }
   setCameraOpen(false);   // the camera screen and the beacon must not both hold the camera
+  txWidgetPtr->setLiveHostShown(AppModel::instance()->screen()==1 && qApp->applicationState()==Qt::ApplicationActive);   // the live picture from the first frame on, not from the next tick
   txWidgetPtr->startBeacon(minutes,useCamera);
   poll();   // the banner now, not at the next tick
 }

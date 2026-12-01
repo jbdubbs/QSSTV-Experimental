@@ -1600,6 +1600,56 @@ int main(int argc, char **argv)
           if (t) t->setProperty("beaconOpen", true);
           QTest::qWait(500);
         }
+      if (scene == "tx-beacon-live")
+        {
+          // a live camera picture of the beacon (#160) reaches the Transmit screen: the picture the screen shows changes with every frame
+          TxController *tx = TxController::instance();
+          auto fail = [&](const char *what) {fprintf(stderr, "FAIL: tx-beacon-live: %s\n", what); exitCode = 1;};
+          const int before = tx->pictureRevision();
+          const QImage was = tx->picture();
+          if (!txWidgetPtr->getImageViewerPtr()->setLiveFrame(testPicture(640, 480, 90))) fail("the viewer did not take the live frame");
+          QTest::qWait(300);
+          printf("  live      picture revision %d -> %d\n", before, tx->pictureRevision());
+          if (tx->pictureRevision() == before) fail("the screen was not told about the live frame");
+          if (tx->picture() == was) fail("the picture of the screen did not change");
+        }
+      if (scene == "tx-beacon-spin")
+        {
+          // the interval of the beacon (#160): + and - change it, and so does typing, without pressing Enter before Start
+          TxController *tx = TxController::instance();
+          auto fail = [&](const char *what) {fprintf(stderr, "FAIL: tx-beacon-spin: %s\n", what); exitCode = 1;};
+          QQuickItem *t = findItem(content, "transmitScreen");
+          if (t) t->setProperty("beaconOpen", true);
+          QTest::qWait(600);
+          QQuickItem *sheet = findItem(content, "beaconSheet"), *spin = findItem(content, "beaconEvery"), *start = findItem(content, "beaconStart");
+          if (!sheet || !spin || !start) {fail("the sheet is not there"); }
+          else
+            {
+              sheet->setProperty("camera", false);
+              const auto at = [&](QQuickItem *it, qreal fx) {return it->mapToScene(QPointF(it->width() * fx, it->height() / 2)).toPoint();};
+              const int first = spin->property("value").toInt();
+              QTest::mouseClick(win, Qt::LeftButton, {}, at(spin, 0.93));
+              QTest::qWait(200);
+              QTest::mouseClick(win, Qt::LeftButton, {}, at(spin, 0.93));
+              QTest::qWait(200);
+              printf("  spin      %d, after two +: %d\n", first, spin->property("value").toInt());
+              if (spin->property("value").toInt() != first + 2) fail("+ does not add one");
+              QTest::mouseClick(win, Qt::LeftButton, {}, at(spin, 0.07));
+              QTest::qWait(200);
+              if (spin->property("value").toInt() != first + 1) fail("- does not take one off");
+              // typed, and no Enter: the value is what is in the box when the beacon starts
+              QTest::mouseClick(win, Qt::LeftButton, {}, at(spin, 0.5));
+              QTest::keyClick(win, Qt::Key_A, Qt::ControlModifier);
+              QTest::keyClick(win, Qt::Key_1); QTest::keyClick(win, Qt::Key_3);
+              QTest::qWait(200);
+              QTest::mouseClick(win, Qt::LeftButton, {}, at(start, 0.5));
+              QTest::qWait(500);
+              printf("  beacon    every %d min, running %d\n", txWidgetPtr->beaconInterval(), int(tx->beaconRunning()));
+              if (!tx->beaconRunning()) fail("the beacon did not start");
+              else if (txWidgetPtr->beaconInterval() != 13) fail("the beacon does not use the typed interval");
+              tx->stopBeacon();
+            }
+        }
       if (scene == "tx-beacon" || scene == "tx-beacon-paused")
         {
           // the beacon of the picture on this screen runs: the banner with its countdown and three buttons, the chip says Stop beacon

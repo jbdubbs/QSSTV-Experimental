@@ -6,6 +6,7 @@ import QSSTV
 // with the template, the mode and the details of this screen.
 BottomSheet {
     id: sheet
+    objectName: "beaconSheet"
     title: qsTr("WA8LMF Beacon Mode")
     property bool camera: false
     onOpenChanged: if (open) { camera = TxController.beaconCameraChosen; every.value = TxController.beaconMinutes }
@@ -36,14 +37,15 @@ BottomSheet {
             x: 24; spacing: 16
             Column {
                 Text { text: qsTr("Every (minutes)"); color: Theme.surfaceVariantOn; font.pixelSize: Theme.sp(13) }
-                ThemedSpinBox { id: every; from: 1; to: 60; editable: true; value: 6; Accessible.name: qsTr("Minutes between pictures") }
+                ThemedSpinBox { id: every; objectName: "beaconEvery"; from: 1; to: 60; editable: true; value: 6; Accessible.name: qsTr("Minutes between pictures") }
             }
         }
         WideButton {
+            objectName: "beaconStart"
             x: 24; width: parent.width - 48
             text: qsTr("Start the beacon"); icon: Icons.beacon
             enabledLook: sheet.camera || TxController.hasPicture
-            onClicked: { TxController.startBeacon(every.value, sheet.camera && TxController.cameraAvailable); sheet.open = false }
+            onClicked: { every.commit(); TxController.startBeacon(every.value, sheet.camera && TxController.cameraAvailable); sheet.open = false }
         }
         Item { width: 1; height: 16 }
     }

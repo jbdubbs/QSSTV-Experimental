@@ -8,6 +8,16 @@ T.SpinBox {
     implicitHeight: 48
     editable: true
     inputMethodHints: Qt.ImhFormattedNumbersOnly
+    // the number sits between the buttons: a field over the whole control would take the taps that belong to − and + (#160)
+    leftPadding: 48
+    rightPadding: 48
+    // what is typed counts at once, not only after Enter or when the box loses the focus: a button that reads value calls this first
+    function commit() {
+        try {
+            const v = valueFromText(contentItem.text, locale)
+            if (!isNaN(v)) value = Math.max(from, Math.min(to, v))
+        } catch (e) {}
+    }
     contentItem: TextInput {
         text: control.displayText
         font.pixelSize: Theme.sp(16)

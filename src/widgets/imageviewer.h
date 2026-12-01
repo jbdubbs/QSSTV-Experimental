@@ -189,6 +189,7 @@ signals:
   void toTxSelected(int seg);     // To TX on a selected thumbnail: matrix sends the whole selection
   void layoutChanged();
   void imageChanged();
+  void liveFrameShown();   // a live camera picture (setLiveFrame) is on show: nothing else changed, and nothing may re-encode it
   void compressionReady();   // a background encode finished and displayedImage / the compressed data are current
   void fitModeChanged(int mode);   // the selected grid cell changed to one with another framing mode
 
