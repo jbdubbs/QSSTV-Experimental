@@ -130,6 +130,7 @@ public:
   //! A digital gain for the received audio, in dB, that takes effect without reopening the device (Android backend only)
   virtual void setRxGainDb(double) {;}
 protected:
+  virtual void abortPlayback() {;}   //!< a transmission was stopped part way: the speaker goes quiet now and what is queued for it is dropped (sound thread; Android backend)
   virtual void idleTick() {;}   //!< about every 100 ms while neither capture nor playback is running (the Android backend stops its input stream)
   virtual void closeDevices()=0;
   virtual void waitPlaybackEnd()=0;
@@ -139,6 +140,7 @@ protected:
   qint16 tempRXBuffer[DOWNSAMPLESIZE*2*2]; // in some cases the hardware interface is stereo (can be S16_LE or S32_LE)
   quint32 tempTXBuffer[DOWNSAMPLESIZE*2];
   std::atomic<bool> stopThread; // set from the GUI thread, polled by run()
+  std::atomic<bool> abortPlaybackRequested{false}; // set by idleTX() (GUI thread), taken by run(), which calls abortPlayback()
   eplaybackState playbackState;
   ecaptureState  captureState;
 

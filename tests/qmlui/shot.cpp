@@ -1668,6 +1668,24 @@ int main(int argc, char **argv)
               QTest::qWait(300);
               if (!tx->beaconPaused() || !tx->beaconText().contains("paused")) fail("Pause did not pause");
             }
+          if (scene == "tx-beacon")
+            {
+              // Send would go round the beacon (#160): it does nothing while the beacon runs (with no sound output a send that goes ahead says so in a box)
+              QSignalSpy problems(AppModel::instance(), &AppModel::problemShown);
+              tx->send();
+              QTest::qWait(1500);
+              const int whileRunning = problems.count();
+              tx->stopBeacon();
+              QTest::qWait(300);
+              tx->send();
+              QTest::qWait(1500);
+              printf("  send      boxes while the beacon ran %d, after it %d\n", whileRunning, int(problems.count()) - whileRunning);
+              if (whileRunning != 0) fail("Send was not held back while the beacon ran");
+              if (problems.count() == 0) fail("(control) a Send without the beacon did not start either");
+              if (QQuickItem *box = findItem(win->contentItem(), "problemDialog")) box->setProperty("open", false);   // the control send's box
+              tx->startBeacon(5, false);   // as the scene is shown
+              QTest::qWait(400);
+            }
           printf("  beacon    %s\n", qPrintable(tx->beaconText()));
         }
       if (scene == "tx-digital-details")

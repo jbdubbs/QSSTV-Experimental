@@ -45,6 +45,7 @@ public:
 protected:
   void flushCapture();
   void flushPlayback();
+  void abortPlayback() override;
   void prepareCapture();
   void preparePlayback();
   void closeDevices();

@@ -41,9 +41,10 @@ Item {
             x: Theme.margin; y: 8
             width: parent.width - 2 * Theme.margin
             height: screen.wide ? Theme.tap : 56
-            text: TxController.hasPicture ? qsTr("Send") : qsTr("Choose a picture first")
-            icon: TxController.hasPicture ? Icons.send : ""
-            enabledLook: TxController.hasPicture
+            // while the beacon runs, the beacon sends: this button would go round it (Send now, in the banner, is the one that sends at once)
+            text: TxController.beaconRunning ? qsTr("Beacon running") : TxController.hasPicture ? qsTr("Send") : qsTr("Choose a picture first")
+            icon: TxController.beaconRunning ? Icons.beacon : TxController.hasPicture ? Icons.send : ""
+            enabledLook: TxController.hasPicture && !TxController.beaconRunning
             onClicked: TxController.send()
         }
     }

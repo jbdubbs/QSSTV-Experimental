@@ -424,6 +424,31 @@ void soundAndroid::stopOutput()
   outRunning=false;
 }
 
+// A transmission was stopped part way. requestStop() lets the stream play out what the hardware holds, and the ring still has up to 1.4 s: the
+// phone's own microphone hears that tail as soon as the receiver starts. Pause and flush keep it from sounding at all.
+void soundAndroid::abortPlayback()
+{
+  if(!outStream) return;
+  if(outRunning)
+    {
+      oboe::StreamState next=oboe::StreamState::Pausing;
+      if(outStream->requestPause()==oboe::Result::OK)
+        {
+          outStream->waitForStateChange(oboe::StreamState::Pausing,&next,200*oboe::kNanosPerMillisecond);
+          outStream->requestFlush();
+          outRunning=false;
+        }
+      else stopOutput();
+    }
+  playRing.reset();   // the stream is not reading it any more
+  if(focusHeld)
+    {
+      androidAbandonTransmitFocus();
+      focusHeld=false;
+    }
+  ALOG("transmission aborted: speaker stopped, queued audio dropped");
+}
+
 void soundAndroid::flushPlayback()
 {
   // A new transmission: the speaker stream is stopped between transmissions, so nothing is reading the ring now

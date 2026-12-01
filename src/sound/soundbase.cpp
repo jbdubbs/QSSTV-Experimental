@@ -63,6 +63,9 @@ void soundBase::run()
   unsigned int delay=0;  //todo check use of delay
   while(!stopThread)
     {
+      // Stop pressed during a transmission: the speaker would play on what is queued for it (a second or more) while the receiver, which starts
+      // at once, listens through the microphone and takes the end of the picture for a new one. Done before the capture is prepared below.
+      if(abortPlaybackRequested.exchange(false)) abortPlayback();
       if((captureState==CPINIT) &&   (playbackState==PBINIT))
         {
           idleTick();
@@ -293,6 +296,7 @@ void soundBase::stopListen()
 
 void soundBase::idleTX()
 {
+  abortPlaybackRequested=true;   // before the state: the sound thread drops what is queued for the speaker before anything else is done
   waveOut.closeFile();
   waveIn.closeFile();
   playbackState=PBINIT;
