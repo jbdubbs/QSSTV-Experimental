@@ -30,7 +30,6 @@ Rectangle {
             Repeater {
                 model: [
                     { name: qsTr("Stop"), act: 0 },
-                    { name: qsTr("Send now"), act: 1 },
                     { name: TxController.beaconPaused ? qsTr("Resume") : qsTr("Pause"), act: 2 }
                 ]
                 delegate: Item {
@@ -43,7 +42,6 @@ Rectangle {
                     }
                     function act() {
                         if (modelData.act === 0) TxController.stopBeacon()
-                        else if (modelData.act === 1) TxController.beaconNow()
                         else TxController.pauseBeacon()
                     }
                     TapHandler { margin: Theme.tapMargin(parent); onTapped: parent.act() }

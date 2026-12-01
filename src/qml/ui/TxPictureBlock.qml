@@ -176,21 +176,22 @@ Column {
     property real maxCanvasHeight: 400
     // what lies under the picture (for a screen that shows this block beside the options and keeps the picture from taking all the height)
     readonly property real belowHeight: pickers.height + spacing
-    Flow {
+    // one row; it scrolls sideways when the chips are wider than the screen, as the modes do (#174)
+    ChipScroller {
         id: pickers
         objectName: "pickers"
-        x: Theme.margin
-        width: parent.width - 2 * Theme.margin
-        spacing: 8
-        Chip { text: qsTr("Photos"); icon: Icons.image; onClicked: TxController.pickPhoto() }
+        width: parent.width
+        Chip { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Photos"); icon: Icons.image; onClicked: TxController.pickPhoto() }
         Chip {
+            anchors.verticalCenter: parent.verticalCenter
             visible: TxController.cameraAvailable
             enabled: !(TxController.beaconRunning && TxController.beaconUsesCamera)   // the beacon holds the camera
             opacity: enabled ? 1 : 0.5
             text: qsTr("Camera"); icon: Icons.camera; onClicked: TxController.camera()
         }
-        Chip { text: qsTr("Files"); icon: Icons.folder; onClicked: TxController.pickFile() }
+        Chip { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Files"); icon: Icons.folder; onClicked: TxController.pickFile() }
         Chip {
+            anchors.verticalCenter: parent.verticalCenter
             objectName: "beaconChip"
             text: TxController.beaconRunning ? qsTr("Stop beacon") : qsTr("Beacon")
             icon: Icons.beacon

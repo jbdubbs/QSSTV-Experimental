@@ -682,7 +682,11 @@ void TxController::useTemplateFile(const QString &file)
 
 void TxController::send()
 {
-  if(m_beaconRunning) return;   // the beacon sends; Send now is its own button (#160)
+  if(m_beaconRunning)
+    {
+      beaconNow();   // while the beacon runs the button is Send now (#160)
+      return;
+    }
   if(txWidgetPtr && hasPicture()) QMetaObject::invokeMethod(txWidgetPtr,"slotStart",Qt::QueuedConnection);
 }
 

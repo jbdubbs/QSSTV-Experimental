@@ -1670,17 +1670,20 @@ int main(int argc, char **argv)
             }
           if (scene == "tx-beacon")
             {
-              // Send would go round the beacon (#160): it does nothing while the beacon runs (with no sound output a send that goes ahead says so in a box)
+              // while the beacon runs the Send button is Send now (#160): the beacon takes its picture at once (with no sound output it says it could not send),
+              // and no box asks anything of the user; without the beacon, Send is the plain Send (it says there is no sound output in a box)
               QSignalSpy problems(AppModel::instance(), &AppModel::problemShown);
               tx->send();
-              QTest::qWait(1500);
+              QTest::qWait(2500);
               const int whileRunning = problems.count();
+              const bool refused = tx->beaconError() && tx->beaconText().contains("not sent");
               tx->stopBeacon();
               QTest::qWait(300);
               tx->send();
               QTest::qWait(1500);
-              printf("  send      boxes while the beacon ran %d, after it %d\n", whileRunning, int(problems.count()) - whileRunning);
-              if (whileRunning != 0) fail("Send was not held back while the beacon ran");
+              printf("  send      while the beacon ran: \"%s\", boxes %d; after it: boxes %d\n", qPrintable(tx->beaconText()), whileRunning, int(problems.count()) - whileRunning);
+              if (!refused) fail("Send did not act as Send now while the beacon ran");
+              if (whileRunning != 0) fail("a box came up for Send now");
               if (problems.count() == 0) fail("(control) a Send without the beacon did not start either");
               if (QQuickItem *box = findItem(win->contentItem(), "problemDialog")) box->setProperty("open", false);   // the control send's box
               tx->startBeacon(5, false);   // as the scene is shown
