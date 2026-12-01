@@ -172,7 +172,7 @@
          </property>
          <property name="icon">
           <iconset resource="../qsstv.qrc">
-           <normaloff>:/icons/tb_start.png</normaloff>:/icons/tb_start.png</iconset>
+           <normaloff>:/icons/tb_beacon_pause.png</normaloff>:/icons/tb_beacon_pause.png</iconset>
          </property>
            <property name="iconSize">
             <size>
@@ -195,7 +195,7 @@
          </property>
          <property name="icon">
           <iconset resource="../qsstv.qrc">
-           <normaloff>:/icons/tb_camera.png</normaloff>:/icons/tb_camera.png</iconset>
+           <normaloff>:/icons/tb_beacon_now.png</normaloff>:/icons/tb_beacon_now.png</iconset>
          </property>
            <property name="iconSize">
             <size>

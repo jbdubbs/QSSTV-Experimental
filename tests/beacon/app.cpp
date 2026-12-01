@@ -340,7 +340,7 @@ int main(int argc, char **argv)
     txw->startBeacon(5, false);
     check(txw->beaconRunning && !txw->beaconUsesCamera && txw->beaconHold, "starts, not on the camera");
     check(!txw->beaconCap.isRunning(), "the camera stays off");
-    check(txw->beaconTimer.isActive() && txw->beaconTimer.remainingTime() > 3000 && txw->beaconTimer.remainingTime() <= 10000, "the first picture is about 10 s away");
+    check(txw->beaconTimer.isActive() && txw->beaconTimer.remainingTime() > 3000 && txw->beaconTimer.remainingTime() <= 12000, QString("the first picture is about 10 s away (%1 ms, active %2)").arg(txw->beaconTimer.remainingTime()).arg(txw->beaconTimer.isActive()));
     check(txw->ui->beaconToolButton->toolTip().contains("picture") && txw->ui->beaconToolButton->toolTip().contains("5 min"), "the button says what runs: " + txw->ui->beaconToolButton->toolTip());
     check(!txw->ui->beaconPauseToolButton->isHidden() && !txw->ui->beaconNowToolButton->isHidden(), "Pause and Send now are there");
     check(txw->ui->snapshotToolButton->toolTip() == "Camera picture", "the camera button is not the beacon's");

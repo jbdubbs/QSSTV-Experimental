@@ -1738,16 +1738,7 @@ void txWidget::updateBeaconUi()
   QString tip;
   ui->beaconPauseToolButton->setVisible(beaconRunning);
   ui->beaconNowToolButton->setVisible(beaconRunning);
-  // two bars (there is no pause icon file); amber while the countdown is paused: the button is pressed in, click it to resume
-  QPixmap bars(64,64);
-  bars.fill(Qt::transparent);
-  QPainter bp(&bars);
-  bp.setPen(Qt::NoPen);
-  bp.setBrush(QColor(53,132,228));   // the blue of the other toolbar icons: readable on a light and on a dark button face (dark gray looked disabled)
-  bp.drawRoundedRect(QRect(14,10,14,44),3,3);
-  bp.drawRoundedRect(QRect(36,10,14,44),3,3);
-  bp.end();
-  ui->beaconPauseToolButton->setIcon(QIcon(bars));
+  // the Pause button keeps its own icon; it is lit amber while paused: the button is pressed in, click it to resume
   if(beaconPaused)
     {
       ui->beaconPauseToolButton->setStyleSheet(pauseBaseSheet+"QToolButton { background-color: rgba(255,170,0,110); border: 1px solid rgb(200,120,0); border-radius: 4px; }");
