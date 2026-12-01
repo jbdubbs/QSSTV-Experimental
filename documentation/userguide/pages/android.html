@@ -107,12 +107,12 @@ title, the <strong>route chip</strong> that says where the sound goes (<em>Phone
 </div>
 <p><span class="ui">&#8942; &gt; Settings</span> shows a list with the current value under each name. There is no OK and no Cancel: <strong>a change is kept as soon as it is made</strong>. <span class="ui">Back</span> goes one level up.</p>
 <ul>
-<li><span class="ui">Operator</span>: call sign, names and city.</li>
-<li><span class="ui">Audio and radio</span>: the microphone and what the phone may do to it, the receive gain, the live input level, the speaker, the media volume, <span class="ui">Test sound</span>, and the radio control (see below).</li>
+<li><span class="ui">Operator</span>: call sign, names, city and the grid square you type (what the <code>%l</code> macro of a template shows; <code>%h</code> is worked out from the position).</li>
+<li><span class="ui">Audio and radio</span>: the microphone and what the phone may do to it, the receive gain, the live input level, the speaker, the media volume, <span class="ui">Test sound</span>, the sound channels (the same sound in both, swapped, or a key tone in the other channel, for a radio interface), and the radio control (see below). <span class="ui">Radio details</span> under it has the delay after keying, the CI-V address, the serial format (parity, stop and data bits, handshake) and whether the RTS or DTR key line is high or low when sending.</li>
 <li><span class="ui">Position</span>: the phone's position for the pictures, the city and state lookup and the coordinate format.</li>
 <li><span class="ui">Pictures</span>: the file format of received pictures (PNG, JPEG, AVIF ...) and whether to keep a copy of what you send.</li>
 <li><span class="ui">Appearance</span>: the colors of the program (see <a href="#looks">Looks, large text and screen readers</a>).</li>
-<li><span class="ui">Advanced</span>: <span class="ui">Receive</span> (sensitivity, how much of a picture is kept), <span class="ui">CW and waterfall</span> (text, tone, speed and the markers), <span class="ui">Calibration</span> (the sound clock, see below), <span class="ui">Digital (DRM) profiles</span> and <span class="ui">Frequencies</span> (see below). <span class="ui">Templates</span> goes to the Gallery. <span class="ui">Classic settings</span> opens the full list of options of the desktop program.</li>
+<li><span class="ui">Advanced</span>: <span class="ui">Receive</span> (sensitivity, how much of a picture is kept), <span class="ui">CW and waterfall</span> (text, tone, speed, the font and the markers), <span class="ui">Calibration</span> (the sound clock, see below), <span class="ui">Digital (DRM) profiles</span> and <span class="ui">Frequencies</span> (see below). <span class="ui">Templates</span> goes to the Gallery.</li>
 </ul>
 
 <h2>Calibrating the sound clock</h2>
@@ -183,7 +183,7 @@ title, the <strong>route chip</strong> that says where the sound goes (<em>Phone
 </div>
 <ul>
 <li><span class="ui">Settings &gt; Appearance</span> chooses the colors. <em>Follow the phone</em> (the default) is light by day and dark by night as the phone is set; <em>Light</em> and <em>Dark</em> keep one of them; <em>Dim</em> is a dark with less light in it, for a dark room; <em>Night</em> is <strong>red on black</strong>, with no blue or green light, so that the eyes of someone watching the sky or the band keep their night vision. The status that is green or amber in the other looks (<em>Listening</em>, <em>Good</em>) is told by its word and its icon in Night.</li>
-<li>In Night the waterfall is red. The pictures keep their colors unless <span class="ui">Tint the pictures in Night</span> is on: they are then shown in red too (the files are not changed). The bars of the phone itself (the clock and the icons at the top) are the phone's and stay as they are, and so do the <em>Classic settings</em> and the boxes of the system (file pickers, permission questions), which keep their own colors.</li>
+<li>In Night the waterfall is red. The pictures keep their colors unless <span class="ui">Tint the pictures in Night</span> is on: they are then shown in red too (the files are not changed). The bars of the phone itself (the clock and the icons at the top) are the phone's and stay as they are, and so do the boxes of the system (file pickers, permission questions), which keep their own colors.</li>
 <li>The program follows the phone's <strong>text size</strong> setting. At a large size the route chip shrinks to an icon and the mode button to <em>SSTV | DRM</em>, and lists scroll.</li>
 <li>With the phone's <em>Remove animations</em> on (Settings &gt; Accessibility), sheets and pages appear without sliding or fading. What shows the live state (the picture that grows, the waterfall, the level meter) keeps moving.</li>
 <li>Every control has a name for <strong>TalkBack</strong> and the other screen readers. On Android 13 and later the program offers its controls only to accessibility tools (TalkBack, Voice Access, Switch Access and the like); a service of another kind that reads the screen, a password manager's for one, is not offered them, because answering it made every tab switch take about a second. Controls are at least 48 by 48 dp to touch. The screens behind a full-screen page such as Settings are hidden, so a screen reader reads only what is in front.</li>
@@ -192,7 +192,7 @@ title, the <strong>route chip</strong> that says where the sound goes (<em>Phone
 
 <h2>What is not on the phone yet</h2>
 <p>The repeater, FTP upload, the XML-RPC interface, the command line options, the update check (Google Play updates the program) and the AppImage and Windows installers.
-The classic settings reached from <span class="ui">Advanced</span> still hold the options that have no page of their own.</p>
+Options of the desktop program that have no page on the phone, such as the folders, the layout of the gallery and the recording of the sound to a file, keep their usual values and cannot be changed here.</p>
 
 <h2>If something does not work</h2>
 <ul>

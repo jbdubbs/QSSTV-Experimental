@@ -14,6 +14,7 @@ extern QString startRepeaterWF;
 extern QString endRepeaterWF;
 extern int wfFontSize;
 extern bool wfBold;
+extern QString sampleString;   //!< the text the waterfall font is tried with
 
 
 

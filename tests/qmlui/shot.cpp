@@ -417,7 +417,7 @@ int main(int argc, char **argv)
           app_->setScreen(0);
           AppModel::instance()->setSettingsOpen(true);
           QQuickItem *st = findItem(win->contentItem(), "settingsScreen");
-          const int page = scene == "settings-operator" ? 1 : scene == "settings-pictures" || scene == "settings-format" ? 2 : scene == "settings-position" || scene.startsWith("settings-location") ? 3 : scene == "settings-advanced" ? 4 : scene == "settings-audio" || scene == "settings-audio-mismatch" || scene == "settings-mic" || scene == "speaker-many" ? 5 : scene == "settings-radios" ? 6 : scene == "settings-receive" ? 7 : scene == "settings-cw" ? 8 : scene == "settings-appearance" ? 16 : 0;
+          const int page = scene == "settings-operator" || scene == "settings-grid" ? 1 : scene == "settings-pictures" || scene == "settings-format" ? 2 : scene == "settings-position" || scene.startsWith("settings-location") ? 3 : scene == "settings-advanced" ? 4 : scene == "settings-audio" || scene == "settings-channels" || scene == "settings-audio-mismatch" || scene == "settings-mic" || scene == "speaker-many" ? 5 : scene == "settings-radios" ? 6 : scene == "settings-receive" ? 7 : scene == "settings-cw" || scene == "settings-wf-font" ? 8 : scene == "settings-radio-details" ? 17 : scene == "settings-appearance" ? 16 : 0;
           if (st) st->setProperty("page", page);
           if (scene == "settings-position")
             {
@@ -452,6 +452,96 @@ int main(int argc, char **argv)
                 }
               sc->setGpsOn(false);
               gpsPort = port0;
+            }
+          if (scene == "settings-advanced")
+            {
+              // the Classic settings row is gone (#223): the page lists only what the phone has a page for
+              auto fail = [&](const char *what) {fprintf(stderr, "FAIL: settings-advanced: %s\n", what); exitCode = 1;};
+              QTest::qWait(300);
+              if (st && shownText(st, "Classic settings")) fail("the Classic settings row is still there");
+              if (st && !shownText(st, "Frequencies")) fail("the Frequencies row is missing (the page did not open)");
+            }
+          if (scene == "settings-grid")
+            {
+              // the grid square typed in (the %l macro): kept as typed apart from the case, written to the file, and shown again
+              auto fail = [&](const char *what) {fprintf(stderr, "FAIL: settings-grid: %s\n", what); exitCode = 1;};
+              SettingsController *sc = SettingsController::instance();
+              sc->setLocator("cn87UO");
+              if (myLocator != "CN87uo") fail(qPrintable(QString("the grid square is kept as %1, not CN87uo").arg(myLocator)));
+              if (QSettings().value("PERSONAL/locator").toString() != "CN87uo") fail("PERSONAL/locator in the settings file is not CN87uo");
+              if (sc->locator() != "CN87uo") fail("the page does not show the grid square");
+              sc->setLocator("");
+              if (myLocator != "NOLOCATOR" || !sc->locator().isEmpty()) fail("an empty grid square is not NOLOCATOR (shown empty)");
+              sc->setLocator("CN87uo");
+              QTest::qWait(200);
+              if (st && !shownText(st, "CN87uo")) fail("the Operator page does not show the grid square in its field");
+            }
+          if (scene == "settings-channels")
+            {
+              // the channel options: written to the same keys as the desktop page; with both channels the other two do nothing and are dimmed
+              auto fail = [&](const char *what) {fprintf(stderr, "FAIL: settings-channels: %s\n", what); exitCode = 1;};
+              SettingsController *sc = SettingsController::instance();
+              sc->setDuplicateChannel(false); sc->setSwapChannel(false); sc->setPttToneOtherChannel(false);
+              sc->setSwapChannel(true);
+              if (!::swapChannel || !QSettings().value("SOUND/swapChannel").toBool()) fail("the swap did not reach the global or the file");
+              sc->setPttToneOtherChannel(true);
+              if (!::pttToneOtherChannel || !QSettings().value("SOUND/pttToneOtherChannel").toBool()) fail("the key tone did not reach the global or the file");
+              sc->setDuplicateChannel(true);
+              if (!::duplicateChannel || !QSettings().value("SOUND/duplicateChannel").toBool()) fail("both channels did not reach the global or the file");
+              QTest::qWait(300);
+              QQuickItem *swapRow = st ? findShown(st, "swapChannelRow") : nullptr, *toneRow = st ? findShown(st, "pttToneRow") : nullptr;
+              if (!swapRow || !toneRow) printf("  channels  the rows are below the fold of this page (not looked at)\n");
+              else if (swapRow->property("enabledRow").toBool() || toneRow->property("enabledRow").toBool()) fail("with both channels the swap and the key tone are not dimmed");
+              sc->setDuplicateChannel(false); sc->setSwapChannel(false); sc->setPttToneOtherChannel(false);
+            }
+          if (scene == "settings-radio-details")
+            {
+              // the radio details: they reach the rig parameters and the file
+              auto fail = [&](const char *what) {fprintf(stderr, "FAIL: settings-radio-details: %s\n", what); exitCode = 1;};
+              SettingsController *sc = SettingsController::instance();
+              if (!rigControllerPtr) fail("no rig controller");
+              else
+                {
+                  scatParams *cp = rigControllerPtr->params();
+                  sc->setTxOnDelay(0.25); sc->setCivAddress("94"); sc->setParity(2); sc->setStopBits(2); sc->setDataBits(7); sc->setHandshake(1);
+                  if (cp->txOnDelay != 0.25 || cp->civAddress != "94" || cp->parity != "Even" || cp->stopbits != 2 || cp->databits != 7 || cp->handshake != "Hardware")
+                    fail("a value did not reach the rig parameters");
+                  QSettings q; q.beginGroup(cp->configLabel);
+                  if (q.value("txOnDelay").toDouble() != 0.25 || q.value("civAddress").toString() != "94" || q.value("parity").toString() != "Even"
+                      || q.value("stopbits").toInt() != 2 || q.value("databits").toInt() != 7 || q.value("handshake").toString() != "Hardware")
+                    fail("a value did not reach the settings file");
+                  // the key line: only for the adapter's own RTS or DTR with no radio chosen; turned over, it keeps the line
+                  const bool enableCAT0 = cp->enableCAT;
+                  cp->enableCAT = false;
+                  sc->setPttMode(1);
+                  if (!sc->pttInvertible() || sc->pttInverted() || !cp->activeRTS) fail("RTS keying is not high by default");
+                  sc->setPttInverted(true);
+                  if (!sc->pttInverted() || !cp->nactiveRTS || cp->activeRTS || sc->pttMode() != 1) fail("turning the RTS line over did not give -RTS");
+                  sc->setPttMode(2);
+                  if (!cp->nactiveDTR || cp->nactiveRTS || sc->pttMode() != 2) fail("choosing DTR lost the inversion");
+                  sc->setPttInverted(false);
+                  if (!cp->activeDTR || cp->nactiveDTR) fail("turning the DTR line back did not give +DTR");
+                  sc->setPttMode(0);
+                  if (sc->pttInvertible()) fail("the key line can be turned over with no line keying the radio");
+                  cp->enableCAT = enableCAT0;
+                  sc->setTxOnDelay(0); sc->setCivAddress(""); sc->setParity(0); sc->setStopBits(1); sc->setDataBits(8); sc->setHandshake(0);
+                }
+            }
+          if (scene == "settings-wf-font")
+            {
+              // the waterfall font and its sample text; the sheet is the template editor's list of the fonts of this device
+              auto fail = [&](const char *what) {fprintf(stderr, "FAIL: settings-wf-font: %s\n", what); exitCode = 1;};
+              SettingsController *sc = SettingsController::instance();
+              const QString font0 = sc->wfFont(), sample0 = sc->wfSample();
+              sc->setWfFont("DejaVu Sans"); sc->setWfSample("CQ DE TEST");
+              if (::wfFont != "DejaVu Sans" || QSettings().value("WATERFALL/wfFont").toString() != "DejaVu Sans") fail("the font did not reach the global or the file");
+              if (::sampleString != "CQ DE TEST" || QSettings().value("WATERFALL/sampleString").toString() != "CQ DE TEST") fail("the sample text did not reach the global or the file");
+              sc->setWfFont(""); if (::wfFont != "DejaVu Sans") fail("an empty font name replaced the font");
+              if (st) QMetaObject::invokeMethod(st, "openWfFont");
+              QTest::qWait(600);
+              QQuickItem *list = findShown(win->contentItem(), "fontList");   // the sheet is in the overlay, not in the page
+              if (!list || list->property("count").toInt() < 3) fail("the font list of the sheet is empty");
+              sc->setWfFont(font0); sc->setWfSample(sample0);
             }
           if (scene == "settings-location" || scene == "settings-location-failed")
             {

@@ -97,8 +97,6 @@ public:
   Q_INVOKABLE void askMicrophone();
   //! the settings pages
   Q_INVOKABLE void openSettings();
-  //! the classic Configuration dialog (Widgets), for what the new pages do not have yet
-  Q_INVOKABLE void openClassicSettings();
   Q_INVOKABLE void moveToBackground();
   //! the window was closed (not Android): the program ends like the menu's Exit does
   Q_INVOKABLE void quit();

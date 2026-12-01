@@ -180,9 +180,12 @@ void frequencySelectWidget::slotFreqAdd()
 void frequencySelectWidget::slotFreqDelete()
 {
   int curRow=lastRowSelected;
+  if(curRow<0 || curRow>=freqList.count()) return;   // nothing is selected (or the row is gone): there is nothing to delete (#223)
   freqList.takeAt(curRow);
   modeList.takeAt(curRow);
   sbModeList.takeAt(curRow);
+  if(curRow<passBandList.count()) passBandList.takeAt(curRow);   // the four lists stay one entry per row
+  lastRowSelected=-1;                                           // the row that was selected is gone: a second Delete must not take another
   constructTable();
   if((curRow<freqList.count()) && (curRow!=0))
     {
@@ -195,7 +198,7 @@ void frequencySelectWidget::slotFreqUp()
 {
   int curRow=lastRowSelected;
   QString  f,m,sb;
-  if(curRow>0)
+  if(curRow>0 && curRow<freqList.count())
     {
       f=freqList.at(curRow-1);
       m=modeList.at(curRow-1);
@@ -206,6 +209,7 @@ void frequencySelectWidget::slotFreqUp()
       freqList[curRow]=f;
       modeList[curRow]=m;
       sbModeList[curRow]=sb;
+      if(passBandList.count()>curRow) passBandList.swapItemsAt(curRow-1,curRow);   // the passband moves with its row
       constructTable();
       ui->tableWidget->setCurrentCell(curRow-1,0);
       ui->tableWidget->item(curRow-1, 0)->setSelected(true);
@@ -218,7 +222,7 @@ void frequencySelectWidget::slotFreqDown()
 {
   int curRow=lastRowSelected;
   QString  f,m,sb;
-  if(curRow<(ui->tableWidget->rowCount()-1) && curRow>=0)
+  if(curRow<(ui->tableWidget->rowCount()-1) && curRow<(freqList.count()-1) && curRow>=0)
     {
       f=freqList.at(curRow+1);
       m=modeList.at(curRow+1);
@@ -229,6 +233,7 @@ void frequencySelectWidget::slotFreqDown()
       freqList[curRow]=f;
       modeList[curRow]=m;
       sbModeList[curRow]=sb;
+      if(passBandList.count()>curRow+1) passBandList.swapItemsAt(curRow,curRow+1);   // the passband moves with its row
       constructTable();
       ui->tableWidget->setCurrentCell(curRow+1,0);
       ui->tableWidget->item(curRow+1, 0)->setSelected(true);

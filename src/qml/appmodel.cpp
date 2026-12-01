@@ -1,6 +1,5 @@
 #include "appmodel.h"
 #include "appglobal.h"
-#include "configdialog.h"
 #include "mainwindow.h"
 #include "platformservice.h"
 #include "settingscontroller.h"
@@ -222,22 +221,6 @@ void AppModel::setSettingsOpen(bool on)
 void AppModel::openSettings()
 {
   setSettingsOpen(true);
-}
-
-void AppModel::openClassicSettings()
-{
-  // the dialog fills the screen (and keeps clear of the system bars: widgetWindows), like a page of its own
-  QMetaObject::invokeMethod(qApp,[]
-    {
-      if(!mainWindowPtr) return;
-      if(configDialogPtr)
-        {
-          configDialogPtr->readSettings();   // its pages take over what the new pages saved meanwhile (OK writes them all back)
-          configDialogPtr->setProperty("touchMaximized",true);
-          configDialogPtr->setWindowState(configDialogPtr->windowState()|Qt::WindowMaximized);
-        }
-      QMetaObject::invokeMethod(mainWindowPtr,"slotConfigure");
-    },Qt::QueuedConnection);
 }
 
 void AppModel::openAppSettings()

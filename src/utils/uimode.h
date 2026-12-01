@@ -11,9 +11,8 @@ class QWidget;
   buttons). Android has the Qt Quick one (src/qml), which is also what QSSTV_UI=qml shows on a desktop built with QSSTV_QML_UI=ON; the
   Widgets pages are then still built, never shown, because they hold the receiver and transmitter state the Qt Quick screens read.
 
-  touch() is also true on Android for the one Widgets window the touch interface still opens: the classic Configuration dialog (the
-  entries of Settings > Advanced that have no page of their own yet), which lists its sections, reflows them for a narrow screen and scrolls
-  with a finger. On the desktop QSSTV_UI=phone or tablet shows the dialog that way (tests/uishots).
+  touch() is true on the desktop too with QSSTV_UI=phone or tablet, which shows the Configuration dialog the way a phone would (tests/uishots); on Android
+  the Qt Quick settings pages are all there is: the dialog is built as the holder of the settings but nothing opens it (#223).
 */
 namespace uiMode
 {

@@ -21,7 +21,7 @@ static const char *serviceClass="io/github/jbdubbs/qsstv_experimental/RxService"
 // MainActivity: the system's Back arrived (the Android UI thread)
 static void JNICALL backInvokedNative(JNIEnv *,jclass)
 {
-  // a Widgets window over the Qt Quick one (the classic settings, a message box, the camera dialog) takes Back first
+  // a Widgets window over the Qt Quick one (a message box, a file dialog) takes Back first
   QMetaObject::invokeMethod(qApp,[] {if(!widgetWindows::back()) emit AppModel::instance()->backInvoked();},Qt::QueuedConnection);
 }
 

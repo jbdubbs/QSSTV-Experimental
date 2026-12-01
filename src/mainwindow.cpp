@@ -190,7 +190,6 @@ mainWindow::mainWindow(QWidget *parent) : QMainWindow(parent),  ui(new Ui::MainW
   connect(ui->actionUsersGuide, SIGNAL(triggered()),SLOT(slotDocumentation()));
 #ifdef Q_OS_ANDROID
   ui->actionUsersGuide->setShortcut(Qt::Key_F1);   // a keyboard (or the test harness) has no menu bar to click here
-  ui->actionConfigure->setShortcut(Qt::Key_F2);
 #endif
 #ifndef Q_OS_ANDROID   // an Android app is installed and updated by the store (and Google Play does not allow its own update prompt)
   if(appImageIntegration::available())

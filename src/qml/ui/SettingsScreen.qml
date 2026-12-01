@@ -4,7 +4,6 @@ import QtQuick.Layouts
 import QSSTV
 
 // The settings: a short overview with the current values, a page for each group, nothing to confirm (every change is kept at once).
-// What is not here yet is reached through the classic Configuration dialog.
 Rectangle {
     id: screen
     color: Theme.surface
@@ -13,7 +12,7 @@ Rectangle {
     property real topInset: 0
     property real bottomInset: 0
     property int page: 0          // 0 overview, 1 operator, 2 pictures, 3 position, 4 advanced, 5 audio and radio, 6 the radio list, 7 receive, 8 identification,
-                                  // 9 calibration, 10 internet time, 11 radio time signal, 12 another SSTV station, 13 DRM profiles, 14 one profile, 15 frequencies, 16 appearance
+                                  // 9 calibration, 10 internet time, 11 radio time signal, 12 another SSTV station, 13 DRM profiles, 14 one profile, 15 frequencies, 16 appearance, 17 radio details
     onPageChanged: {
         if (page < 10 || page > 12) Calibration.leave()   // a measurement ends with its page, and the receiver listens again
         if (page === 5) SettingsController.rescanAdapters()   // an adapter may have been plugged in
@@ -38,8 +37,14 @@ Rectangle {
         else if (adapterDialog.open) adapterDialog.open = false
         else if (pttDialog.open) pttDialog.open = false
         else if (baudDialog.open) baudDialog.open = false
+        else if (wfFontSheet.open) wfFontSheet.open = false
+        else if (polarityDialog.open) polarityDialog.open = false
+        else if (parityDialog.open) parityDialog.open = false
+        else if (stopBitsDialog.open) stopBitsDialog.open = false
+        else if (dataBitsDialog.open) dataBitsDialog.open = false
+        else if (handshakeDialog.open) handshakeDialog.open = false
         else if (sensitivityDialog.open) sensitivityDialog.open = false
-        else if (page === 6) page = 5
+        else if (page === 6 || page === 17) page = 5
         else if (page === 7 || page === 8 || page === 9 || page === 13 || page === 15) page = 4
         else if (page === 14) page = 13
         else if (page >= 10 && page <= 12) page = 9
@@ -47,8 +52,9 @@ Rectangle {
         else close()
         return true
     }
-    onVisibleChanged: { formatDialog.open = false; coordDialog.open = false; micDialog.open = false; speakerDialog.open = false; presetDialog.open = false; adapterDialog.open = false; pttDialog.open = false; baudDialog.open = false; sensitivityDialog.open = false; if (visible) page = 0; else Calibration.leave() }
+    onVisibleChanged: { formatDialog.open = false; coordDialog.open = false; micDialog.open = false; speakerDialog.open = false; presetDialog.open = false; adapterDialog.open = false; pttDialog.open = false; baudDialog.open = false; sensitivityDialog.open = false; wfFontSheet.open = false; polarityDialog.open = false; parityDialog.open = false; stopBitsDialog.open = false; dataBitsDialog.open = false; handshakeDialog.open = false; if (visible) page = 0; else Calibration.leave() }
     function openFormat() { formatDialog.open = true }   // the screenshots
+    function openWfFont() { wfFontSheet.open = true }   // the screenshots
     function openMic() { presetDialog.open = true }
 
     StackLayout {
@@ -84,6 +90,12 @@ Rectangle {
             TextRow { label: qsTr("First name"); hint: qsTr("First name"); text: SettingsController.firstName; onCommitted: (t) => SettingsController.firstName = t }
             TextRow { label: qsTr("Last name"); hint: qsTr("Last name"); text: SettingsController.lastName; onCommitted: (t) => SettingsController.lastName = t }
             TextRow { label: qsTr("City"); hint: qsTr("City"); text: SettingsController.qth; onCommitted: (t) => SettingsController.qth = t }
+            TextRow { label: qsTr("Grid square"); hint: qsTr("Grid square, for example CN87uo"); text: SettingsController.locator; onCommitted: (t) => SettingsController.locator = t }
+            Text {
+                width: parent.width; leftPadding: 24; rightPadding: 24; topPadding: 4; bottomPadding: 8
+                text: qsTr("The grid square you type is what the %l macro of a template shows. The one worked out from the phone's position (%h) needs no typing.")
+                color: Theme.surfaceVariantOn; font.pixelSize: Theme.sp(13); wrapMode: Text.WordWrap
+            }
         }
 
         // ---- pictures ----
@@ -143,22 +155,16 @@ Rectangle {
             }
         }
 
-        // ---- advanced: still the classic pages ----
+        // ---- advanced ----
         SettingsPage {
             title: qsTr("Advanced"); topInset: screen.topInset; bottomInset: screen.bottomInset
             onBack: screen.page = 0
-            Text {
-                width: parent.width; leftPadding: 24; rightPadding: 24; topPadding: 8; bottomPadding: 8
-                text: qsTr("Some of these open the classic settings, which have every option. They will move here one by one.")
-                color: Theme.surfaceVariantOn; font.pixelSize: Theme.sp(14); wrapMode: Text.WordWrap
-            }
             PreferenceRow { icon: Icons.tune; title: qsTr("Receive"); summary: qsTr("Sensitivity, when a picture is kept"); chevron: true; onClicked: screen.page = 7 }
             PreferenceRow { icon: Icons.send; title: qsTr("Digital (DRM) profiles"); summary: DrmProfiles.summary; chevron: true; onClicked: screen.page = 13 }
             PreferenceRow { icon: Icons.mic; title: qsTr("CW and waterfall identification"); summary: qsTr("Text, speed, tone"); chevron: true; onClicked: screen.page = 8 }
             PreferenceRow { icon: Icons.pin; title: qsTr("Frequencies"); summary: Frequencies.summary; chevron: true; onClicked: screen.page = 15 }
             PreferenceRow { icon: Icons.volume; title: qsTr("Calibration"); summary: Calibration.summary; chevron: true; onClicked: screen.page = 9 }
             PreferenceRow { icon: Icons.image; title: qsTr("Templates"); summary: qsTr("Change them or make new ones in the Gallery"); chevron: true; onClicked: { AppModel.settingsOpen = false; GalleryModel.tab = 2; AppModel.screen = 2 } }
-            PreferenceRow { icon: Icons.info; title: qsTr("Classic settings"); summary: qsTr("Every option on one list"); chevron: true; onClicked: SettingsController.openClassic() }
         }
 
         // ---- audio and radio ----
@@ -228,6 +234,25 @@ Rectangle {
                 text: qsTr("In use: %1").arg(SettingsController.routeDetail)
                 color: Theme.surfaceVariantOn; font.pixelSize: Theme.sp(13); wrapMode: Text.WordWrap
             }
+            PrefGroup { text: qsTr("Sound channels") }
+            PreferenceRow {
+                objectName: "duplicateChannelRow"
+                icon: Icons.volume; title: qsTr("The same sound in both channels"); summary: qsTr("For an interface or a radio that listens to one channel only")
+                checkable: true; checked: SettingsController.duplicateChannel
+                onToggled: (on) => SettingsController.duplicateChannel = on
+            }
+            PreferenceRow {
+                objectName: "swapChannelRow"
+                icon: Icons.volume; title: qsTr("Swap left and right"); summary: qsTr("The microphone and the speaker use the other channel")
+                checkable: true; checked: SettingsController.swapChannel; enabledRow: !SettingsController.duplicateChannel
+                onToggled: (on) => SettingsController.swapChannel = on
+            }
+            PreferenceRow {
+                objectName: "pttToneRow"
+                icon: Icons.volume; title: qsTr("Key tone in the other channel"); summary: qsTr("The picture in one channel, a tone for the radio's key in the other")
+                checkable: true; checked: SettingsController.pttToneOtherChannel; enabledRow: !SettingsController.duplicateChannel
+                onToggled: (on) => SettingsController.pttToneOtherChannel = on
+            }
             PrefGroup { text: qsTr("Radio control") }
             PreferenceRow {
                 icon: Icons.usb; title: qsTr("USB interface"); chevron: true
@@ -258,6 +283,12 @@ Rectangle {
                 summary: SettingsController.radioModel === "" ? qsTr("Choose a radio first") : qsTr("%1 baud").arg(SettingsController.baudRate)
                 enabledRow: SettingsController.radioModel !== ""
                 onClicked: baudDialog.open = true
+            }
+            PreferenceRow {
+                objectName: "radioDetailsRow"
+                icon: Icons.tune; title: qsTr("Radio details"); chevron: true
+                summary: qsTr("Delay, CI-V address, serial format, key line")
+                onClicked: screen.page = 17
             }
             Item {
                 width: parent.width; height: 64
@@ -384,6 +415,12 @@ Rectangle {
                 icon: Icons.bold; title: qsTr("Bold letters"); checkable: true; checked: SettingsController.wfBold
                 onToggled: (on) => SettingsController.wfBold = on
             }
+            PreferenceRow {
+                objectName: "wfFontRow"
+                icon: Icons.textItem; title: qsTr("Font"); summary: SettingsController.wfFont; chevron: true
+                onClicked: wfFontSheet.open = true
+            }
+            TextRow { label: qsTr("Sample text"); hint: qsTr("Sample text"); text: SettingsController.wfSample; onCommitted: (t) => SettingsController.wfSample = t }
             PrefGroup { text: qsTr("Markers in the waterfall") }
             Repeater {
                 model: [
@@ -478,6 +515,102 @@ Rectangle {
                 onToggled: (on) => AppModel.tintPictures = on
             }
         }
+
+        // ---- radio details: what a radio on a USB adapter may need; the usual values are set ----
+        SettingsPage {
+            title: qsTr("Radio details"); topInset: screen.topInset; bottomInset: screen.bottomInset
+            onBack: screen.page = 5
+            Text {
+                width: parent.width; leftPadding: 24; rightPadding: 24; topPadding: 8; bottomPadding: 8
+                text: qsTr("Only for a radio that needs them. The usual values are already set.")
+                color: Theme.surfaceVariantOn; font.pixelSize: Theme.sp(14); wrapMode: Text.WordWrap
+            }
+            PrefGroup { text: qsTr("Push to talk") }
+            SliderRow {
+                objectName: "txDelayRow"
+                title: qsTr("Delay after keying"); summary: qsTr("How long the radio gets to switch to send before the picture starts")
+                from: 0; to: 2000; stepSize: 50; value: Math.round(SettingsController.txOnDelay * 1000)
+                valueText: Math.round(SettingsController.txOnDelay * 1000) + " ms"
+                onCommitted: (v) => SettingsController.txOnDelay = v / 1000
+            }
+            PreferenceRow {
+                objectName: "polarityRow"
+                icon: Icons.tune; title: qsTr("Key line"); chevron: true
+                summary: !SettingsController.pttInvertible ? qsTr("Only for the RTS or DTR line with no radio chosen")
+                         : SettingsController.pttInverted ? qsTr("Low when sending") : qsTr("High when sending")
+                enabledRow: SettingsController.pttInvertible
+                onClicked: polarityDialog.open = true
+            }
+            PrefGroup { text: qsTr("Radio control (CAT)") }
+            TextRow {
+                objectName: "civRow"
+                label: qsTr("CI-V address"); hint: qsTr("CI-V address of an Icom radio, for example 94")
+                text: SettingsController.civAddress; enabled: SettingsController.radioModel !== ""; opacity: enabled ? 1 : 0.5
+                onCommitted: (t) => SettingsController.civAddress = t
+            }
+            PreferenceRow {
+                icon: Icons.tune; title: qsTr("Parity"); chevron: true; enabledRow: SettingsController.radioModel !== ""
+                summary: [qsTr("None"), qsTr("Odd"), qsTr("Even")][SettingsController.parity]
+                onClicked: parityDialog.open = true
+            }
+            PreferenceRow {
+                icon: Icons.tune; title: qsTr("Stop bits"); chevron: true; enabledRow: SettingsController.radioModel !== ""
+                summary: SettingsController.stopBits
+                onClicked: stopBitsDialog.open = true
+            }
+            PreferenceRow {
+                icon: Icons.tune; title: qsTr("Data bits"); chevron: true; enabledRow: SettingsController.radioModel !== ""
+                summary: SettingsController.dataBits
+                onClicked: dataBitsDialog.open = true
+            }
+            PreferenceRow {
+                icon: Icons.tune; title: qsTr("Handshake"); chevron: true; enabledRow: SettingsController.radioModel !== ""
+                summary: [qsTr("None"), qsTr("Hardware"), qsTr("XOn/XOff")][SettingsController.handshake]
+                onClicked: handshakeDialog.open = true
+            }
+        }
+    }
+
+    FontSheet {
+        id: wfFontSheet
+        objectName: "wfFontSheet"
+        current: SettingsController.wfFont
+        onPicked: (family) => { SettingsController.wfFont = family; wfFontSheet.open = false }
+    }
+    ChoiceDialog {
+        id: polarityDialog
+        title: qsTr("Key line")
+        options: [{text: qsTr("High when sending"), hint: qsTr("The usual one")}, {text: qsTr("Low when sending"), hint: qsTr("For an interface that turns the line over")}]
+        current: SettingsController.pttInverted ? 1 : 0
+        onPicked: (i) => SettingsController.pttInverted = (i === 1)
+    }
+    ChoiceDialog {
+        id: parityDialog
+        title: qsTr("Parity")
+        options: [qsTr("None"), qsTr("Odd"), qsTr("Even")]
+        current: SettingsController.parity
+        onPicked: (i) => SettingsController.parity = i
+    }
+    ChoiceDialog {
+        id: stopBitsDialog
+        title: qsTr("Stop bits")
+        options: ["1", "2"]
+        current: SettingsController.stopBits - 1
+        onPicked: (i) => SettingsController.stopBits = i + 1
+    }
+    ChoiceDialog {
+        id: dataBitsDialog
+        title: qsTr("Data bits")
+        options: ["7", "8"]
+        current: SettingsController.dataBits - 7
+        onPicked: (i) => SettingsController.dataBits = i + 7
+    }
+    ChoiceDialog {
+        id: handshakeDialog
+        title: qsTr("Handshake")
+        options: [qsTr("None"), qsTr("Hardware"), qsTr("XOn/XOff")]
+        current: SettingsController.handshake
+        onPicked: (i) => SettingsController.handshake = i
     }
 
     ChoiceDialog {

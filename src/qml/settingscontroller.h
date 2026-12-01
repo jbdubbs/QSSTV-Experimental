@@ -10,7 +10,7 @@ class QQmlEngine;
 class QJSEngine;
 
 /*!
-  What the settings pages of the Qt Quick interface read and write. Each value is the program's own global (the one the classic
+  What the settings pages of the Qt Quick interface read and write. Each value is the program's own global (the one the desktop
   Configuration pages fill) and is saved under the same QSettings key at once: there is no OK and no Cancel. A singleton for QML
   ("SettingsController").
 */
@@ -24,6 +24,7 @@ class SettingsController : public QObject
   Q_PROPERTY(QString firstName READ firstName WRITE setFirstName NOTIFY operatorChanged)
   Q_PROPERTY(QString lastName READ lastName WRITE setLastName NOTIFY operatorChanged)
   Q_PROPERTY(QString qth READ qth WRITE setQth NOTIFY operatorChanged)
+  Q_PROPERTY(QString locator READ locator WRITE setLocator NOTIFY operatorChanged)   //!< the grid square typed in (the %l macro of a template)
   Q_PROPERTY(QString operatorSummary READ operatorSummary NOTIFY operatorChanged)   //!< "NT0Y · Jason", or "Not set"
   // pictures
   Q_PROPERTY(QStringList imageFormats READ imageFormats CONSTANT)
@@ -48,12 +49,17 @@ class SettingsController : public QObject
   Q_PROPERTY(int micPreset READ micPreset WRITE setMicPreset NOTIFY audioChanged)   //!< 0 automatic, 1 unprocessed, 2 voice recognition, 3 standard
   Q_PROPERTY(int rxGainDb READ rxGainDb WRITE setRxGainDb NOTIFY audioChanged)       //!< 0 to 30
   Q_PROPERTY(QString routeDetail READ routeDetail NOTIFY audioChanged)                //!< what the sound system really opened
+  Q_PROPERTY(bool swapChannel READ swapChannel WRITE setSwapChannel NOTIFY audioChanged)                      //!< the audio in the other channel (not with both channels)
+  Q_PROPERTY(bool duplicateChannel READ duplicateChannel WRITE setDuplicateChannel NOTIFY audioChanged)      //!< the same audio in both channels
+  Q_PROPERTY(bool pttToneOtherChannel READ pttToneOtherChannel WRITE setPttToneOtherChannel NOTIFY audioChanged)   //!< a key tone in the other channel (not with both channels)
   // identification: CW and the text sent into the waterfall
   Q_PROPERTY(QString cwText READ cwText WRITE setCwText NOTIFY identChanged)
   Q_PROPERTY(int cwTone READ cwTone WRITE setCwTone NOTIFY identChanged)           //!< Hz
   Q_PROPERTY(int cwSpeed READ cwSpeed WRITE setCwSpeed NOTIFY identChanged)        //!< words per minute
   Q_PROPERTY(int wfFontSize READ wfFontSize WRITE setWfFontSize NOTIFY identChanged)
   Q_PROPERTY(bool wfBold READ wfBold WRITE setWfBold NOTIFY identChanged)
+  Q_PROPERTY(QString wfFont READ wfFont WRITE setWfFont NOTIFY identChanged)
+  Q_PROPERTY(QString wfSample READ wfSample WRITE setWfSample NOTIFY identChanged)   //!< the text the waterfall font is shown with
   // radio control (CAT and push to talk through a USB adapter)
   Q_PROPERTY(QVariantList adapters READ adapters NOTIFY radioChanged)                 //!< [{name, text}] the serial adapters that are attached
   Q_PROPERTY(QString adapter READ adapter WRITE setAdapter NOTIFY radioChanged)       //!< the name of the one in use, or empty
@@ -66,6 +72,15 @@ class SettingsController : public QObject
   Q_PROPERTY(int baudRate READ baudRate WRITE setBaudRate NOTIFY radioChanged)
   Q_PROPERTY(QString radioSummary READ radioSummary NOTIFY radioChanged)
   Q_PROPERTY(bool pttTesting READ pttTesting NOTIFY radioChanged)
+  // radio details (Settings > Audio and radio > Radio details)
+  Q_PROPERTY(double txOnDelay READ txOnDelay WRITE setTxOnDelay NOTIFY radioChanged)       //!< seconds between keying the radio and the first tone
+  Q_PROPERTY(QString civAddress READ civAddress WRITE setCivAddress NOTIFY radioChanged)   //!< the CI-V address of an Icom, hex
+  Q_PROPERTY(int parity READ parity WRITE setParity NOTIFY radioChanged)                   //!< 0 none, 1 odd, 2 even
+  Q_PROPERTY(int stopBits READ stopBits WRITE setStopBits NOTIFY radioChanged)             //!< 1 or 2
+  Q_PROPERTY(int dataBits READ dataBits WRITE setDataBits NOTIFY radioChanged)             //!< 7 or 8
+  Q_PROPERTY(int handshake READ handshake WRITE setHandshake NOTIFY radioChanged)          //!< 0 none, 1 hardware, 2 XOn/XOff
+  Q_PROPERTY(bool pttInverted READ pttInverted WRITE setPttInverted NOTIFY radioChanged)   //!< the RTS or DTR line keys the radio when it is low (no radio control chosen)
+  Q_PROPERTY(bool pttInvertible READ pttInvertible NOTIFY radioChanged)                    //!< the key line is one the adapter drives itself, so it can be turned over
 
 public:
   static SettingsController *instance();
@@ -79,6 +94,8 @@ public:
   void setLastName(const QString &s);
   QString qth() const;
   void setQth(const QString &s);
+  QString locator() const;
+  void setLocator(const QString &s);
   QString operatorSummary() const;
 
   QStringList imageFormats() const;
@@ -112,6 +129,12 @@ public:
   int rxGainDb() const;
   void setRxGainDb(int db);
   QString routeDetail() const;
+  bool swapChannel() const;
+  void setSwapChannel(bool on);
+  bool duplicateChannel() const;
+  void setDuplicateChannel(bool on);
+  bool pttToneOtherChannel() const;
+  void setPttToneOtherChannel(bool on);
 
   QString cwText() const;
   void setCwText(const QString &t);
@@ -123,6 +146,10 @@ public:
   void setWfFontSize(int size);
   bool wfBold() const;
   void setWfBold(bool on);
+  QString wfFont() const;
+  void setWfFont(const QString &family);
+  QString wfSample() const;
+  void setWfSample(const QString &text);
   //! the text of one marker sent in the waterfall: startPic, endPic, fix, bsr, startBin, endBin, startRepeater, endRepeater
   Q_INVOKABLE QString waterfallText(const QString &key) const;
   Q_INVOKABLE void setWaterfallText(const QString &key,const QString &text);
@@ -143,11 +170,23 @@ public:
   void setBaudRate(int baud);
   QString radioSummary() const;
   bool pttTesting() const {return m_pttTesting;}
+  double txOnDelay() const;
+  void setTxOnDelay(double seconds);
+  QString civAddress() const;
+  void setCivAddress(const QString &hex);
+  int parity() const;
+  void setParity(int index);
+  int stopBits() const;
+  void setStopBits(int bits);
+  int dataBits() const;
+  void setDataBits(int bits);
+  int handshake() const;
+  void setHandshake(int index);
+  bool pttInverted() const;
+  void setPttInverted(bool on);
+  bool pttInvertible() const;
   Q_INVOKABLE void testPtt();         //!< keys the transmitter for a moment
   Q_INVOKABLE void rescanAdapters();
-
-  //! the classic Configuration dialog (its pages first take over what was changed here)
-  Q_INVOKABLE void openClassic();
 
 signals:
   void operatorChanged();

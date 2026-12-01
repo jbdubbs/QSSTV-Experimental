@@ -73,6 +73,7 @@ QString SettingsController::callsign() const {return shown(myCallsign,"NOCALL");
 QString SettingsController::firstName() const {return shown(myFirstname,"NOFIRSTNAME");}
 QString SettingsController::lastName() const {return shown(myLastname,"NONAME");}
 QString SettingsController::qth() const {return shown(myQth,"NOWHERE");}
+QString SettingsController::locator() const {return shown(myLocator,"NOLOCATOR");}
 
 void SettingsController::saveOperator()
 {
@@ -82,6 +83,7 @@ void SettingsController::saveOperator()
   qSettings.setValue("qth",myQth);
   qSettings.setValue("lastname",myLastname);
   qSettings.setValue("firstname",myFirstname);
+  qSettings.setValue("locator",myLocator);
   qSettings.endGroup();
   emit operatorChanged();
   emit TxController::instance()->detailsChanged();   // the Transmit screen shows the call sign in its details line
@@ -117,6 +119,15 @@ void SettingsController::setQth(const QString &s)
 {
   const QString v=s.trimmed();
   myQth=v.isEmpty() ? QStringLiteral("NOWHERE") : v;
+  saveOperator();
+}
+
+// a grid square is two letters, two digits, and optionally two letters and two digits more; it is kept as typed apart from the case of the letters
+void SettingsController::setLocator(const QString &s)
+{
+  QString v=s.trimmed();
+  if(v.length()>=2) v=v.left(2).toUpper()+v.mid(2,2)+v.mid(4,2).toLower()+v.mid(6);
+  myLocator=v.isEmpty() ? QStringLiteral("NOLOCATOR") : v;
   saveOperator();
 }
 
@@ -279,6 +290,9 @@ QString SettingsController::outputDevice() const {return ::outputAudioDevice;}
 int SettingsController::micPreset() const {return ::micPreset;}
 int SettingsController::rxGainDb() const {return int(::rxGainDb+0.5);}
 QString SettingsController::routeDetail() const {return soundIOPtr ? soundIOPtr->routeSummary() : QString();}
+bool SettingsController::swapChannel() const {return ::swapChannel;}
+bool SettingsController::duplicateChannel() const {return ::duplicateChannel;}
+bool SettingsController::pttToneOtherChannel() const {return ::pttToneOtherChannel;}
 
 // the same keys the sound page writes; a changed device or microphone setting reopens the sound device (as OK in the classic dialog does)
 void SettingsController::saveSound(const char *key,const QVariant &value,bool restart)
@@ -336,9 +350,26 @@ void SettingsController::setRxGainDb(int db)
   saveSound("rxGainDb",::rxGainDb,false);
 }
 
-void SettingsController::openClassic()
+// the channels: the speaker stream has one channel or two (a key tone in the other one) and is chosen when it is opened, so those two reopen it; the swap is read as the audio goes
+void SettingsController::setSwapChannel(bool on)
 {
-  AppModel::instance()->openClassicSettings();
+  if(on==::swapChannel) return;
+  ::swapChannel=on;
+  saveSound("swapChannel",on,false);
+}
+
+void SettingsController::setDuplicateChannel(bool on)
+{
+  if(on==::duplicateChannel) return;
+  ::duplicateChannel=on;
+  saveSound("duplicateChannel",on,true);
+}
+
+void SettingsController::setPttToneOtherChannel(bool on)
+{
+  if(on==::pttToneOtherChannel) return;
+  ::pttToneOtherChannel=on;
+  saveSound("pttToneOtherChannel",on,true);
 }
 
 // ---- radio control ----
@@ -436,7 +467,7 @@ int SettingsController::pttMode() const
   if(!rigControllerPtr) return 0;
   const scatParams *cp=rigControllerPtr->params();
   if(cp->enableCM108PTT) return 4;
-  if(cp->enableSerialPTT) return cp->activeRTS ? 1 : cp->activeDTR ? 2 : 0;
+  if(cp->enableSerialPTT) return (cp->activeRTS || cp->nactiveRTS) ? 1 : (cp->activeDTR || cp->nactiveDTR) ? 2 : 0;
   switch(cp->pttType)
     {
     case RIG_PTT_SERIAL_RTS: return 1;
@@ -451,6 +482,7 @@ void SettingsController::setPttMode(int mode)
 {
   if(!rigControllerPtr) return;
   scatParams *cp=rigControllerPtr->params();
+  const bool inverted=cp->nactiveRTS || cp->nactiveDTR;   // the choice of the line keeps whether it keys the radio when it is low
   cp->enableSerialPTT=false;
   cp->enableCM108PTT=false;   // the choice made here replaces a CM108 chosen on the desktop page
   cp->activeRTS=cp->activeDTR=cp->nactiveRTS=cp->nactiveDTR=false;
@@ -462,7 +494,7 @@ void SettingsController::setPttMode(int mode)
         {
           cp->enableSerialPTT=true;   // no radio control: the adapter only keys the transmitter
           cp->pttSerialPort=cp->serialPort;
-          (mode==1 ? cp->activeRTS : cp->activeDTR)=true;
+          (mode==1 ? (inverted ? cp->nactiveRTS : cp->activeRTS) : (inverted ? cp->nactiveDTR : cp->activeDTR))=true;
         }
     }
   else if(mode==3) cp->pttType=RIG_PTT_RIG;
@@ -471,6 +503,86 @@ void SettingsController::setPttMode(int mode)
       cp->enableCM108PTT=true;   // the only CM108 that is connected (Auto), the pin it was set to
       if(cp->cm108Gpio<1 || cp->cm108Gpio>4) cp->cm108Gpio=3;
     }
+  saveRadio();
+}
+
+// ---- radio details: what the desktop CAT page has and a radio on a USB adapter may need ----
+
+double SettingsController::txOnDelay() const {return rigControllerPtr ? rigControllerPtr->params()->txOnDelay : 0.0;}
+
+void SettingsController::setTxOnDelay(double seconds)
+{
+  if(!rigControllerPtr) return;
+  rigControllerPtr->params()->txOnDelay=qBound(0.0,seconds,5.0);
+  saveRadio();
+}
+
+QString SettingsController::civAddress() const {return rigControllerPtr ? rigControllerPtr->params()->civAddress : QString();}
+
+void SettingsController::setCivAddress(const QString &hex)
+{
+  if(!rigControllerPtr) return;
+  rigControllerPtr->params()->civAddress=hex.trimmed();
+  saveRadio();
+}
+
+static const QStringList parityNames={"None","Odd","Even"};
+static const QStringList handshakeNames={"None","Hardware","XOn/XOff"};
+
+int SettingsController::parity() const {return rigControllerPtr ? qMax(0,int(parityNames.indexOf(rigControllerPtr->params()->parity))) : 0;}
+
+void SettingsController::setParity(int index)
+{
+  if(!rigControllerPtr || index<0 || index>=parityNames.size()) return;
+  rigControllerPtr->params()->parity=parityNames.at(index);
+  saveRadio();
+}
+
+int SettingsController::stopBits() const {return rigControllerPtr ? rigControllerPtr->params()->stopbits : 1;}
+
+void SettingsController::setStopBits(int bits)
+{
+  if(!rigControllerPtr || (bits!=1 && bits!=2)) return;
+  rigControllerPtr->params()->stopbits=bits;
+  saveRadio();
+}
+
+int SettingsController::dataBits() const {return rigControllerPtr ? rigControllerPtr->params()->databits : 8;}
+
+void SettingsController::setDataBits(int bits)
+{
+  if(!rigControllerPtr || (bits!=7 && bits!=8)) return;
+  rigControllerPtr->params()->databits=bits;
+  saveRadio();
+}
+
+int SettingsController::handshake() const {return rigControllerPtr ? qMax(0,int(handshakeNames.indexOf(rigControllerPtr->params()->handshake))) : 0;}
+
+void SettingsController::setHandshake(int index)
+{
+  if(!rigControllerPtr || index<0 || index>=handshakeNames.size()) return;
+  rigControllerPtr->params()->handshake=handshakeNames.at(index);
+  saveRadio();
+}
+
+// the adapter keys the radio with RTS or DTR itself only when no radio control is chosen (enableSerialPTT): that line is then either high or low when keyed
+bool SettingsController::pttInvertible() const {return rigControllerPtr && rigControllerPtr->params()->enableSerialPTT;}
+
+bool SettingsController::pttInverted() const
+{
+  if(!rigControllerPtr) return false;
+  const scatParams *cp=rigControllerPtr->params();
+  return cp->nactiveRTS || cp->nactiveDTR;
+}
+
+void SettingsController::setPttInverted(bool on)
+{
+  if(!rigControllerPtr || !pttInvertible()) return;
+  scatParams *cp=rigControllerPtr->params();
+  const bool rts=cp->activeRTS || cp->nactiveRTS;
+  cp->activeRTS=cp->nactiveRTS=cp->activeDTR=cp->nactiveDTR=false;
+  if(rts) (on ? cp->nactiveRTS : cp->activeRTS)=true;
+  else (on ? cp->nactiveDTR : cp->activeDTR)=true;
   saveRadio();
 }
 
@@ -534,6 +646,7 @@ void SettingsController::saveRadio()
   qSettings.setValue("enableCM108PTT",cp->enableCM108PTT);
   qSettings.setValue("cm108Device",cp->cm108Device);
   qSettings.setValue("cm108Gpio",cp->cm108Gpio);
+  qSettings.setValue("txOnDelay",cp->txOnDelay);
   qSettings.endGroup();
   emit radioChanged();
   QTimer::singleShot(0,this,[]   // outside the tap that asked for it: opening an adapter may ask the person first
@@ -581,6 +694,10 @@ void SettingsController::setCwTone(int hz) {::cwTone=qBound(200,hz,2000); saveKe
 void SettingsController::setCwSpeed(int wpm) {::cwWPM=qBound(5,wpm,40); saveKey("CW","cwWPM",::cwWPM); emit identChanged();}
 void SettingsController::setWfFontSize(int size) {::wfFontSize=qBound(6,size,48); saveKey("WATERFALL","wfFontSize",::wfFontSize); emit identChanged();}
 void SettingsController::setWfBold(bool on) {::wfBold=on; saveKey("WATERFALL","wfBold",on); emit identChanged();}
+QString SettingsController::wfFont() const {return ::wfFont;}
+QString SettingsController::wfSample() const {return ::sampleString;}
+void SettingsController::setWfFont(const QString &family) {if(family.isEmpty()) return; ::wfFont=family; saveKey("WATERFALL","wfFont",::wfFont); emit identChanged();}
+void SettingsController::setWfSample(const QString &text) {::sampleString=text; saveKey("WATERFALL","sampleString",::sampleString); emit identChanged();}
 
 static QString *waterfallMarker(const QString &key)
 {
