@@ -5,6 +5,7 @@
 #include "qmlui.h"
 #include "widgetwindows.h"
 
+#include <QAccessible>
 #include <QCoreApplication>
 #include <QJniEnvironment>
 #include <QJniObject>
@@ -24,6 +25,15 @@ static void JNICALL backInvokedNative(JNIEnv *,jclass)
   QMetaObject::invokeMethod(qApp,[] {if(!widgetWindows::back()) emit AppModel::instance()->backInvoked();},Qt::QueuedConnection);
 }
 
+// MainActivity: Qt's accessibility is switched on or off (#222). Qt is active when Android has an accessibility service on, and then reports every
+// change of every control to Android (about 25 ms each on the Qt thread): the activity switches it off when no service that needs the program's
+// controls is on (see MainActivity.offerAccessibilityTree)
+static void JNICALL qtAccessibilityNative(JNIEnv *,jclass,jboolean on)
+{
+  const bool active=on;
+  QMetaObject::invokeMethod(qApp,[active] {QAccessible::setActive(active);},Qt::QueuedConnection);
+}
+
 // RxService: the Stop button of the notification (the Android UI thread)
 static void JNICALL stopRequestedNative(JNIEnv *,jclass)
 {
@@ -39,6 +49,8 @@ void androidShellInit()
   QJniEnvironment env;
   const JNINativeMethod back[]={{"backInvoked","()V",reinterpret_cast<void *>(backInvokedNative)}};
   if(!env.registerNativeMethods(activityClass,back,1)) ALOG("the Back callback could not be registered");
+  const JNINativeMethod a11y[]={{"qtAccessibility","(Z)V",reinterpret_cast<void *>(qtAccessibilityNative)}};
+  if(!env.registerNativeMethods(activityClass,a11y,1)) ALOG("the accessibility switch could not be registered");
   const JNINativeMethod stop[]={{"stopRequested","()V",reinterpret_cast<void *>(stopRequestedNative)}};
   if(!env.registerNativeMethods(serviceClass,stop,1)) ALOG("the Stop callback could not be registered");
 }

@@ -1600,6 +1600,21 @@ int main(int argc, char **argv)
           if (t) t->setProperty("beaconOpen", true);
           QTest::qWait(500);
         }
+      if (scene == "tabs-loop")
+        {
+          // for profiling (perf): the three tabs one after the other, over and over; prints how long each switch keeps the GUI thread busy
+          for (int round = 0; round < 12; round++)
+            for (int target : {1, 2, 0})
+              {
+                QElapsedTimer sw; sw.start();
+                app_->setScreen(target);
+                QCoreApplication::processEvents();
+                QTest::qWait(30);
+                const qint64 ms = sw.elapsed();
+                QTest::qWait(400);
+                if (round >= 2) printf("  tab       -> %s: %lld ms until the events were handled\n", target == 0 ? "Receive" : target == 1 ? "Transmit" : "Gallery", (long long)ms);
+              }
+        }
       if (scene == "tx-beacon-live")
         {
           // a live camera picture of the beacon (#160) reaches the Transmit screen: the picture the screen shows changes with every frame

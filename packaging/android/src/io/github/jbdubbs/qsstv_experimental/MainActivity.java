@@ -4,13 +4,20 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.util.Log;
 import android.view.KeyEvent;
+import android.view.View;
+import android.view.accessibility.AccessibilityManager;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
 import org.qtproject.qt.android.bindings.QtActivity;
+
+import java.util.List;
 
 /**
  * The program's activity: Qt's own, with one addition. A picture shared to the program from another app arrives as ACTION_SEND with
@@ -84,6 +91,63 @@ public class MainActivity extends QtActivity
         noteScreen(getIntent());
         super.onCreate(savedInstanceState);
         registerBack();
+        accessibility = getSystemService(AccessibilityManager.class);
+        if (accessibility != null) accessibility.addAccessibilityStateChangeListener(accessibilityListener);
+    }
+
+    @Override
+    protected void onResume()
+    {
+        super.onResume();
+        offerAccessibilityTree();   // the user may have switched a service on or off in the settings
+    }
+
+    /** Qt's accessibility on or off (QAccessible::setActive). Implemented in src/android/androidshell.cpp. */
+    private static native void qtAccessibility(boolean on);
+
+    private AccessibilityManager accessibility;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    // Qt's own listener switches its accessibility on when a service is switched on: the decision is made again a moment after it, so that it is the last word
+    private final AccessibilityManager.AccessibilityStateChangeListener accessibilityListener = enabled -> {
+        offerAccessibilityTree();
+        handler.postDelayed(this::offerAccessibilityTree, 500);
+    };
+
+    /**
+     * Qt describes every control of the program to the accessibility services, and a service that reads the screen (a password manager's, for
+     * one) asks for the whole tree after every change; each answer is a call into the Qt thread of about 25 ms, so a tab switch kept the
+     * program busy for 0.5 to 1 s (#222). Only a service that is an accessibility tool (TalkBack, Voice Access, Switch Access: Android 13 and later
+     * know which ones declare it) or a screen reader at work (touch exploration) is offered the tree; with no such service the program's views are
+     * hidden from the others. Before Android 13 nothing tells the services apart, so the tree is always offered.
+     */
+    private void offerAccessibilityTree()
+    {
+        View content = findViewById(android.R.id.content);
+        if (content == null) return;
+        boolean hide = false;
+        if (Build.VERSION.SDK_INT >= 33 && accessibility != null && accessibility.isEnabled() && !accessibility.isTouchExplorationEnabled())
+        {
+            boolean tool = false;
+            List<AccessibilityServiceInfo> services = accessibility.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK);
+            for (AccessibilityServiceInfo info : services) tool |= info.isAccessibilityTool();
+            hide = !tool;
+        }
+        int want = hide ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO;
+        if (content.getImportantForAccessibility() != want)
+        {
+            content.setImportantForAccessibility(want);
+            Log.i(TAG, hide ? "accessibility: only services that are not accessibility tools are on: the views are hidden from them"
+                            : "accessibility: the views are offered to the services");
+        }
+        // what hiding the views does not stop: Qt reports every change to Android as long as it is active, and that is what costs the time
+        try
+        {
+            qtAccessibility(!hide && accessibility != null && accessibility.isEnabled());
+        }
+        catch (UnsatisfiedLinkError e)
+        {
+            handler.postDelayed(this::offerAccessibilityTree, 1000);   // the program is not up yet
+        }
     }
 
     @Override
@@ -112,6 +176,7 @@ public class MainActivity extends QtActivity
     @Override
     protected void onDestroy()
     {
+        if (accessibility != null) accessibility.removeAccessibilityStateChangeListener(accessibilityListener);
         if (isFinishing())
         {
             stopService(new Intent(this, RxService.class));
