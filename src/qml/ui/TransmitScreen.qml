@@ -14,23 +14,10 @@ Item {
     signal editProfiles()
     property alias templatesOpen: templates.open
 
-    // WA8LMF Beacon Mode (#160) shows its countdown and buttons for as long as it runs: on a phone on its side next to the SSTV / Digital switch (the same
-    // line, so the picture and the choices keep their height), upright under it
-    readonly property bool beaconBesideStrip: wide && TxController.beaconRunning
-    readonly property real headerBottom: Math.max(strip.y + strip.height, beaconBanner.visible ? beaconBanner.y + beaconBanner.height : 0)
-
     ModeStrip {
         id: strip
         x: Theme.margin; y: 2
-        width: screen.beaconBesideStrip ? (parent.width - 3 * Theme.margin) / 2 : parent.width - 2 * Theme.margin
-    }
-
-    BeaconBanner {
-        id: beaconBanner
-        visible: TxController.beaconRunning
-        x: screen.beaconBesideStrip ? strip.x + strip.width + Theme.margin : Theme.margin
-        y: screen.beaconBesideStrip ? strip.y : strip.y + strip.height + 6
-        width: screen.beaconBesideStrip ? parent.width - x - Theme.margin : parent.width - 2 * Theme.margin
+        width: parent.width - 2 * Theme.margin
     }
 
     // Send, at the thumb. Narrow: the whole width at the foot, under everything. Wide (a phone on its side): in the right column, under the choices,
@@ -42,22 +29,52 @@ Item {
         width: screen.wide ? screen.width / 2 : screen.width
         anchors.bottom: parent.bottom
         height: screen.wide ? 8 + Theme.tap + 16 : 8 + 56 + 8
+        // WA8LMF Beacon Mode (#160): while it runs the row is Send now (the beacon's picture at once, the interval starts again from it; its second line is
+        // the countdown, or why a picture was not sent) with a yellow Pause (Resume while paused) and a red Stop beside it
+        readonly property real keyWidth: 72
+        readonly property real keysWidth: TxController.beaconRunning ? 2 * (keyWidth + 8) : 0
+        function beaconStatus() {
+            const t = TxController.beaconText.replace(/^WA8LMF Beacon Mode:?\s*/, "")
+            return t.length > 0 ? t.charAt(0).toUpperCase() + t.slice(1) : ""
+        }
         WideButton {
+            id: sendButton
+            objectName: "sendButton"
             x: Theme.margin; y: 8
-            width: parent.width - 2 * Theme.margin
+            width: parent.width - 2 * Theme.margin - sendBar.keysWidth
             height: screen.wide ? Theme.tap : 56
-            // while the beacon runs the button is Send now: the beacon's own picture at once, and the interval starts again from it
             text: TxController.beaconRunning ? qsTr("Send now") : TxController.hasPicture ? qsTr("Send") : qsTr("Choose a picture first")
+            detail: TxController.beaconRunning ? sendBar.beaconStatus() : ""
             icon: (TxController.beaconRunning || TxController.hasPicture) ? Icons.send : ""
             enabledLook: TxController.hasPicture || TxController.beaconRunning
             onClicked: TxController.send()
+        }
+        BeaconKey {
+            objectName: "beaconPauseKey"
+            visible: TxController.beaconRunning
+            x: sendButton.x + sendButton.width + 8; y: sendButton.y
+            width: sendBar.keyWidth; height: sendButton.height
+            fill: "#f5c211"; ink: "#3d2a00"
+            icon: TxController.beaconPaused ? Icons.play : Icons.pause
+            label: TxController.beaconPaused ? qsTr("Resume the beacon") : qsTr("Pause the beacon")
+            onClicked: TxController.pauseBeacon()
+        }
+        BeaconKey {
+            objectName: "beaconStopKey"
+            visible: TxController.beaconRunning
+            x: sendButton.x + sendButton.width + 8 + sendBar.keyWidth + 8; y: sendButton.y
+            width: sendBar.keyWidth; height: sendButton.height
+            fill: "#c62828"; ink: "#ffffff"
+            icon: Icons.stop
+            label: qsTr("Stop the beacon")
+            onClicked: TxController.stopBeacon()
         }
     }
 
     // narrow: everything one under the other, scrolling; wide: the picture at the left, the choices at the right (with Send under them)
     Item {
         id: body
-        anchors.top: parent.top; anchors.topMargin: screen.headerBottom + 6
+        anchors.top: strip.bottom; anchors.topMargin: 6
         anchors.left: parent.left; anchors.right: parent.right
         anchors.bottom: screen.wide ? parent.bottom : sendBar.top
 

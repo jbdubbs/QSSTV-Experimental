@@ -1674,8 +1674,19 @@ int main(int argc, char **argv)
           tx->startBeacon(5, false);
           QTest::qWait(400);
           if (!tx->beaconRunning() || tx->beaconUsesCamera()) fail("the beacon of the picture did not start");
-          QQuickItem *banner = findItem(content, "beaconBanner");
-          if (!banner || !banner->isVisible()) fail("no banner while the beacon runs");
+          // the send row while the beacon runs: Send now with the countdown under its words, a yellow Pause and a red Stop beside it, all on one row
+          QQuickItem *sendNow = findShown(content, "sendButton"), *pauseKey = findShown(content, "beaconPauseKey"), *stopKey = findShown(content, "beaconStopKey");
+          if (!sendNow || !pauseKey || !stopKey) fail("no Send now / Pause / Stop keys while the beacon runs");
+          else
+            {
+              if (sendNow->property("text").toString() != "Send now") fail("the button is not Send now");
+              if (!sendNow->property("detail").toString().startsWith("Next in")) fail("Send now has no countdown under it: " + sendNow->property("detail").toString().toLatin1());
+              const QPointF a = sendNow->mapToScene(QPointF(0, 0)), b = pauseKey->mapToScene(QPointF(0, 0)), c = stopKey->mapToScene(QPointF(0, 0));
+              if (qAbs(a.y() - b.y()) > 0.5 || qAbs(a.y() - c.y()) > 0.5) fail("the three buttons are not on one row");
+              if (!(a.x() + sendNow->width() <= b.x() && b.x() + pauseKey->width() <= c.x())) fail("the buttons overlap or are in the wrong order");
+              if (sendNow->width() < 2 * pauseKey->width()) fail("Send now is not the largest button");
+              printf("  keys      Send now %.0f dp, Pause %.0f dp, Stop %.0f dp wide, row at y %.0f\n", sendNow->width(), pauseKey->width(), stopKey->width(), a.y());
+            }
           if (tx->beaconText().isEmpty()) fail("the banner has no text");
           if (scene == "tx-beacon-paused")
             {
