@@ -48,6 +48,14 @@ class TxController : public QObject
   Q_PROPERTY(bool framingMoved READ framingMoved NOTIFY framingChanged)                   //!< zoom and pan are not the whole picture centered
   Q_PROPERTY(bool cameraOpen READ cameraOpen WRITE setCameraOpen NOTIFY cameraOpenChanged)   //!< the camera screen is showing
   Q_PROPERTY(bool cameraAvailable READ cameraAvailable CONSTANT)                              //!< the device has a camera
+  // WA8LMF Beacon Mode (#160): the picture on this screen, or the live camera, sent again and again
+  Q_PROPERTY(bool beaconRunning READ beaconRunning NOTIFY beaconChanged)
+  Q_PROPERTY(bool beaconPaused READ beaconPaused NOTIFY beaconChanged)
+  Q_PROPERTY(bool beaconUsesCamera READ beaconUsesCamera NOTIFY beaconChanged)           //!< running: the source of the pictures is the camera
+  Q_PROPERTY(bool beaconCameraChosen READ beaconCameraChosen CONSTANT)                   //!< the source the sheet offers first (the last one used)
+  Q_PROPERTY(int beaconMinutes READ beaconMinutes CONSTANT)                              //!< the interval the sheet offers first (the last one used)
+  Q_PROPERTY(QString beaconText READ beaconText NOTIFY beaconTextChanged)                //!< the countdown, or why nothing is sent; empty when not running
+  Q_PROPERTY(bool beaconError READ beaconError NOTIFY beaconTextChanged)                 //!< beaconText says what went wrong
   // digital (DRM)
   Q_PROPERTY(QStringList drmProfiles READ drmProfiles NOTIFY drmChanged)         //!< the saved DRM settings (Configuration > DRM), three at most
   Q_PROPERTY(int drmProfile READ drmProfile WRITE setDrmProfile NOTIFY drmChanged)
@@ -96,6 +104,13 @@ public:
   bool cameraOpen() const {return m_cameraOpen;}
   void setCameraOpen(bool open);
   bool cameraAvailable() const;
+  bool beaconRunning() const {return m_beaconRunning;}
+  bool beaconPaused() const {return m_beaconPaused;}
+  bool beaconUsesCamera() const {return m_beaconCamera;}
+  bool beaconCameraChosen() const;
+  int beaconMinutes() const;
+  QString beaconText() const {return m_beaconText;}
+  bool beaconError() const {return m_beaconError;}
   QStringList drmProfiles() const;
   int drmProfile() const;
   void setDrmProfile(int index);
@@ -149,6 +164,11 @@ public:
   Q_INVOKABLE void chooseTemplate(const QString &file);
   Q_INVOKABLE void send();
   Q_INVOKABLE void stop();
+  //! starts the beacon: the picture of this screen (it must have one) or the live camera (asks for the permission first), every minutes minutes
+  Q_INVOKABLE void startBeacon(int minutes,bool useCamera);
+  Q_INVOKABLE void stopBeacon();
+  Q_INVOKABLE void pauseBeacon();   //!< pauses the countdown, or resumes it
+  Q_INVOKABLE void beaconNow();     //!< a picture now; the interval starts again from it
 
   //! the tests: pretend a transmission is under way at this progress (0 to 1), or none (negative)
   void setTestSending(qreal progress,const QString &tool=QString(),int toolSeconds=0);
@@ -165,6 +185,8 @@ signals:
   void cameraOpenChanged();
   void toolChanged();
   void cameraBlocked();   //!< the user refused the camera: the screen says where to allow it
+  void beaconChanged();
+  void beaconTextChanged();
 
 private slots:
   void refreshPicture();
@@ -182,6 +204,12 @@ private:
   int m_cachedMode=-1;
   int m_drmRevision=0;
   bool m_cameraOpen=false;
+  bool m_beaconRunning=false;     // as txWidget has it (poll() looks every 200 ms)
+  bool m_beaconPaused=false;
+  bool m_beaconCamera=false;
+  QString m_beaconText;
+  bool m_beaconError=false;
+  void beginBeacon(int minutes,bool useCamera);
   QString m_toolName;
   int m_toolSeconds=0;
   void startTool(const QString &name,int seconds);

@@ -222,6 +222,7 @@ ApplicationWindow {
         else if (transmit.modesOpen) transmit.modesOpen = false
         else if (transmit.digitalOpen) transmit.digitalOpen = false
         else if (transmit.toolsOpen) transmit.toolsOpen = false
+        else if (transmit.beaconOpen) transmit.beaconOpen = false
         else if (transmit.templatesOpen) transmit.templatesOpen = false
         else if (Frequencies.pickerOpen) Frequencies.pickerOpen = false
         else if (about.open) about.open = false

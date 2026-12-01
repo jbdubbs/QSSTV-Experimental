@@ -593,20 +593,20 @@ int main(int argc, char **argv)
     }
 
     {
-      // Windows gives every tool button a white face (toolButtonSheet(), applied by styleToolButtons()). The GPS and the camera button
+      // Windows gives every tool button a white face (toolButtonSheet(), applied by styleToolButtons()). The GPS and the Beacon button
       // used to replace that sheet with their own and lost the face. Emulated here with the real Windows sheet as their base: the style
       // sheet cascade is the same on every platform. The face is read at the left edge, away from the text and the icon.
-      QToolButton *snapButton = txw->findChild<QToolButton *>("snapshotToolButton");
-      check(snapButton != nullptr, "(the camera button)");
-      if (!snapButton) return 1;
-      const QString win = toolButtonSheet(), keepGps = txw->gpsBaseSheet, keepSnap = txw->snapshotBaseSheet;
+      QToolButton *beaconButton = txw->findChild<QToolButton *>("beaconToolButton");
+      check(beaconButton != nullptr, "(the Beacon button)");
+      if (!beaconButton) return 1;
+      const QString win = toolButtonSheet(), keepGps = txw->gpsBaseSheet, keepBeacon = txw->beaconBaseSheet;
       const auto face = [&](QToolButton *b) {
         QTest::qWait(50);
         const QImage im = b->grab().toImage();
         return QColor(im.pixel(2, im.height() / 2));
       };
       const auto white = [](const QColor &c) {return c.red() > 240 && c.green() > 240 && c.blue() > 240;};
-      txw->gpsBaseSheet = txw->snapshotBaseSheet = win;
+      txw->gpsBaseSheet = txw->beaconBaseSheet = win;
       gpsEnabled = false;
       txw->updateGpsButton();
       const QColor gpsOff = face(gpsButton);
@@ -629,20 +629,20 @@ int main(int argc, char **argv)
       txw->updateGpsButton();
       txw->beaconRunning = false;
       txw->updateBeaconUi();
-      const QColor camOff = face(snapButton);
-      check(snapButton->styleSheet() == win && white(camOff), QString("the camera button keeps the white face when no beacon runs (%1)").arg(camOff.name()));
+      const QColor camOff = face(beaconButton);
+      check(beaconButton->styleSheet() == win && white(camOff), QString("the Beacon button keeps the white face when no beacon runs (%1)").arg(camOff.name()));
       txw->beaconRunning = true;
       txw->updateBeaconUi();
-      const QColor camGreen = face(snapButton);
-      check(snapButton->styleSheet().startsWith(win) && camGreen.green() > camGreen.red() + 20, QString("and is green while the beacon runs (%1)").arg(camGreen.name()));
+      const QColor camGreen = face(beaconButton);
+      check(beaconButton->styleSheet().startsWith(win) && camGreen.green() > camGreen.red() + 20, QString("and is green while the beacon runs (%1)").arg(camGreen.name()));
       txw->beaconRunning = false;
       txw->updateBeaconUi();
-      check(snapButton->styleSheet() == win, "and gets the face back when it stops");
+      check(beaconButton->styleSheet() == win, "and gets the face back when it stops");
       txw->gpsBaseSheet = keepGps;
-      txw->snapshotBaseSheet = keepSnap;
+      txw->beaconBaseSheet = keepBeacon;
       txw->updateGpsButton();
       txw->updateBeaconUi();
-      check(snapButton->styleSheet() == keepSnap && !gpsButton->styleSheet().contains("QToolButton{background-color:white"), "without that base (every other platform) the sheets are as before");
+      check(beaconButton->styleSheet() == keepBeacon && !gpsButton->styleSheet().contains("QToolButton{background-color:white"), "without that base (every other platform) the sheets are as before");
     }
 
     // remembered with the TX settings, off when nothing was saved

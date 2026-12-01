@@ -6,6 +6,7 @@ import QSSTV
 Column {
     id: block
     spacing: 8
+    signal beaconRequested()   // the Beacon chip: the screen opens the sheet that asks what and how often
     Rectangle {
         id: canvas
         x: Theme.margin
@@ -182,7 +183,19 @@ Column {
         width: parent.width - 2 * Theme.margin
         spacing: 8
         Chip { text: qsTr("Photos"); icon: Icons.image; onClicked: TxController.pickPhoto() }
-        Chip { visible: TxController.cameraAvailable; text: qsTr("Camera"); icon: Icons.camera; onClicked: TxController.camera() }
+        Chip {
+            visible: TxController.cameraAvailable
+            enabled: !(TxController.beaconRunning && TxController.beaconUsesCamera)   // the beacon holds the camera
+            opacity: enabled ? 1 : 0.5
+            text: qsTr("Camera"); icon: Icons.camera; onClicked: TxController.camera()
+        }
         Chip { text: qsTr("Files"); icon: Icons.folder; onClicked: TxController.pickFile() }
+        Chip {
+            objectName: "beaconChip"
+            text: TxController.beaconRunning ? qsTr("Stop beacon") : qsTr("Beacon")
+            icon: Icons.beacon
+            tone: TxController.beaconRunning ? "good" : "plain"
+            onClicked: if (TxController.beaconRunning) TxController.stopBeacon(); else block.beaconRequested()
+        }
     }
 }

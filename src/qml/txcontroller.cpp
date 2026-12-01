@@ -57,6 +57,13 @@ void TxController::connectToPage()
   connect(txWidgetPtr,&txWidget::txTimeChanged,this,[this]{refreshPicture(); emit timeChanged();});
   connect(txWidgetPtr->getImageViewerPtr(),&imageViewer::imageChanged,this,&TxController::refreshPicture);
   connect(txWidgetPtr,&txWidget::calibrationTxFailed,this,&TxController::sampleFailed);
+  connect(txWidgetPtr,&txWidget::beaconCountdownChanged,this,[this](const QString &text,bool error)
+    {
+      if(text==m_beaconText && error==m_beaconError) return;
+      m_beaconText=text;
+      m_beaconError=error;
+      emit beaconTextChanged();
+    });
   refreshPicture();
 }
 
@@ -682,6 +689,88 @@ void TxController::stop()
   if(txWidgetPtr) QMetaObject::invokeMethod(txWidgetPtr,"slotStop",Qt::QueuedConnection);
 }
 
+// WA8LMF Beacon Mode (#160). txWidget runs it, as on the desktop; this is the Qt Quick side of its buttons and its status line.
+bool TxController::beaconCameraChosen() const
+{
+  QSettings s;
+  s.beginGroup(QStringLiteral("BEACON"));
+  const QString source=s.value(QStringLiteral("source"),QStringLiteral("camera")).toString();
+  return source==QLatin1String("camera") && cameraAvailable();
+}
+
+int TxController::beaconMinutes() const
+{
+  QSettings s;
+  s.beginGroup(QStringLiteral("BEACON"));
+  return qBound(1,s.value(QStringLiteral("interval"),6).toInt(),60);
+}
+
+void TxController::startBeacon(int minutes,bool useCamera)
+{
+  if(!txWidgetPtr || m_beaconRunning) return;
+  minutes=qBound(1,minutes,60);
+  if(!useCamera)
+    {
+      if(!hasPicture())
+        {
+          emit AppModel::instance()->problemShown(tr("Beacon"),tr("There is no picture to send. Choose a picture first, or use the camera."));
+          return;
+        }
+      beginBeacon(minutes,false);
+      return;
+    }
+  // the camera: asked in context, as for the camera screen
+  QCameraPermission permission;
+  switch(qApp->checkPermission(permission))
+    {
+    case Qt::PermissionStatus::Granted:
+      beginBeacon(minutes,true);
+      break;
+    case Qt::PermissionStatus::Undetermined:
+      qApp->requestPermission(permission,this,[this,minutes](const QPermission &answer)
+        {
+          if(answer.status()==Qt::PermissionStatus::Granted) beginBeacon(minutes,true);
+          else emit cameraBlocked();
+        });
+      break;
+    case Qt::PermissionStatus::Denied:
+      emit cameraBlocked();
+      break;
+    }
+}
+
+void TxController::beginBeacon(int minutes,bool useCamera)
+{
+  if(!txWidgetPtr || m_beaconRunning) return;
+  {
+    QSettings s;
+    s.beginGroup(QStringLiteral("BEACON"));
+    s.setValue(QStringLiteral("interval"),minutes);
+    s.setValue(QStringLiteral("source"),useCamera ? QStringLiteral("camera") : QStringLiteral("picture"));
+  }
+  setCameraOpen(false);   // the camera screen and the beacon must not both hold the camera
+  txWidgetPtr->startBeacon(minutes,useCamera);
+  poll();   // the banner now, not at the next tick
+}
+
+void TxController::stopBeacon()
+{
+  if(!txWidgetPtr) return;
+  txWidgetPtr->stopBeacon();
+  poll();
+}
+
+void TxController::pauseBeacon()
+{
+  if(txWidgetPtr) txWidgetPtr->slotBeaconPause();
+  poll();
+}
+
+void TxController::beaconNow()
+{
+  if(txWidgetPtr) txWidgetPtr->slotBeaconSendNow();
+}
+
 void TxController::progressTick(int percent)
 {
   if(m_test) return;
@@ -723,6 +812,16 @@ void TxController::poll()
     {
       m_framingSignature=framingSig;
       emit framingChanged();   // from the page itself, from the digital switch, a new picture, a reset
+    }
+  txWidgetPtr->setLiveHostShown(AppModel::instance()->screen()==1 && qApp->applicationState()==Qt::ApplicationActive);   // the live camera picture on the Transmit screen
+  if(txWidgetPtr->beaconActive()!=m_beaconRunning || txWidgetPtr->beaconIsPaused()!=m_beaconPaused || txWidgetPtr->beaconWithCamera()!=m_beaconCamera)
+    {
+      const bool wasRunning=m_beaconRunning;
+      m_beaconRunning=txWidgetPtr->beaconActive();
+      m_beaconPaused=txWidgetPtr->beaconIsPaused();
+      m_beaconCamera=txWidgetPtr->beaconWithCamera();
+      if(m_beaconRunning!=wasRunning) AppModel::instance()->keepScreenOn(m_beaconRunning);   // the countdown and the camera need the phone awake
+      emit beaconChanged();
     }
   if(m_test) return;
   // the test picture counts as sending from the call until the page is restored: between its preparation and the start of the transmitter

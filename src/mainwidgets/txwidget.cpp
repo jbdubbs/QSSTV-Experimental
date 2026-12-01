@@ -22,6 +22,7 @@
 #include "ui_freqform.h"
 #include "ui_sweepform.h"
 #include "cameradialog.h"
+#include "beacondialog.h"
 #include "waterfallform.h"
 #include "bsrform.h"
 #endif
@@ -138,7 +139,7 @@ txWidget::txWidget(QWidget *parent) :  QWidget(parent), ui(new Ui::txWidget)
   latBoxTip=ui->latLineEdit->toolTip();
   lonBoxTip=ui->lonLineEdit->toolTip();
   gpsBaseSheet=ui->gpsToolButton->styleSheet();
-  snapshotBaseSheet=ui->snapshotToolButton->styleSheet();
+  beaconBaseSheet=ui->beaconToolButton->styleSheet();
   pauseBaseSheet=ui->beaconPauseToolButton->styleSheet();
   updateBeaconUi();   // the pause and send now buttons only show while the beacon runs
   QSize gpsHint;
@@ -172,6 +173,7 @@ txWidget::txWidget(QWidget *parent) :  QWidget(parent), ui(new Ui::txWidget)
   connect(ui->editToolButton, SIGNAL(clicked()), this, SLOT(slotEdit()));
 #ifndef Q_OS_ANDROID
   connect(ui->snapshotToolButton, SIGNAL(clicked()), this, SLOT(slotSnapshot()));
+  connect(ui->beaconToolButton, SIGNAL(clicked()), this, SLOT(slotBeacon()));
 #endif
   connect(ui->beaconPauseToolButton,&QToolButton::clicked,this,&txWidget::slotBeaconPause);
   connect(ui->beaconNowToolButton,&QToolButton::clicked,this,&txWidget::slotBeaconSendNow);
@@ -1252,14 +1254,7 @@ void txWidget::slotSnapshot()
   // Qt Multimedia camera capture (Phase 5 of the cross-platform plan) works on every OS,
   // so this is no longer __APPLE__-gated -- it also finally brings webcam capture to
   // macOS, which the old V4L2-only backend never supported.
-  if(beaconRunning)
-    {
-      stopBeacon();   // the (green) beacon icon stops the beacon; the dialog is opened with the next click
-      return;
-    }
   QImage image;
-  bool beacon;
-  int minutes;
   {
     cameraDialog camera;
     if(camera.exec()!=QDialog::Accepted) return;
@@ -1270,22 +1265,7 @@ void txWidget::slotSnapshot()
         return;
       }
     image=*im;
-    beacon=camera.beaconEnabled();
-    minutes=camera.beaconMinutes();
-  }   // the dialog has released the camera: the beacon opens it for itself
-  if(beacon)
-    {
-      // the dialog's last frame is on the Transmit tab until the beacon's own live picture replaces it
-      QString bfn=QDir::tempPath()+"/qsstv_beacon.jpg";
-      if(!image.save(bfn,"JPG",95))
-        {
-          QMessageBox::warning(this,"Beacon","Unable to save the camera image.");
-          return;
-        }
-      setImage(bfn);
-      startBeacon(minutes);
-      return;
-    }
+  }
   QTemporaryFile itmp(txStockImagesPath+"/snapshotXXXXXX.jpg");
   itmp.setAutoRemove(false);
   if(!itmp.open() || !image.save(itmp.fileName()))
@@ -1295,6 +1275,30 @@ void txWidget::slotSnapshot()
     }
   setImage(itmp.fileName());
   galleryWidgetPtr->txStockImageChanged();
+}
+
+// The Beacon button is its own activity (#160), apart from the camera snapshot: click to start (what to send and how often), click again to stop
+void txWidget::slotBeacon()
+{
+  if(beaconRunning)
+    {
+      stopBeacon();
+      return;
+    }
+  bool camera;
+  int minutes;
+  {
+    beaconDialog dialog(this);
+    if(dialog.exec()!=QDialog::Accepted) return;
+    camera=dialog.useCamera();
+    minutes=dialog.minutes();
+  }   // the camera settings dialog, if it was used, has released the camera: the beacon opens it for itself
+  if(!camera && !imageViewerPtr->hasValidImage())
+    {
+      QMessageBox::warning(this,"Beacon","There is no picture on the Transmit tab to send. Load a picture first, or choose the webcam.");
+      return;
+    }
+  startBeacon(minutes,camera);
 }
 #endif
 
@@ -1731,6 +1735,7 @@ void txWidget::slotBeaconSendNow()
 void txWidget::updateBeaconUi()
 {
   QIcon icon;
+  QString tip;
   ui->beaconPauseToolButton->setVisible(beaconRunning);
   ui->beaconNowToolButton->setVisible(beaconRunning);
   // two bars (there is no pause icon file); amber while the countdown is paused: the button is pressed in, click it to resume
@@ -1763,36 +1768,43 @@ void txWidget::updateBeaconUi()
       painter.fillRect(pm.rect(),QColor(0,200,0,130));
       painter.end();
       icon=QIcon(pm);
-      ui->snapshotToolButton->setStyleSheet(snapshotBaseSheet+"QToolButton { background-color: rgba(0,200,0,70); border: 1px solid rgb(0,140,0); border-radius: 4px; }");
-      ui->snapshotToolButton->setToolTip(QString("WA8LMF Beacon Mode every %1 min - click to stop").arg(beaconMinutes));
+      ui->beaconToolButton->setStyleSheet(beaconBaseSheet+"QToolButton { background-color: rgba(0,200,0,70); border: 1px solid rgb(0,140,0); border-radius: 4px; }");
+      tip=QString("WA8LMF Beacon Mode, %1, every %2 min - click to stop").arg(QString(beaconUsesCamera ? "webcam" : "picture")).arg(beaconMinutes);
     }
   else
     {
-      icon=QIcon(":/icons/tb_camera.png");
-      ui->snapshotToolButton->setStyleSheet(snapshotBaseSheet);
-      ui->snapshotToolButton->setToolTip("Camera picture or WA8LMF Beacon Mode");
+      icon=QIcon(":/icons/tb_beacon.png");
+      ui->beaconToolButton->setStyleSheet(beaconBaseSheet);
+      tip="WA8LMF Beacon Mode";
     }
-  ui->snapshotToolButton->setIcon(icon);
+  ui->beaconToolButton->setIcon(icon);
+  ui->beaconToolButton->setToolTip(tip);
+  ui->beaconToolButton->setStatusTip(tip);
 }
 
-void txWidget::startBeacon(int minutes)
+void txWidget::startBeacon(int minutes,bool useCamera)
 {
+  if(beaconRunning) stopBeacon();
   beaconMinutes=minutes;
+  beaconUsesCamera=useCamera;
   beaconRunning=true;
   beaconPending=false;
   beaconError.clear();
   beaconCameraProblem.clear();
   livePaused=false;
-  liveKey=imageViewerPtr->getImagePtr()->cacheKey();   // the picture loaded from the camera dialog: another one means the user loaded their own
+  liveKey=useCamera ? imageViewerPtr->getImagePtr()->cacheKey() : 0;   // another picture than the one the live picture put there means the user loaded their own
   updateBeaconUi();
-  // The camera stays on from here until the beacon is stopped and its live picture is shown on this tab. The first picture is the
-  // newest live frame after 10 s: time to adjust the transmit settings, and for the camera's exposure to settle.
+  // The first picture is sent after 10 s: time to adjust the transmit settings (and, with the camera, for its exposure to settle).
   beaconHold=true;
   beaconPaused=false;
   beaconArm(10000);
   beaconTick.start();
-  beaconCap.start();
-  beaconCap.setPreviewWanted(liveAllowed());
+  if(useCamera)
+    {
+      // The camera stays on from here until the beacon is stopped and its live picture is shown on this tab; the first picture is the newest live frame.
+      beaconCap.start();
+      beaconCap.setPreviewWanted(liveAllowed());
+    }
   slotBeaconTick();
 }
 
@@ -1856,7 +1868,12 @@ void txWidget::beaconShoot()
   if(beaconHold)
     {
       beaconHold=false;
-      // the first picture: the newest live frame, or the one from the camera dialog when the camera has not delivered one yet
+      if(!beaconUsesCamera)
+        {
+          beaconTransmitLoaded();   // the picture on the tab, as it is now
+          return;
+        }
+      // the first picture: the newest live frame, or the picture on the tab when the camera has not delivered one yet
       QImage first=beaconCap.grab();
       if(first.isNull()) beaconTransmitLoaded();
       else slotBeaconFrame(first);
@@ -1880,6 +1897,11 @@ void txWidget::beaconShoot()
   if(transmissionModeIndex!=TRXSSTV && transmissionModeIndex!=TRXDRM)
     {
       beaconSkipped("no SSTV or DRM transmit mode is selected");
+      return;
+    }
+  if(!beaconUsesCamera)
+    {
+      beaconTransmitLoaded();
       return;
     }
   QImage image=beaconCap.grab();
@@ -1919,13 +1941,13 @@ void txWidget::slotBeaconLive(const QImage &image)
 
 bool txWidget::liveAllowed() const
 {
-  return beaconRunning && !livePaused && !txLocked && !beaconPending && !calTxActive && !txFunctionsPtr->txBusy() && isVisible() && !window()->isMinimized();
+  return beaconRunning && beaconUsesCamera && !livePaused && !txLocked && !beaconPending && !calTxActive && !txFunctionsPtr->txBusy() && ((isVisible() && !window()->isMinimized()) || liveHostShown);
 }
 
 void txWidget::resumeLive()
 {
   livePaused=false;
-  liveKey=beaconRunning ? imageViewerPtr->getImagePtr()->cacheKey() : 0;
+  liveKey=(beaconRunning && beaconUsesCamera) ? imageViewerPtr->getImagePtr()->cacheKey() : 0;
   beaconCap.setPreviewWanted(liveAllowed());
 }
 

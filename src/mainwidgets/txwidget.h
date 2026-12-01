@@ -113,6 +113,15 @@ public:
 #endif
   void sendWFID();
   void sendCWID();
+  //! WA8LMF Beacon Mode (#160): useCamera sends a live camera picture, else the picture on this tab; both with the template and settings of the tab
+  void startBeacon(int minutes,bool useCamera);
+  void stopBeacon();
+  bool beaconActive() const {return beaconRunning;}
+  bool beaconIsPaused() const {return beaconPaused;}
+  bool beaconWithCamera() const {return beaconUsesCamera;}
+  int beaconInterval() const {return beaconMinutes;}
+  //! the Qt Quick Transmit screen shows the picture (this widget is never shown there): the live camera picture may be put on it
+  void setLiveHostShown(bool shown) {liveHostShown=shown;}
 
 public slots:
   void slotGetTXParams();
@@ -137,6 +146,7 @@ public slots:
   void slotFileOpen();
 #ifndef Q_OS_ANDROID
   void slotSnapshot();
+  void slotBeacon();          //!< the Beacon button: starts WA8LMF Beacon Mode (after asking what and how often), or stops it
 #endif
   void slotBeaconPause();     //!< the Pause / Resume button: the countdown stops and goes on from where it was
   void slotBeaconSendNow();   //!< the camera button of the beacon: the next picture goes out now
@@ -224,8 +234,6 @@ private:
   bool requestPlace();
   //! the Lat and Long boxes follow the GPS while the button is on: they cannot be typed in then
   void updatePositionBoxes();
-  void startBeacon(int minutes);
-  void stopBeacon();
   void updateBeaconUi();
 
   Ui::txWidget *ui;
@@ -247,6 +255,8 @@ private:
   QString beaconError;          // why the last beacon attempt failed; shown instead of the countdown until an attempt succeeds
   QString beaconCameraProblem;  // the camera is lost and being reopened; shown in place of the countdown, the schedule goes on
   bool beaconRunning=false;
+  bool liveHostShown=false;
+  bool beaconUsesCamera=true;  // the pictures come from the live camera; false: the picture on this tab is sent every time
   bool beaconPaused=false;      // the user paused the countdown: the camera and the live picture go on
   int beaconPausedLeft=0;       // ms the timer had left when it was paused (or was armed while paused)
   bool beaconHold=false;        // the camera is on and the first picture waits for the 10 s to pass
@@ -263,7 +273,7 @@ private:
   QFont gpsButtonFont;          // the font of the GPS button before it got a style sheet, kept in every sheet
   QString gpsBaseSheet;         // the sheet styleToolButtons() gave the GPS button (empty except on Windows): the sheets of its colors come after it
   QString pauseBaseSheet;       // the same for the beacon Pause / Resume button
-  QString snapshotBaseSheet;    // the same for the camera / beacon button
+  QString beaconBaseSheet;      // the same for the Beacon button
   bool placeAwaiting=false;     // a place lookup of this widget is in flight (the Test button of Configuration > GPS does not count)
   int placeState=PLACEIDLE;     // what the lookup of this widget is doing (shown on the Position page of the Qt Quick settings)
   QString placeReason;          // ... and why it failed

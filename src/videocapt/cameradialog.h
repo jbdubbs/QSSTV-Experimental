@@ -27,15 +27,12 @@ public:
   ~cameraDialog();
   int exec();
   QImage *getImage();
-  bool beaconEnabled() const;
-  int beaconMinutes() const;
 
 private slots:
   void slotSettings();
   void slotDeviceChanged(int idx);
   void slotFormatChanged(int idx);
   void slotSizeChanged(int idx);
-  void slotBeaconModeChanged(int idx);
   void slotVideoFrameChanged(const QVideoFrame &frame);
 
 private:

@@ -271,7 +271,7 @@ int main(int argc, char **argv)
       win->setProperty("aboutOpen", false);
       for (const char *screenName : {"receiveScreen", "transmitScreen"})
         if (QQuickItem *s = findItem(win->contentItem(), screenName))
-          for (const char *prop : {"optionsOpen", "modesOpen", "detailsOpen", "digitalOpen", "toolsOpen", "templatesOpen", "open"})
+          for (const char *prop : {"optionsOpen", "modesOpen", "detailsOpen", "digitalOpen", "toolsOpen", "beaconOpen", "templatesOpen", "open"})
             if (s->property(prop).isValid()) s->setProperty(prop, false);
       // the sheet of starting points for a template (tpl-starters) is a popup over every screen: it must not stay for the scenes that follow
       std::function<void(QQuickItem *)> closeStarters = [&](QQuickItem *it) {
@@ -297,6 +297,7 @@ int main(int argc, char **argv)
           placeSceneDirty = false;
         }
       TxController::instance()->setTestSending(-1);
+      if (TxController::instance()->beaconRunning()) {TxController::instance()->stopBeacon(); QTest::qWait(300);}   // tx-beacon: the next scene starts without it
       if (savedTxMode >= 0 && scene != "tx-chips") {TxController::instance()->setMode(savedTxMode); savedTxMode = -1;}
       if (outputDeviceChanged && scene != "tx-digital-sending-device")
         {
@@ -1591,6 +1592,33 @@ int main(int argc, char **argv)
           QQuickItem *t = findItem(content, "transmitScreen");
           if (t) t->setProperty("toolsOpen", true);
           QTest::qWait(500);
+        }
+      if (scene == "tx-beacon-sheet")
+        {
+          // WA8LMF Beacon Mode (#160): the Beacon chip opens the sheet (source, interval, Start)
+          QQuickItem *t = findItem(content, "transmitScreen");
+          if (t) t->setProperty("beaconOpen", true);
+          QTest::qWait(500);
+        }
+      if (scene == "tx-beacon" || scene == "tx-beacon-paused")
+        {
+          // the beacon of the picture on this screen runs: the banner with its countdown and three buttons, the chip says Stop beacon
+          TxController *tx = TxController::instance();
+          auto fail = [&](const char *what) {fprintf(stderr, "FAIL: %s: %s\n", qPrintable(scene), what); exitCode = 1;};
+          if (tx->beaconRunning()) fail("the beacon runs before it was started");
+          tx->startBeacon(5, false);
+          QTest::qWait(400);
+          if (!tx->beaconRunning() || tx->beaconUsesCamera()) fail("the beacon of the picture did not start");
+          QQuickItem *banner = findItem(content, "beaconBanner");
+          if (!banner || !banner->isVisible()) fail("no banner while the beacon runs");
+          if (tx->beaconText().isEmpty()) fail("the banner has no text");
+          if (scene == "tx-beacon-paused")
+            {
+              tx->pauseBeacon();
+              QTest::qWait(300);
+              if (!tx->beaconPaused() || !tx->beaconText().contains("paused")) fail("Pause did not pause");
+            }
+          printf("  beacon    %s\n", qPrintable(tx->beaconText()));
         }
       if (scene == "tx-digital-details")
         {

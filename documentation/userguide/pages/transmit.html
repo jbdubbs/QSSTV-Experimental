@@ -43,7 +43,8 @@ A DRM signal is noise-like, so on a level meter it reads lower than an SSTV tone
 <tr><td>Green triangle / red square</td><td>One button. The green triangle starts the transmission; while it runs the button is a red square that stops it.</td></tr>
 <tr><td>Folder</td><td>Load image.</td></tr>
 <tr><td>Pencil</td><td>Edit picture. Opens a copy of the current picture in your picture editor and uses it again when you save it (not available while transmitting). See <a href="template-editor.html#pictures">Editing a picture</a>.</td></tr>
-<tr><td>Camera</td><td>Camera snapshot, from a connected webcam, or WA8LMF Beacon Mode (see <a href="#beacon">below</a>). While WA8LMF Beacon Mode runs the icon turns into a green-tinted beacon icon: click it to stop.</td></tr>
+<tr><td>Camera</td><td>Camera snapshot, from a connected webcam: the picture becomes the one to send.</td></tr>
+<tr><td>Beacon (radio waves)</td><td>WA8LMF Beacon Mode (see <a href="#beacon">below</a>): sends the picture on the tab, or the webcam, again and again. While it runs the icon is green-tinted: click it to stop.</td></tr>
 <tr><td>Pause bars, camera</td><td>Two more buttons that show only while WA8LMF Beacon Mode runs: <strong>Pause</strong> (lit amber while paused: click it again to resume) and a <strong>Camera</strong> that sends a picture now. See <a href="#beacon-controls">Pausing and sending now</a>.</td></tr>
 <tr><td>Binary icon (1 0 101)</td><td>Send binary file. A DRM function: see <a href="drm.html">Digital SSTV (DRM)</a>.</td></tr>
 <tr><td>Hybrid checkbox</td><td>Hybrid mode for DRM transmissions (see <a href="configuration.html#hybrid">Hybrid</a>). It is only available on the DRM tab.</td></tr>
@@ -54,21 +55,23 @@ A DRM signal is noise-like, so on a level meter it reads lower than an SSTV tone
 </table>
 
 <h2 id="beacon">WA8LMF Beacon Mode</h2>
-<p>WA8LMF Beacon Mode periodically grabs a picture from a webcam and transmits it, for example from a mobile station on the higher HF bands to
-attract a reply. Click the <strong>Camera</strong> button, choose the camera, pixel format and resolution (the dialog remembers these for next time), then set <strong>WA8LMF Beacon Mode</strong> to <strong>On</strong> and
-pick <strong>Beacon every</strong> 1 to 60 minutes. Press <strong>OK</strong>: the first picture is sent 10 seconds later (time to adjust the SSTV or DRM settings), then one every N minutes,
-until you stop it. While it runs, the camera button shows a green-tinted beacon icon, and a countdown to the next picture appears at the left of
-the status bar (when no other status message is showing).</p>
-<p>The camera stays on for as long as WA8LMF Beacon Mode runs, so its automatic exposure has settled long before a picture is taken (a webcam that starts up and is
+<p>WA8LMF Beacon Mode sends a picture again and again, to attract a reply on the higher HF bands. It has two uses. From a <strong>mobile station</strong> it takes a new picture from a webcam each time
+(a live camera view). From <strong>home</strong> it sends one fixed picture, such as a CQ slide, every 10 or 15 minutes. Click the <strong>Beacon</strong> button and choose what to send:
+<strong>The picture on the Transmit tab</strong> or <strong>The webcam</strong>, and <strong>Beacon every</strong> 1 to 60 minutes. For the webcam, <strong>Camera settings...</strong> opens the dialog where you choose the camera, pixel format and resolution
+(it remembers them for next time). Press <strong>OK</strong>: the first picture is sent 10 seconds later (time to adjust the SSTV or DRM settings), then one every N minutes,
+until you stop it. While it runs, the Beacon button is green-tinted, and a countdown to the next picture appears at the left of
+the status bar (when no other status message is showing). The choices are remembered, but the beacon is always off when the program starts.</p>
+<p>With <strong>The picture on the Transmit tab</strong>, each picture is whatever the tab holds at that moment, with the selected template, so a call sign, a time or a position in the template is up to date every time. You can load another picture
+or change the template while the beacon runs: the next one uses it. The camera is not used.</p>
+<p>With the webcam, the camera stays on for as long as WA8LMF Beacon Mode runs, so its automatic exposure has settled long before a picture is taken (a webcam that starts up and is
 read at once often delivers a washed-out picture). The Transmit tab shows what the camera sees, live, framed to the transmit size with the selected
 template over it, exactly as the picture would go out. When a beacon picture is taken, the Transmit tab holds that picture while it is prepared and sent, and goes live again when the transmission is over.
 Press <strong>Start</strong> at any time to send what the Transmit tab shows right then. A picture you load yourself (from a gallery, <strong>Open</strong> or a paste) stays on the tab
 instead of the live picture until a transmission is over; the beacon still takes its next picture from the camera. The live picture is not shown with a grid (a beacon picture is still taken). The camera's LED stays on, which matters on a battery.</p>
-<p>Click the green beacon icon to stop WA8LMF Beacon Mode; the camera goes off and the last live picture stays on the Transmit tab. To start it again, open the camera dialog and press OK again (the WA8LMF Beacon Mode setting is Off
-every time the dialog opens).</p>
-<p id="beacon-controls">While WA8LMF Beacon Mode runs, two buttons appear next to the camera button. <strong>Pause</strong> (two bars) stops the countdown and keeps the camera and the live picture on; the status bar says
+<p>Click the green Beacon button to stop WA8LMF Beacon Mode; the camera goes off and the last live picture stays on the Transmit tab. Click it again to start it again.</p>
+<p id="beacon-controls">While WA8LMF Beacon Mode runs, two buttons appear next to the Beacon button. <strong>Pause</strong> (two bars) stops the countdown and keeps the camera and the live picture on; the status bar says
 <em>paused</em> and how much time was left. Click the same button again, lit amber, to <strong>resume</strong> the countdown from where it stopped, so pausing for two seconds delays the next picture by two seconds.
-The <strong>Camera</strong> button next to it sends a picture <em>now</em>, from the live camera, and the interval starts again from that picture. It makes the same checks as a scheduled picture (a picture being received,
+The <strong>Camera</strong> button next to it sends a picture <em>now</em> (from the live camera, or the picture on the tab) and the interval starts again from that picture. It makes the same checks as a scheduled picture (a picture being received,
 a busy transmitter and so on), and while the beacon is paused it leaves it paused.</p>
 <p>WA8LMF Beacon Mode has no transmit settings of its own. Each picture is sent exactly as if you had pressed Start: with the
 <strong>SSTV</strong> or <strong>DRM</strong> tab that is currently selected, its mode and options, the selected template (for example a call

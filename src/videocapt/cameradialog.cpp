@@ -44,15 +44,6 @@ cameraDialog::cameraDialog(QWidget *parent) :
   // deliberately starts capturing.
   listCameraDevices();
   restoreSelection();
-  // the beacon is always Off when the dialog opens; the interval is remembered
-  {
-    QSettings qSettings;
-    qSettings.beginGroup("CAMERA");
-    ui->beaconIntervalSpinBox->setValue(qSettings.value("beaconInterval",6).toInt());
-    qSettings.endGroup();
-  }
-  connect(ui->beaconComboBox,SIGNAL(currentIndexChanged(int)),SLOT(slotBeaconModeChanged(int)));
-  slotBeaconModeChanged(0);
   if(cameraList.count()==0) return;
   connect(ui->settingsButton,SIGNAL(clicked()),SLOT(slotSettings()));
   connect(ui->devicesComboBox,SIGNAL(currentIndexChanged(int)),SLOT(slotDeviceChanged(int)));
@@ -85,7 +76,6 @@ int cameraDialog::exec()
       qSettings.setValue("device",ui->devicesComboBox->currentText());
       qSettings.setValue("format",ui->formatsComboBox->currentText());
       qSettings.setValue("size",ui->sizeComboBox->currentText());
-      qSettings.setValue("beaconInterval",ui->beaconIntervalSpinBox->value());
       qSettings.endGroup();
       return true;
     }
@@ -95,22 +85,6 @@ int cameraDialog::exec()
 QImage *cameraDialog::getImage()
 {
   return lastImage.isNull() ? nullptr : &lastImage;
-}
-
-bool cameraDialog::beaconEnabled() const
-{
-  return ui->beaconComboBox->currentIndex()==1;
-}
-
-int cameraDialog::beaconMinutes() const
-{
-  return ui->beaconIntervalSpinBox->value();
-}
-
-void cameraDialog::slotBeaconModeChanged(int idx)
-{
-  ui->beaconEveryLabel->setVisible(idx==1);
-  ui->beaconIntervalSpinBox->setVisible(idx==1);
 }
 
 void cameraDialog::slotVideoFrameChanged(const QVideoFrame &frame)

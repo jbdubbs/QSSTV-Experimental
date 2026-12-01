@@ -10,6 +10,7 @@ Item {
     property alias modesOpen: modes.open
     property alias digitalOpen: digital.open
     property alias toolsOpen: tools.open
+    property alias beaconOpen: beacon.open
     signal editProfiles()
     property alias templatesOpen: templates.open
 
@@ -17,6 +18,14 @@ Item {
         id: strip
         x: Theme.margin; y: 2
         width: parent.width - 2 * Theme.margin
+    }
+
+    // WA8LMF Beacon Mode (#160): the countdown and its buttons, for as long as it runs
+    BeaconBanner {
+        id: beaconBanner
+        visible: TxController.beaconRunning
+        x: Theme.margin; width: parent.width - 2 * Theme.margin
+        anchors.top: strip.bottom; anchors.topMargin: 6
     }
 
     // Send, at the thumb. Narrow: the whole width at the foot, under everything. Wide (a phone on its side): in the right column, under the choices,
@@ -42,7 +51,7 @@ Item {
     // narrow: everything one under the other, scrolling; wide: the picture at the left, the choices at the right (with Send under them)
     Item {
         id: body
-        anchors.top: strip.bottom; anchors.topMargin: 6
+        anchors.top: beaconBanner.visible ? beaconBanner.bottom : strip.bottom; anchors.topMargin: 6
         anchors.left: parent.left; anchors.right: parent.right
         anchors.bottom: screen.wide ? parent.bottom : sendBar.top
 
@@ -57,7 +66,7 @@ Item {
                 id: narrowColumn
                 width: parent.width
                 spacing: 4
-                TxPictureBlock { width: parent.width; maxCanvasHeight: body.height * 0.4 }
+                TxPictureBlock { width: parent.width; maxCanvasHeight: body.height * 0.4; onBeaconRequested: beacon.open = true }
                 TxOptionsBlock { width: parent.width; onOpenDetails: details.open = true; onOpenTemplates: templates.open = true; onOpenModes: modes.open = true; onOpenDigital: digital.open = true }
             }
         }
@@ -72,7 +81,7 @@ Item {
                 contentHeight: wideBlock.height
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-                TxPictureBlock { id: wideBlock; width: parent.width; maxCanvasHeight: Math.max(150, body.height - 16 - wideBlock.belowHeight) }
+                TxPictureBlock { id: wideBlock; width: parent.width; maxCanvasHeight: Math.max(150, body.height - 16 - wideBlock.belowHeight); onBeaconRequested: beacon.open = true }
             }
             Flickable {
                 anchors.right: parent.right; anchors.top: parent.top
@@ -89,6 +98,7 @@ Item {
     ModeSheet { id: modes; onPicked: (m) => TxController.mode = m }
     DrmSheet { id: digital; onEditProfiles: { digital.open = false; screen.editProfiles() } }
     ToolsSheet { id: tools }
+    BeaconSheet { id: beacon }
     DetailsSheet { id: details }
     TemplateSheet { id: templates; onNewTemplate: starters.open = true }
     StartersSheet { id: starters }

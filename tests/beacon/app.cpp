@@ -265,7 +265,7 @@ int main(int argc, char **argv)
   {
     QString shown;
     bool shownError = false;
-    QObject::connect(txw, &txWidget::beaconCountdownChanged, [&](const QString &t, bool e) {shown = t; shownError = e;});
+    const QMetaObject::Connection shownConnection = QObject::connect(txw, &txWidget::beaconCountdownChanged, [&](const QString &t, bool e) {shown = t; shownError = e;});
     txw->stopBeacon();
     check(txw->ui->beaconPauseToolButton->isHidden() && txw->ui->beaconNowToolButton->isHidden(), "the two buttons are hidden while there is no beacon");
     txw->beaconRunning = true;
@@ -327,6 +327,50 @@ int main(int argc, char **argv)
     check(!txw->beaconPaused && !txw->beaconTimer.isActive(), "stopping the beacon ends the pause");
     check(txw->ui->beaconPauseToolButton->isHidden() && txw->ui->beaconNowToolButton->isHidden(), "and hides the buttons");
     check(shown.isEmpty(), "and clears the status bar");
+    QObject::disconnect(shownConnection);   // the lambda holds this block's variables
+  }
+
+  printf("\n== the Beacon button, apart from the camera (#160): the picture on the tab\n");
+  {
+    txw->stopBeacon();
+    check(txw->ui->beaconToolButton->toolTip() == "WA8LMF Beacon Mode" && txw->ui->snapshotToolButton->toolTip() == "Camera picture", "the Beacon button and the camera button are two buttons");
+    // a picture of the user's own on the tab: the live picture of an earlier section is the last thing there
+    check(tx->hasValidImage(), "there is a picture on the tab");
+    const QImage mine = *tx->getImagePtr();
+    txw->startBeacon(5, false);
+    check(txw->beaconRunning && !txw->beaconUsesCamera && txw->beaconHold, "starts, not on the camera");
+    check(!txw->beaconCap.isRunning(), "the camera stays off");
+    check(txw->beaconTimer.isActive() && txw->beaconTimer.remainingTime() > 3000 && txw->beaconTimer.remainingTime() <= 10000, "the first picture is about 10 s away");
+    check(txw->ui->beaconToolButton->toolTip().contains("picture") && txw->ui->beaconToolButton->toolTip().contains("5 min"), "the button says what runs: " + txw->ui->beaconToolButton->toolTip());
+    check(!txw->ui->beaconPauseToolButton->isHidden() && !txw->ui->beaconNowToolButton->isHidden(), "Pause and Send now are there");
+    check(txw->ui->snapshotToolButton->toolTip() == "Camera picture", "the camera button is not the beacon's");
+    check(!txw->liveAllowed(), "no live picture");
+    txw->slotBeaconLive(frame(640, 480, 30));
+    check(same(*tx->getImagePtr(), mine), "a camera frame does not replace the picture");
+    // the picture goes out when the hold is over, with whatever the tab has then
+    txw->beaconTimer.stop();
+    txw->beaconError.clear();
+    txw->slotBeaconTimer();
+    check(!txw->beaconHold, "the first picture is taken");
+    check(txw->beaconPending || txw->txLocked || !txw->beaconError.isEmpty(), "and committed (prepared, or refused)");
+    check(!txw->beaconError.contains("camera"), "the camera is not asked: " + txw->beaconError);
+    check(waitFor([&] {return !txw->beaconPending && !txw->txLocked;}, 15000), "the tab is not left locked when it cannot be sent");
+    check(txw->beaconTimer.isActive() && txw->beaconTimer.remainingTime() > 28000, "and the next try is armed");
+    // the interval picture: no hold, the same path
+    txw->beaconTimer.stop();
+    txw->beaconError.clear();
+    txw->beaconPending = false;
+    txw->slotBeaconSendNow();
+    check(!txw->beaconError.contains("camera") && (txw->beaconPending || txw->txLocked || !txw->beaconError.isEmpty()), "Send now sends the picture too");
+    waitFor([&] {return !txw->beaconPending && !txw->txLocked;}, 15000);
+    txw->stopBeacon();
+    check(txw->ui->beaconToolButton->toolTip() == "WA8LMF Beacon Mode" && txw->ui->beaconPauseToolButton->isHidden(), "stopping puts the button and the toolbar back");
+    // the camera again: the preview is allowed
+    txw->startBeacon(3, true);
+    check(txw->beaconRunning && txw->beaconUsesCamera && txw->beaconCap.isRunning(), "with the camera it starts the camera");
+    check(txw->ui->beaconToolButton->toolTip().contains("webcam"), "and says so");
+    txw->stopBeacon();
+    check(!txw->beaconCap.isRunning(), "stopping switches it off");
   }
 
   printf("\n%d passed, %d failed\n", passed, failed);

@@ -8,7 +8,7 @@ Rectangle {
     color: Theme.surface
     visible: TxController.sending
     z: 40
-    onVisibleChanged: AppModel.keepScreenOn(visible)
+    onVisibleChanged: AppModel.keepScreenOn(visible || TxController.beaconRunning)   // a running beacon keeps the screen on after a picture too
     MouseArea { anchors.fill: parent }   // nothing underneath can be pressed
 
     property real topInset: 0
