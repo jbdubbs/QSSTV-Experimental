@@ -56,7 +56,12 @@ private:
   QElapsedTimer convertGate;     // the last frame that was converted
   QElapsedTimer lastImageAt;     // when lastImage was converted
   QElapsedTimer lostAt;          // the camera was closed after a failure
-  QImage lastImage;              // the newest converted frame
+  QImage lastImage;              // the newest converted frame, turned the way the camera says: made from rawImage when grab() needs it
+  QImage rawImage;               // the newest converted frame as it came, not turned (turning a frame is the dear part, and only a picture to send needs it)
+  int rawRotation=0;
+  bool rawMirrored=false;
+  bool lastImageCurrent=false;   // lastImage is the oriented rawImage
+  int previewInterval=100;       // ms between live pictures: three times what the last one took, so that a slow phone is not kept busy by its own preview
   QString problem;
   bool running;
   bool previewWanted;

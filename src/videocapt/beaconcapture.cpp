@@ -8,12 +8,14 @@
 #include <QSettings>
 #include <QVideoFrameFormat>
 
-#define BEACONPREVIEWMS 250      // about 4 live pictures per second: plenty for a preview, little work for hours on end
+#define BEACONPREVIEWMIN 40      // the live picture is not asked for more often than 25 times a second
+#define BEACONPREVIEWMAX 250     // ... nor less often than 4 times, however long a picture takes
+#define BEACONPREVIEWWIDTH 640   // a live picture is no wider than this (a bigger camera picture is made smaller for the preview only)
 #define BEACONIDLEMS 1000        // a frame is kept for grab() this often while nobody watches the live picture
 #define BEACONFIRSTFRAME 10000   // a camera that was started has this long to deliver its first picture
 #define BEACONSTALL 5000         // and this long between pictures afterwards
 #define BEACONRETRY 5000         // a lost camera is opened again after this long
-#define BEACONMAXWIDTH 1280
+#define BEACONMAXWIDTH 640       // the camera picture the beacon asks for: SSTV and DRM pictures are smaller, and a smaller one is much less work for a phone
 
 beaconCapture::beaconCapture(QObject *parent) :
   QObject(parent),
@@ -122,6 +124,8 @@ void beaconCapture::closeCamera()
   cameraPtr=nullptr;
   lastFrame.invalidate();
   lastImage=QImage();
+  rawImage=QImage();
+  lastImageCurrent=false;
   lastImageAt.invalidate();
 }
 
@@ -146,24 +150,42 @@ void beaconCapture::slotVideoFrameChanged(const QVideoFrame &frame)
       emit recovered();
     }
   // A frame can only be converted while the camera hands it over (later it is gone), and converting every frame of a
-  // webcam takes a good part of a core: so only every so often, and grab() gives the last picture converted.
-  if(convertGate.isValid() && !convertGate.hasExpired(previewWanted ? BEACONPREVIEWMS : BEACONIDLEMS)) return;
+  // webcam takes a good part of a core: so only so often, and grab() gives the last picture converted.
+  const int gate=previewWanted ? previewInterval : BEACONIDLEMS;
+  if(convertGate.isValid() && !convertGate.hasExpired(gate)) return;
   convertGate.start();
-  QImage img=videoFrameImage(frame);   // turned and mirrored the way the camera says (a phone's sensor is sideways)
-  if(img.isNull())
+  QElapsedTimer cost;
+  cost.start();
+  QImage raw=frame.toImage();
+  if(raw.isNull())
     {
       addToLog(QString("beacon camera: toImage() failed, pixelFormat=%1")
                .arg(QVideoFrameFormat::pixelFormatToString(frame.pixelFormat())),LOGCAM);
       return;
     }
-  lastImage=img;
+  rawImage=raw;
+  rawRotation=int(frame.rotation());   // turned and mirrored the way the camera says (a phone's sensor is sideways), when a picture is taken
+  rawMirrored=frame.mirrored();
+  lastImageCurrent=false;
   lastImageAt.start();
-  if(previewWanted) emit liveFrame(img);
+  if(previewWanted)
+    {
+      // the live picture is turned small: a quarter of the pixels is a quarter of the work, here and in the template and the screen after it
+      QImage small=raw.width()>BEACONPREVIEWWIDTH ? raw.scaledToWidth(BEACONPREVIEWWIDTH,Qt::FastTransformation) : raw;
+      emit liveFrame(orientedImage(small,rawRotation,rawMirrored));
+      // everything the live picture takes is in the signal above (it is a direct call): the next one waits three times as long
+      previewInterval=qBound(int(BEACONPREVIEWMIN),int(cost.elapsed())*3,int(BEACONPREVIEWMAX));
+    }
 }
 
 QImage beaconCapture::grab(int maxAgeMs)
 {
-  if(!cameraPtr || lastImage.isNull() || !lastImageAt.isValid() || lastImageAt.elapsed()>maxAgeMs) return QImage();
+  if(!cameraPtr || rawImage.isNull() || !lastImageAt.isValid() || lastImageAt.elapsed()>maxAgeMs) return QImage();
+  if(!lastImageCurrent)
+    {
+      lastImage=orientedImage(rawImage,rawRotation,rawMirrored);
+      lastImageCurrent=true;
+    }
   return lastImage;
 }
 

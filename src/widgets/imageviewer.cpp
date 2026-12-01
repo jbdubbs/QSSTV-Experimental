@@ -19,6 +19,7 @@
  *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
  ***************************************************************************/
 #include "imageviewer.h"
+#include "uimode.h"
 #include "appglobal.h"
 #include "logging.h"
 #include "configparams.h"
@@ -1670,7 +1671,7 @@ bool imageViewer::setLiveFrame(const QImage &frame)
   displayedImage=renderTemplated(targetWidth,targetHeight).convertToFormat(QImage::Format_ARGB32);
   compressedImageData.clear();
   validImage=true;
-  displayImage();
+  if(!uiMode::qml()) displayImage();   // the Qt Quick screens draw displayedImage themselves: this widget is never shown there
   emit liveFrameShown();
   return true;
 }
