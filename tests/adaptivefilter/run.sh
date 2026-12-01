@@ -10,6 +10,9 @@
 #      (the first version of the edge fix repeated one pixel over the zone: luma columns 0 to 3 were the same in 90 % of the rows of a noisy
 #      picture, a streak four pixels wide in luma and eight in chroma on both sides; in the middle it is 4 %)
 #   5. the receiver trace shows the filter being chosen (VIDEOFILTER events), the widest track on a clean signal, the narrowest at 5 dB
+#   6. the three wider filters cost as much as the picture filter, so they run only for a picture of an adaptive mode (ALTFILTER events, issue
+#      #224): never on noise or a Martin 2 picture, on before the first VIDEOFILTER event and off at the end of a Robot 36 picture, and a
+#      picture of a Robot 36 that comes after 30 s of noise is as good as when it is alone (the filters are started in the middle of the signal)
 # The picture is a test card of sharp bars, a gray ramp and shapes (known_320x240.png), sent by our transmitter; noise is band-limited
 # (300-2700 Hz) Gaussian noise at the SNR given in 2.4 kHz (../slant/sweep/impair.py).
 #
@@ -94,6 +97,37 @@ tr=$(grep -a VIDEOFILTER "$T/trace_R36_clean_a" | tail -1 | sed 's/.*track=\([0-
 [ "$tr" = 3 ] && ok "clean signal: track 3 (the widest)" || bad "clean signal: track $tr"
 tr=$(grep -a VIDEOFILTER "$T/trace_R36_5" | tail -1 | sed 's/.*track=\([0-9]\).*/\1/')
 [ "$tr" = 0 ] && ok "5 dB: track 0 (the picture filter)" || bad "5 dB: track $tr"
+
+echo "== 6. the wider filters run only while an adaptive picture is received"
+python3 - "$T/noise.wav" <<'PY'
+import sys,wave,numpy as np
+from scipy.signal import butter,lfilter
+rng=np.random.default_rng(1); sr=12000
+x=lfilter(*butter(4,[300/(sr/2),2700/(sr/2)],'band'),rng.standard_normal(sr*60)); x=x/np.abs(x).max()*0.3
+w=wave.open(sys.argv[1],'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes((x*32767).astype('<i2').tobytes()); w.close()
+PY
+decode "$T/noise.wav" -1 noise >/dev/null
+decode "$T/M2.wav" -1 M2 >/dev/null
+n=$(grep -ac 'ALTFILTER	on' "$T/trace_noise" "$T/trace_M2" | awk -F: '{s+=$2} END{print s+0}')
+[ "$n" = 0 ] && ok "no wider filter runs on a minute of noise or on a Martin 2 picture" || bad "the wider filters were started $n times on noise / Martin 2"
+t_on=$(grep -a 'ALTFILTER	on' "$T/trace_R36_clean_a" | head -1 | cut -f1); t_vf=$(grep -a VIDEOFILTER "$T/trace_R36_clean_a" | head -1 | cut -f1)
+off=$(grep -ac 'ALTFILTER	off' "$T/trace_R36_clean_a")
+[ -n "$t_on" ] && [[ "$t_on" < "$t_vf" ]] && [ "$off" = 1 ] && ok "Robot 36: started before the first VIDEOFILTER event, stopped once at the end" || bad "Robot 36: on at '$t_on', first VIDEOFILTER '$t_vf', $off off events"
+# 30 s of noise, then a Robot 36 picture in one recording: the wider filters are started in the middle of the signal and must give the picture
+# they give when it comes alone (a Martin 2 picture before it moves the picture by a few pixels with the old receiver too, which a PSNR scores)
+python3 - "$T/R36.wav" "$T/N_R36.wav" <<'PY'
+import sys,wave,struct,numpy as np
+from scipy.signal import butter,lfilter
+def pcm(f):          # the data chunk of the encoder's file (its size field is not one the wave module reads), and the format
+    b=open(f,'rb').read(); k=b.index(b'fmt ')+8; ch,sr=struct.unpack('<HI',b[k+2:k+8]); return ch,sr,b[b.index(b'data')+8:]
+ch,sr,b=pcm(sys.argv[1])
+x=lfilter(*butter(4,[300/(sr/2),2700/(sr/2)],'band'),np.random.default_rng(2).standard_normal(sr*30)); x=x/np.abs(x).max()*0.05
+n=(np.repeat(x[:,None],ch,1)*32767).astype('<i2').tobytes()
+w=wave.open(sys.argv[2],'wb'); w.setnchannels(ch); w.setsampwidth(2); w.setframerate(sr); w.writeframes(n+b'\0'*2*ch*sr+b); w.close()
+PY
+a=$(decode "$T/N_R36.wav" -1 N_R36); c=$(decode "$T/R36.wav" -1 R36_alone)
+awk -v a="$a" -v c="$c" 'BEGIN{exit !(a-c>-0.05)}' && ok "Robot 36 after 30 s of noise: $a dB, alone $c dB" || bad "Robot 36 after 30 s of noise: $a dB, alone $c dB"
+grep -aq 'ALTFILTER	on' "$T/trace_N_R36" && ok "the wider filters started in the middle of the recording" || bad "the wider filters did not start"
 
 echo
 echo "$pass passed, $fail failed"

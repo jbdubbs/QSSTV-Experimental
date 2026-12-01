@@ -74,10 +74,11 @@ void filter::allocate()
 {
   uint i;
   bufSize=nZeroes*sizeof(FILTERPARAMTYPE);
-  sampleBufferIPtr=new FILTERPARAMTYPE[nZeroes+1];
-  sampleBufferQPtr=new FILTERPARAMTYPE[nZeroes+1];
+  // twice as long: processFIRDemod keeps a second copy of the ring behind the first, so that its taps are read without a wrap-around test
+  sampleBufferIPtr=new FILTERPARAMTYPE[2*(nZeroes+1)];
+  sampleBufferQPtr=new FILTERPARAMTYPE[2*(nZeroes+1)];
 
-  for(i=0;i<=nZeroes;i++)
+  for(i=0;i<2*(nZeroes+1);i++)
     {
       sampleBufferIPtr[i]=0;
       sampleBufferQPtr[i]=0;
@@ -171,25 +172,26 @@ void filter::processFIRDemod(FILTERPARAMTYPE *dataPtr,FILTERPARAMTYPE *dataOutpu
   FILTERPARAMTYPE discRe,discIm;
   FILTERPARAMTYPE  temp;
   unsigned int i,k;
+  const unsigned int ring=nZeroes+1;
   int fi;
   for (k=0;k<dataLen;k++)
     {
       nco.multiply(sampleBufferIPtr[fltrIndex],sampleBufferQPtr[fltrIndex],dataPtr[k]);
+      // the second copy: the taps below read ring (the number of taps) samples from fi on, which is a window of the doubled ring
+      sampleBufferIPtr[fltrIndex+ring]=sampleBufferIPtr[fltrIndex];
+      sampleBufferQPtr[fltrIndex+ring]=sampleBufferQPtr[fltrIndex];
       fi=fltrIndex--;
       if(fltrIndex<0)
         fltrIndex=nZeroes;
       resI=0;
       resQ=0;
       cf1 = coefZPtr;
-      for(i=0;i<=nZeroes;i++,cf1++)
+      const FILTERPARAMTYPE *bi=sampleBufferIPtr+fi;
+      const FILTERPARAMTYPE *bq=sampleBufferQPtr+fi;
+      for(i=0;i<ring;i++)
         {
-          if ((fi+i) >nZeroes)
-            {
-              fi -=(nZeroes+1);
-            }
-
-          resI+=sampleBufferIPtr[fi+i]*(*cf1);
-          resQ+=sampleBufferQPtr[fi+i]*(*cf1);
+          resI+=bi[i]*cf1[i];
+          resQ+=bq[i]*cf1[i];
         }
       resI/=gain;
       resQ/=gain;

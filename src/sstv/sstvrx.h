@@ -11,6 +11,7 @@
 
 extern int minCompletion;
 
+#define ALTMARGIN (12*RXSTRIPE)   // samples (1 s) before the start of an adaptive picture that its wider tracks are filled in from (issue #224)
 #define VIDEOTRACKS 4      // video filters of different width (1, 1.3, 1.7 and 2.2 times the picture filter), see sstvRx
 
 
@@ -65,6 +66,8 @@ private:
   void demodSkip(unsigned int n);
   void demodRewind(unsigned int n);
   void demodSetReadIndex(unsigned int idx);
+  void ensureAlt(unsigned int needBack);
+  void altOff();
 
 
   //  DSPFLOAT rxHoldingBuffer[RXSTRIPE];
@@ -84,6 +87,15 @@ private:
   // track that fits the noise measured on its sync pulses (updateVideoTrack). Sync detection always uses the first track.
   videoFilter *videoFilterAltPtr[VIDEOTRACKS-1];
   buffer<quint16,22> *bufferVideoDemodAlt[VIDEOTRACKS-1];
+  // The wider tracks cost as much as the first, so they run only while a picture of an adaptive mode is being received (altWanted, set when
+  // the mode is known): their buffers are then filled from the audio history (bufferInputAudio), back to where the picture may be read from
+  // again (altValidBack samples before the write index are valid), and from there on live (altLive). Otherwise only their write index follows
+  // the first track's, so that all the tracks share their read and write indices (issue #224).
+  bool altWanted;
+  bool altLive;
+  unsigned int altValidBack;
+  unsigned int audioHist;            // the samples of audio in the buffers since they were last reset
+  videoFilter *videoFilterBackfill[VIDEOTRACKS-1];   // for filling a track backwards while its live filter goes on
   int videoTrack;                    // the track the picture is read from now
   int forcedTrack;                   // >=0: always this track (tests), -1: adaptive, -2: the first track only (no wider filters are run)
   unsigned int noiseLinesSeen;

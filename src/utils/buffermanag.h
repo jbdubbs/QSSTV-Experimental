@@ -132,6 +132,29 @@ public:
     mutex.unlock();
   }
 
+  // write len values at the ring index idx (wrapping), without moving the write index: for filling data behind it
+  void putAt(unsigned int idx,const T *cp,unsigned int len)
+  {
+    mutex.lock();
+    idx&=((1<<N)-1);
+    unsigned int first=(1<<N)-idx;
+    if(first>len) first=len;
+    memcpy(&memblock[idx],cp,first*sizeof(T));
+    if(first<len) memcpy(memblock,cp+first,(len-first)*sizeof(T));
+    mutex.unlock();
+  }
+  // read len values from the ring index idx (wrapping), without moving the read index
+  void copyAt(unsigned int idx,T *dst,unsigned int len)
+  {
+    mutex.lock();
+    idx&=((1<<N)-1);
+    unsigned int first=(1<<N)-idx;
+    if(first>len) first=len;
+    memcpy(dst,&memblock[idx],first*sizeof(T));
+    if(first<len) memcpy(dst+first,memblock,(len-first)*sizeof(T));
+    mutex.unlock();
+  }
+
   void reset()
   {
     mutex.lock();

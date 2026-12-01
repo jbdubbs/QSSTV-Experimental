@@ -42,8 +42,13 @@ sstvRx::sstvRx(QObject *parent) : QObject(parent),syncNarrowProc(true),syncWideP
   for(int k=0;k<VIDEOTRACKS-1;k++)
     {
       videoFilterAltPtr[k]=NULL;
+      videoFilterBackfill[k]=NULL;
       bufferVideoDemodAlt[k]=new buffer<quint16,22>;
     }
+  altWanted=false;
+  altLive=false;
+  altValidBack=0;
+  audioHist=0;
   videoTrack=0;
   noiseLinesSeen=0;
   forcedTrack=-1;
@@ -79,10 +84,12 @@ void sstvRx::resetParams(bool bufferReset)
   videoTrack=0;
   noiseLinesSeen=0;
   noiseVariances.clear();
+  altOff();
   if(bufferReset)
     {
       addToLog("reset Buffers",LOGRXMAIN);
       agcVolume=0;
+      audioHist=0;
       bufferVideoDemod.reset();
       for(int k=0;k<VIDEOTRACKS-1;k++) bufferVideoDemodAlt[k]->reset();
       bufferSync1200Vol.reset();
@@ -105,6 +112,7 @@ sstvRx::~sstvRx()
   for(int k=0;k<VIDEOTRACKS-1;k++)
     {
       if(videoFilterAltPtr[k]!=NULL) delete videoFilterAltPtr[k];
+      if(videoFilterBackfill[k]!=NULL) delete videoFilterBackfill[k];
       delete bufferVideoDemodAlt[k];
     }
   if(syncFilterPtr !=NULL) delete syncFilterPtr;
@@ -138,23 +146,36 @@ void sstvRx::run(DSPFLOAT *dataPtr,DSPFLOAT *volumePtr)
     }
   videoFilterPtr->process(dataPtr);
   bufferVideoDemod.putNoCheck(videoFilterPtr->demodPtr,RXSTRIPE);
+  // the audio as float, as it is kept in bufferInputAudio: the wider tracks filter this copy, live or filled in later from the history, so
+  // that both give the same result
+  float audio[RXSTRIPE];
+  for(int i=0;i<RXSTRIPE;i++) audio[i]=(float)dataPtr[i];
   if(forcedTrack!=-2)
     {
-      for(int k=0;k<VIDEOTRACKS-1;k++)
+      if(altLive)
         {
-          videoFilterAltPtr[k]->process(dataPtr);
-          bufferVideoDemodAlt[k]->putNoCheck(videoFilterAltPtr[k]->demodPtr,RXSTRIPE);
+          DSPFLOAT audioD[RXSTRIPE];
+          for(int i=0;i<RXSTRIPE;i++) audioD[i]=audio[i];
+          for(int k=0;k<VIDEOTRACKS-1;k++)
+            {
+              videoFilterAltPtr[k]->process(audioD);
+              bufferVideoDemodAlt[k]->putNoCheck(videoFilterAltPtr[k]->demodPtr,RXSTRIPE);
+            }
+          altValidBack+=RXSTRIPE;
+          if(altValidBack>(bufferVideoDemod.getBufferSize()-4*RXSTRIPE)) altValidBack=bufferVideoDemod.getBufferSize()-4*RXSTRIPE;
+        }
+      else
+        {
+          for(int k=0;k<VIDEOTRACKS-1;k++) bufferVideoDemodAlt[k]->advance(RXSTRIPE);
         }
     }
+  audioHist+=RXSTRIPE;
+  if(audioHist>bufferVideoDemod.getBufferSize()-4*RXSTRIPE) audioHist=bufferVideoDemod.getBufferSize()-4*RXSTRIPE;
   syncFilterPtr->process(dataPtr);
   bufferSync1200Vol.putNoCheck(syncFilterPtr->detect1200Ptr,RXSTRIPE);
   bufferSync1900Vol.putNoCheck(syncFilterPtr->detect1900Ptr,RXSTRIPE);
   bufferInputVol.putNoCheck(volumePtr ,RXSTRIPE);
-  {
-    float audio[RXSTRIPE];
-    for(int i=0;i<RXSTRIPE;i++) audio[i]=(float)dataPtr[i];
-    bufferInputAudio.putNoCheck(audio,RXSTRIPE);
-  }
+  bufferInputAudio.putNoCheck(audio,RXSTRIPE);
 
   while (bufferVideoDemod.count())
     {
@@ -220,12 +241,85 @@ void sstvRx::demodRewind(unsigned int n)
   bool ok=bufferVideoDemod.rewind(n);
   if(forcedTrack!=-2) for(int k=0;k<VIDEOTRACKS-1;k++) ok=bufferVideoDemodAlt[k]->rewind(n) && ok;
   if(!ok) addToLog(QString("rewind of %1 samples refused by the buffer").arg(n),LOGRXFUNC);
+  if(altWanted) ensureAlt(bufferVideoDemod.count()+ALTMARGIN);
 }
 
 void sstvRx::demodSetReadIndex(unsigned int idx)
 {
   bufferVideoDemod.setReadIndex(idx);
   if(forcedTrack!=-2) for(int k=0;k<VIDEOTRACKS-1;k++) bufferVideoDemodAlt[k]->setReadIndex(idx);
+  if(altWanted) ensureAlt(bufferVideoDemod.count()+ALTMARGIN);
+}
+
+/**
+  \brief make the wider tracks valid from needBack samples before the write index on (issue #224)
+
+  They are not run while nothing is received that can use them. When the mode of a picture says they are needed, they are started and run over
+  the audio history (bufferInputAudio, which is indexed like the demodulator buffers) from needBack samples ago, one stripe earlier for the
+  filters to settle (181 taps), up to the present, and go on live from there. A picture that is read from further back than that later (a new
+  clock, a retrace) is served by the same over a span before what is valid, with filters of its own so that the live ones are not disturbed.
+*/
+
+void sstvRx::ensureAlt(unsigned int needBack)
+{
+  if(forcedTrack==-2) return;
+  const unsigned int size=bufferVideoDemod.getBufferSize();
+  if(needBack>audioHist) needBack=audioHist;            // no audio before that
+  if(needBack>size-4*RXSTRIPE) needBack=size-4*RXSTRIPE;
+  needBack=(needBack+RXSTRIPE-1)/RXSTRIPE*RXSTRIPE;     // whole stripes: the write index is a multiple of RXSTRIPE
+  if(altLive && needBack<=altValidBack) return;
+  const bool wasLive=altLive;
+  unsigned int from=needBack;                             // back from the write index where filtering starts
+  unsigned int to=wasLive?altValidBack:0;                 // and where it stops
+  unsigned int warm=(from+RXSTRIPE<=audioHist)?RXSTRIPE:0;
+  from+=warm;
+  videoFilter *flt[VIDEOTRACKS-1];
+  static const double scale[VIDEOTRACKS]={1.0,1.3,1.7,2.2};
+  for(int k=0;k<VIDEOTRACKS-1;k++)
+    {
+      if(wasLive)
+        {
+          if(videoFilterBackfill[k]==NULL) videoFilterBackfill[k]=new videoFilter(RXSTRIPE,scale[k+1]);
+          else videoFilterBackfill[k]->init();
+          flt[k]=videoFilterBackfill[k];
+        }
+      else
+        {
+          videoFilterAltPtr[k]->init();
+          flt[k]=videoFilterAltPtr[k];
+        }
+    }
+  const unsigned int wr=bufferVideoDemod.getWriteIndex();
+  const unsigned int mask=size-1;
+  float audio[RXSTRIPE];
+  DSPFLOAT audioD[RXSTRIPE];
+  for(unsigned int back=from;back>to;back-=RXSTRIPE)
+    {
+      unsigned int idx=(wr-back)&mask;
+      bufferInputAudio.copyAt(idx,audio,RXSTRIPE);
+      for(int i=0;i<RXSTRIPE;i++) audioD[i]=audio[i];
+      for(int k=0;k<VIDEOTRACKS-1;k++)
+        {
+          flt[k]->process(audioD);
+          bufferVideoDemodAlt[k]->putAt(idx,flt[k]->demodPtr,RXSTRIPE);
+        }
+    }
+  altLive=true;
+  altValidBack=needBack>altValidBack?needBack:altValidBack;
+  if(rxTraceOn())
+    {
+      rxTrace("ALTFILTER",QString("%1\t%2\tback=%3\tspan=%4").arg(wasLive?"extend":"on").arg(syncProcPtr?syncProcPtr->sampleCounter/(double)SAMPLERATE:0.,0,'f',2)
+              .arg(needBack).arg(from-to));
+    }
+}
+
+/// the wider tracks stop (nothing is received that can use them)
+void sstvRx::altOff()
+{
+  if(altLive && rxTraceOn()) rxTrace("ALTFILTER",QString("off\t%1").arg(syncProcPtr?syncProcPtr->sampleCounter/(double)SAMPLERATE:0.,0,'f',2));
+  altWanted=false;
+  altLive=false;
+  altValidBack=0;
 }
 
 /**
@@ -296,6 +390,7 @@ void sstvRx::advanceBuffers()
 
 void sstvRx::rewindBuffers(uint rlen)
 {
+  altOff();              // the picture is over (and the next one decides again): no wider tracks to fill in for the rewind
   rlen-=rlen%RXSTRIPE;   // whole stripes, as demodRewind() does
   syncWideProc.sampleCounter-=rlen;
   syncNarrowProc.sampleCounter-=rlen;
@@ -381,6 +476,7 @@ void sstvRx::process()
       videoTrack=0;                // a new picture starts with the narrow filter until its sync pulses say how noisy it is
       noiseLinesSeen=0;
       noiseVariances.clear();
+      altWanted=adaptiveFilterMode(syncProcPtr->getMode());      // the wider filters are started by the rewind to the picture's start (demodRewind)
       switchState(SLANTADJUST); // for logging
       // clear the call received via fskID
       emit (resetCall());
