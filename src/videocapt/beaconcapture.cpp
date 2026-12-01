@@ -10,12 +10,13 @@
 
 #define BEACONPREVIEWMIN 40      // the live picture is not asked for more often than 25 times a second
 #define BEACONPREVIEWMAX 250     // ... nor less often than 4 times, however long a picture takes
-#define BEACONPREVIEWWIDTH 640   // a live picture is no wider than this (a bigger camera picture is made smaller for the preview only)
+#define BEACONPREVIEWWIDTH 800   // a live picture is no wider than this (a bigger camera picture is made smaller for the preview only)
 #define BEACONIDLEMS 1000        // a frame is kept for grab() this often while nobody watches the live picture
 #define BEACONFIRSTFRAME 10000   // a camera that was started has this long to deliver its first picture
 #define BEACONSTALL 5000         // and this long between pictures afterwards
 #define BEACONRETRY 5000         // a lost camera is opened again after this long
-#define BEACONMAXWIDTH 640       // the camera picture the beacon asks for: SSTV and DRM pictures are smaller, and a smaller one is much less work for a phone
+#define BEACONWANTWIDTH 800      // the camera picture the beacon asks for covers the largest SSTV mode (PD290, 800 x 616) ...
+#define BEACONWANTHEIGHT 616     // ... as the smallest one that does, so that a phone has no more to convert than it needs
 
 beaconCapture::beaconCapture(QObject *parent) :
   QObject(parent),
@@ -53,8 +54,8 @@ QCameraDevice beaconCapture::chooseDevice() const
   return list.isEmpty() ? QCameraDevice() : list.first();
 }
 
-// the pixel format and resolution last chosen in the snapshot dialog; else the largest resolution up to
-// BEACONMAXWIDTH (plenty for SSTV/DRM, and avoids huge MJPEG decodes)
+// the pixel format and resolution last chosen in the snapshot dialog; else the smallest picture that covers the largest SSTV mode (BEACONWANTWIDTH x
+// BEACONWANTHEIGHT, in either orientation: a phone's sensor is sideways), or the biggest the camera has when none does
 QCameraFormat beaconCapture::chooseFormat(const QCameraDevice &cd) const
 {
   QSettings qSettings;
@@ -63,7 +64,6 @@ QCameraFormat beaconCapture::chooseFormat(const QCameraDevice &cd) const
   QString wantedFormat=qSettings.value("format").toString();
   QString wantedSize=qSettings.value("size").toString();
   qSettings.endGroup();
-  QCameraFormat best;
   for(const QCameraFormat &f : cd.videoFormats())
     {
       if(cd.description()==wantedDevice
@@ -71,12 +71,22 @@ QCameraFormat beaconCapture::chooseFormat(const QCameraDevice &cd) const
          && QString("%1x%2").arg(f.resolution().width()).arg(f.resolution().height())==wantedSize)
         return f;
     }
+  QCameraFormat covering,biggest;
+  qint64 coveringArea=0,biggestArea=0;
   for(const QCameraFormat &f : cd.videoFormats())
     {
-      if(f.resolution().width()>BEACONMAXWIDTH) continue;
-      if(best.isNull() || f.resolution().width()>best.resolution().width()) best=f;
+      const int w=f.resolution().width(),h=f.resolution().height();
+      const qint64 area=qint64(w)*h;
+      if(area>biggestArea) {biggest=f; biggestArea=area;}
+      const bool covers=(w>=BEACONWANTWIDTH && h>=BEACONWANTHEIGHT) || (w>=BEACONWANTHEIGHT && h>=BEACONWANTWIDTH);
+      // among the pictures that cover it, the smallest
+      if(covers && (covering.isNull() || area<coveringArea))
+        {
+          covering=f;
+          coveringArea=area;
+        }
     }
-  return best;
+  return covering.isNull() ? biggest : covering;
 }
 
 void beaconCapture::start()
