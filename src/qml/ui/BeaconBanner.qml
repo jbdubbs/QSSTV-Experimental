@@ -1,40 +1,38 @@
 import QtQuick
 import QSSTV
 
-// While WA8LMF Beacon Mode runs: the countdown (or what went wrong) and its three buttons
+// While WA8LMF Beacon Mode runs: the countdown (or what went wrong) and its two buttons, on one line (on a phone on its side it shares the line of the
+// SSTV / Digital switch, so that it takes almost no height); a long message wraps to a second line
 Rectangle {
     id: banner
     objectName: "beaconBanner"
-    implicitHeight: content.implicitHeight + 16
+    implicitHeight: Math.max(40, line.implicitHeight + 12)
     radius: 12
     color: TxController.beaconError ? Theme.warnContainer : Theme.goodContainer
     readonly property color ink: TxController.beaconError ? Theme.warn : Theme.good
-    Column {
-        id: content
-        anchors.fill: parent; anchors.margins: 8; anchors.leftMargin: 14; anchors.rightMargin: 8
-        spacing: 2
-        Row {
-            width: parent.width
-            spacing: 10
-            Icon { anchors.verticalCenter: parent.verticalCenter; path: Icons.beacon; color: banner.ink }
-            Text {
-                width: parent.width - 34
-                anchors.verticalCenter: parent.verticalCenter
-                text: TxController.beaconText !== "" ? TxController.beaconText : qsTr("WA8LMF Beacon Mode")
-                color: Theme.surfaceOn; font.pixelSize: Theme.sp(14); wrapMode: Text.WordWrap
-            }
+    Row {
+        id: line
+        anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 4
+        spacing: 8
+        Icon { id: mark; anchors.verticalCenter: parent.verticalCenter; path: Icons.beacon; color: banner.ink }
+        Text {
+            width: Math.max(40, parent.width - mark.width - buttons.width - 2 * line.spacing)
+            anchors.verticalCenter: parent.verticalCenter
+            // the line is short on a phone on its side: "WA8LMF Beacon Mode" is the icon's name, so the words say "Beacon" (the whole text is the accessible name)
+            text: TxController.beaconText !== "" ? TxController.beaconText.replace(/^WA8LMF Beacon Mode:?/, function(m) { return m.endsWith(":") ? "Beacon:" : "Beacon" }) : qsTr("WA8LMF Beacon Mode")
+            color: Theme.surfaceOn; font.pixelSize: Theme.sp(13); wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
         }
         Row {
-            layoutDirection: Qt.RightToLeft
-            width: parent.width
+            id: buttons
+            anchors.verticalCenter: parent.verticalCenter
             Repeater {
                 model: [
-                    { name: qsTr("Stop"), act: 0 },
-                    { name: TxController.beaconPaused ? qsTr("Resume") : qsTr("Pause"), act: 2 }
+                    { name: TxController.beaconPaused ? qsTr("Resume") : qsTr("Pause"), act: 2 },
+                    { name: qsTr("Stop"), act: 0 }
                 ]
                 delegate: Item {
                     required property var modelData
-                    width: label.implicitWidth + 24; height: Theme.tap
+                    width: label.implicitWidth + 20; height: 32   // the touch area is the usual 48 dp (tapMargin)
                     Text {
                         id: label
                         anchors.centerIn: parent

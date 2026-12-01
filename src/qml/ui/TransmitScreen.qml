@@ -14,18 +14,23 @@ Item {
     signal editProfiles()
     property alias templatesOpen: templates.open
 
+    // WA8LMF Beacon Mode (#160) shows its countdown and buttons for as long as it runs: on a phone on its side next to the SSTV / Digital switch (the same
+    // line, so the picture and the choices keep their height), upright under it
+    readonly property bool beaconBesideStrip: wide && TxController.beaconRunning
+    readonly property real headerBottom: Math.max(strip.y + strip.height, beaconBanner.visible ? beaconBanner.y + beaconBanner.height : 0)
+
     ModeStrip {
         id: strip
         x: Theme.margin; y: 2
-        width: parent.width - 2 * Theme.margin
+        width: screen.beaconBesideStrip ? (parent.width - 3 * Theme.margin) / 2 : parent.width - 2 * Theme.margin
     }
 
-    // WA8LMF Beacon Mode (#160): the countdown and its buttons, for as long as it runs
     BeaconBanner {
         id: beaconBanner
         visible: TxController.beaconRunning
-        x: Theme.margin; width: parent.width - 2 * Theme.margin
-        anchors.top: strip.bottom; anchors.topMargin: 6
+        x: screen.beaconBesideStrip ? strip.x + strip.width + Theme.margin : Theme.margin
+        y: screen.beaconBesideStrip ? strip.y : strip.y + strip.height + 6
+        width: screen.beaconBesideStrip ? parent.width - x - Theme.margin : parent.width - 2 * Theme.margin
     }
 
     // Send, at the thumb. Narrow: the whole width at the foot, under everything. Wide (a phone on its side): in the right column, under the choices,
@@ -52,7 +57,7 @@ Item {
     // narrow: everything one under the other, scrolling; wide: the picture at the left, the choices at the right (with Send under them)
     Item {
         id: body
-        anchors.top: beaconBanner.visible ? beaconBanner.bottom : strip.bottom; anchors.topMargin: 6
+        anchors.top: parent.top; anchors.topMargin: screen.headerBottom + 6
         anchors.left: parent.left; anchors.right: parent.right
         anchors.bottom: screen.wide ? parent.bottom : sendBar.top
 
