@@ -69,6 +69,7 @@
 #include "supportfunctions.h"
 #include "appimageintegration.h"
 #include "templaterender.h"
+#include "noisereduce.h"
 
 
 QSplashScreen *splash;
@@ -105,7 +106,7 @@ static void chooseHeadlessPlatform(int argc,char **argv)
     {
       QString a=QString::fromLocal8Bit(argv[i]);
       if(a=="-b" || a=="--batch" || a=="-h" || a=="--help" || a=="-v" || a=="--version" || a=="--list-modes" || a=="--listen" || a=="--list-devices" || a=="--audio-info" || a=="--install" || a=="--uninstall" || a=="--encode" || a.startsWith("--encode=")
-         || a=="--render-template" || a.startsWith("--render-template=") || a=="--convert-template" || a.startsWith("--convert-template="))
+         || a=="--denoise" || a.startsWith("--denoise=") || a=="--render-template" || a.startsWith("--render-template=") || a=="--convert-template" || a.startsWith("--convert-template="))
         {
           qputenv("QT_QPA_PLATFORM","offscreen");
           return;
@@ -231,6 +232,36 @@ static void applySchemeAwareFusionPalette()
   apply();
   QObject::connect(QGuiApplication::styleHints(),&QStyleHints::colorSchemeChanged,qApp,[]{apply();});
 #endif
+}
+
+/*!
+  --denoise: clean up the noise of received pictures (issue #218) without starting the receiver or showing a window. Each picture
+  <dir>/<name>.<ext> is written as <name>_clean.<ext> next to it, or in outDir; the picture itself is never changed. Exit code 0: all done, 2: a file
+  could not be read or written.
+*/
+static int denoiseCommand(const QStringList &files,const QString &outDir)
+{
+  int rc=0;
+  if(!outDir.isEmpty()) QDir().mkpath(outDir);
+  for(const QString &f:files)
+    {
+      QString out=noiseReduce::cleanedName(f);
+      if(out==f)
+        {
+          fprintf(stderr,"%s: already a cleaned copy, not cleaned again\n",qPrintable(f));
+          rc=fileDecoder::EXIT_BADFILE;
+          continue;
+        }
+      if(!outDir.isEmpty()) out=outDir+"/"+QFileInfo(out).fileName();
+      const QString err=noiseReduce::cleanFile(f,out);
+      if(err.isEmpty()) printf("%s -> %s\n",qPrintable(f),qPrintable(out));
+      else
+        {
+          fprintf(stderr,"%s: %s\n",qPrintable(f),qPrintable(err));
+          rc=fileDecoder::EXIT_BADFILE;
+        }
+    }
+  return rc;
 }
 
 /*!
@@ -410,9 +441,12 @@ int main( int argc, char ** argv )
   QCommandLineOption drmRsOpt("drm-rs","With --encode --drm: Reed-Solomon 0 (none) to 4.","n");
   QCommandLineOption drmSizeOpt("drm-size","With --encode --drm: compress the picture to about this many bytes (default: the size slider setting, 5000).","bytes");
   QCommandLineOption drmEncOpt("drm-encoding","With --encode --drm: picture codec jpeg2000 or avif (default: your TX setting).","codec");
+  QCommandLineOption denoiseOpt("denoise","Headless: reduce the noise of the picture <image> (repeatable) and save the result as <name>_clean.<ext> next to it, or in --out-dir; the picture itself is not changed. "
+                                "Exit code 0: done; 2: a picture could not be read or written.","image");
+  QCommandLineOption cleanCopyOpt("clean-copy","With --batch or --listen: next to every analog picture also save the noise-reduced copy <name>_clean.png.");
   QCommandLineOption rxGainOpt("rx-gain","With --batch: test aid, amplify the recording by <dB> (negative to attenuate) before the receiver.","dB");
   QCommandLineOption rxNoiseOpt("rx-noise","With --batch: test aid, add white noise of this RMS level in dB full scale (e.g. -40) to the recording.","dBFS");
-  parser.addOptions(QList<QCommandLineOption>() << drmOpt << drmModeOpt << drmBwOpt << drmQamOpt << drmProtOpt << drmIlvOpt << drmRsOpt << drmSizeOpt << drmEncOpt << rxGainOpt << rxNoiseOpt << helpOpt << versionOpt << decodeOpt << batchOpt << outDirOpt << modeOpt << timeoutOpt << listenOpt << deviceOpt << listDevicesOpt << audioInfoOpt << minCompleteOpt << encodeOpt << wavOutOpt << listOpt << renderTplOpt << convertTplOpt << tplOutOpt << tplBaseOpt << tplSizeOpt << tplVarOpt << tplReplayOpt << installOpt << uninstallOpt);
+  parser.addOptions(QList<QCommandLineOption>() << denoiseOpt << cleanCopyOpt << drmOpt << drmModeOpt << drmBwOpt << drmQamOpt << drmProtOpt << drmIlvOpt << drmRsOpt << drmSizeOpt << drmEncOpt << rxGainOpt << rxNoiseOpt << helpOpt << versionOpt << decodeOpt << batchOpt << outDirOpt << modeOpt << timeoutOpt << listenOpt << deviceOpt << listDevicesOpt << audioInfoOpt << minCompleteOpt << encodeOpt << wavOutOpt << listOpt << renderTplOpt << convertTplOpt << tplOutOpt << tplBaseOpt << tplSizeOpt << tplVarOpt << tplReplayOpt << installOpt << uninstallOpt);
   parser.addPositionalArgument("file","SSTV recordings to decode (same as --decode).","[file ...]");
   if(!parser.parse(app.arguments()))
     {
@@ -457,6 +491,7 @@ int main( int argc, char ** argv )
       for(const QString &line:describeAudioDevices()) printf("%s\n",line.toLocal8Bit().constData());
       return 0;
     }
+  if(parser.isSet(denoiseOpt)) return denoiseCommand(parser.values(denoiseOpt),parser.value(outDirOpt));
   if(parser.isSet(renderTplOpt) || parser.isSet(convertTplOpt))
     {
       const bool convert=parser.isSet(convertTplOpt);
@@ -485,6 +520,11 @@ int main( int argc, char ** argv )
           return fileDecoder::EXIT_BADFILE;
         }
       if(!findInputDevice(parser.value(deviceOpt),wantedDevice)) return fileDecoder::EXIT_BADFILE;
+    }
+  if(parser.isSet(cleanCopyOpt) && !batch)
+    {
+      fprintf(stderr,"--clean-copy only goes with --batch or --listen. Try --help.\n");
+      return fileDecoder::EXIT_BADFILE;
     }
   int minComplete=-1;   // -1: the saved setting
   if(parser.isSet(minCompleteOpt))
@@ -600,6 +640,7 @@ int main( int argc, char ** argv )
       fileDecoderPtr->setListen(parser.value(outDirOpt),timeoutSeconds,opened);
     }
   else if(batch) fileDecoderPtr->setBatch(parser.value(outDirOpt),timeoutSeconds);
+  fileDecoderPtr->setCleanCopy(parser.isSet(cleanCopyOpt));
   if(!encode)
     {
       fileDecoderPtr->setDrm(parser.isSet(drmOpt));

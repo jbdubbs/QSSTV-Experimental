@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file alias="THIRD_PARTY_LICENSES.md">../THIRD_PARTY_LICENSES.md</file>
+        <file alias="nr/weights.bin">nr/weights.bin</file>
         <file>icons/fileopen.png</file>
         <file>icons/testpatterns/smptebars.png</file>
         <file>icons/testpatterns/pm5544.png</file>

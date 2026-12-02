@@ -171,6 +171,7 @@ private slots:
   void slotUploadFTP();
   void slotProperties();
   void slotCopy();
+  void slotDenoise();
   void slotPaste();
   void slotResetFraming();
 
@@ -233,6 +234,7 @@ private:
   QAction *zoomOutAct;
   QAction *resetFramingAct;
   QAction *copyAct;
+  QAction *denoiseAct;
   QAction *pasteAct;
   QImage clipboardImage();
   void clearTxImage();
@@ -297,6 +299,21 @@ private:
     bool avifFailed=false;      // AVIF was asked for but the worker had to use JPEG2000
   };
   std::shared_ptr<EncodeJob> encodeJob;   // the newest background encode, null when none is outstanding
+  //! noise reduction of the saved picture (#218): a worker reads the file, cleans it and writes <name>_clean.<ext>; the viewer is not needed when it ends
+  struct DenoiseJob
+  {
+    QString in,out,error;
+    QThread *thread=nullptr;
+  };
+  bool canDenoise() const;
+  bool canDenoiseView() const;   //!< the viewer window may offer its Denoise (experimental) check box for this picture
+  quint64 imageGeneration=0;     //!< counts the pictures started here (clear()): a result for an older picture is not shown
+public:
+  static void startDenoise(const QString &file);   //!< clean the saved picture <file> in a worker thread, result <name>_clean.<ext>
+  //! "Denoise (experimental)" of the Receive tab: the picture that has just been received is cleaned in a worker thread; the result is saved next to rawFile
+  //! (when there is a file) and shown here in place of the picture, unless a new picture has been started by then
+  void denoiseReceived(const QString &rawFile);
+private:
   bool asyncEncode=false;
   int lastAvifQuality=0;   // warm start for the next quality search
   void startAsyncEncode(const QImage &rgb,int compRatio,bool framedSingle);

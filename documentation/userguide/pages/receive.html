@@ -40,7 +40,7 @@
 </table>
 
 <h2 id="rightclick">Right-click menu</h2>
-<p>Right-click the picture for <span class="ui">View</span>, <span class="ui">Properties</span>, <span class="ui">Copy</span> and, on its own at the bottom, <span class="ui">Clear</span>, which does the same as the toolbar button.</p>
+<p>Right-click the picture for <span class="ui">Denoise (Exp)</span> (once the picture is saved, see <a href="#noise">Noise reduction</a>), <span class="ui">View</span>, <span class="ui">Properties</span>, <span class="ui">Copy</span> and, on its own at the bottom, <span class="ui">Clear</span>, which does the same as the toolbar button.</p>
 
 <h2 id="sstv">SSTV settings</h2>
 <p>These settings are saved as soon as you change them and are there at the next start.</p>
@@ -50,6 +50,7 @@
  a few percent apart, as long as the picture starts from its VIS code. If it happens on every picture, calibrate your sound card
  (see <a href="calibration.html">Calibration</a>).</dd>
 <dt>Autosave</dt><dd>Saves the picture when it is complete.</dd>
+<dt>Denoise (experimental)</dt><dd>When a picture is complete, a noise-reduced version of it is made, shown here in place of the picture you received, and saved next to it as <code>&lt;name&gt;_clean</code> (see <a href="#noise">Noise reduction</a>). The picture as received is always kept too.</dd>
 <dt>Sensitivity</dt><dd>Low, Normal, High or DX. Higher is more sensitive: the receiver finds the sync pulses of a weaker signal (the higher levels take a pulse
  that sinks into the noise for part of its length, and accept it a little further from where the line grid puts it), so it starts on weaker signals, but may start on noise more often.
  At Normal, High and DX the receiver also listens for the rhythm of the sync pulses: pulses one line time apart (or two or three, when lines are missing) four times in a row start a picture of that mode,
@@ -74,6 +75,26 @@
  callsign yourself and press <span class="ui">LOG QSO</span>. The log entry is broadcast as an ADIF record over UDP to
  <code>localhost</code>, port 2333 by default, which logging programs with an ADIF UDP listener can pick up.</dd>
 </dl>
+
+<h2 id="noise">Noise reduction (experimental)</h2>
+<p>A picture received on a weak signal is full of colored speckle and streaks. A small neural network can make a cleaner version of it. It runs on the processor of your computer or phone (no graphics card,
+no internet connection) and takes from a fraction of a second to a few seconds, depending on the size of the picture. It was trained on pictures sent and received by this program through noisy channels, so it knows what SSTV noise looks like.
+It is marked experimental because it is new: always keep the picture as it was received, which the program does.</p>
+<p>There are three ways to use it:</p>
+<ul>
+<li><strong>Denoise (experimental)</strong> on the Receive tab: every picture is denoised when it is complete. The cleaned picture is shown here in place of the one received (a new picture that has started in the meantime is not touched) and
+saved next to the received one as <code>&lt;name&gt;_clean</code>.</li>
+<li><strong>Denoise (Exp)</strong> in the right-click menu of the picture on the Receive tab, or of a picture in the <a href="gallery.html">Gallery</a> (Received tab): saves the <code>&lt;name&gt;_clean</code> copy of that one picture, which shows up in the Gallery.
+On the phone it is <span class="ui">Clean up</span> in the picture viewer.</li>
+<li>The <strong>Denoise (experimental)</strong> check box at the bottom of the viewer window (right-click a received picture &gt; <span class="ui">View</span>): shows a denoised version of the picture in that window instead of the original, to see what it would do.
+This one is temporary: nothing is saved and it is gone when you close the window. Uncheck the box to see the original again.</li>
+</ul>
+<p>The picture you received is never changed. How much the network does follows the noise measured in the picture: a good picture comes out as it went in, a very noisy one is smoothed a lot and its text and edges are kept as sharp as the signal allows.
+Fine detail in a very noisy picture cannot be brought back, and the network only removes noise, it cannot repair lines that the static destroyed completely, so a picture
+with lines lost to bursts of static or deep fading still shows them as streaks. Pictures from <a href="drm.html">digital SSTV (DRM)</a> are not noisy in this way and are not denoised. If you turn Auto Save off, the denoised picture
+is shown but only the file you save yourself exists (<span class="ui">Save</span> saves the picture that is shown).</p>
+<p>From the command line, <code>--denoise &lt;picture&gt;</code> makes the cleaned copy of pictures and <code>--batch --clean-copy</code> adds it to every picture decoded from a recording
+(see <a href="command-line.html">Decode from file and command line</a>).</p>
 
 <h2 id="drm">DRM display</h2>
 <p>Select the <strong>DRM</strong> settings tab to receive digital SSTV. See <a href="drm.html">Digital SSTV (DRM)</a> for background.</p>

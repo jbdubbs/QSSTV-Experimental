@@ -2,6 +2,7 @@
 #define EXTVIEWER_H
 
 #include <QDialog>
+#include <QImage>
 #include <QMovie>
 
 namespace Ui {
@@ -18,9 +19,15 @@ public:
   void setup(QString fn);
   void setup(const QImage &img,const QString &title);
   void done(int r) override;
+  //! show the "Denoise (experimental)" check box (a received analog picture); the denoised picture is made in memory only and dies with the window
+  void setDenoisable(bool on);
+
+private slots:
+  void slotDenoise(bool on);
 
 private:
   void restoreSize(int fw,int fh);
+  void showPicture(bool denoisedVersion);
   Ui::extViewer *ui;
   int w,h;
   int labelWidth,labelHeight;
@@ -28,6 +35,10 @@ private:
   QMovie qm;
   QImage im;
   bool activeMovie;
+  QImage original;       //!< the picture as it was opened
+  QImage denoised;       //!< the noise-reduced version, once made; never written to a file
+  QString baseText;      //!< the line under the picture without the note about the denoising
+  bool denoising=false;
 };
 
 #endif // EXTVIEWER_H

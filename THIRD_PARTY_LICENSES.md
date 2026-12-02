@@ -22,6 +22,7 @@ somebody else. Original copyright notices inside the source files are kept and t
 | Maia XML-RPC | `src/xmlrpc/` | Frerich Raabe (2003), Sebastian Wiedenroth (2007) | BSD 2-clause (in the headers) |
 | `QFtp`, `QUrlInfo` | `src/utils/qftp.*`, `qurlinfo.*` | Digia / The Qt Company, from Qt 4 | LGPL v2.1 / GPL v3 |
 | Papirus icon theme | `src/icons/papirus/` | Papirus Development Team | GPL v3 (`src/icons/papirus/LICENSE`) |
+| Noise reduction network weights | `src/nr/weights.bin` | trained for this project (`tools/nr/`) on pictures made by this program's own transmitter and receiver from the author's own photographs, public-domain test images and generated graphics; no third-party weights or code | GPL v3, like the rest of the program |
 | Test patterns | `src/icons/testpatterns/` | see `CREDITS.md` there; PM5544 is CC BY 2.5 (ebnz), SMPTE bars public domain (Denelson83) | as listed |
 | Template editor icons | `src/editor/icons/` | written for this project (simple outline shapes) | GPL v3, like the rest of the program |
 | Montserrat Bold (test fixture only, not shipped in binaries) | `tests/template/fixtures/Montserrat-Bold.otf` | Julieta Ulanovsky and the Montserrat Project Authors | SIL Open Font License 1.1 (`tests/template/fixtures/Montserrat-OFL.txt`) |

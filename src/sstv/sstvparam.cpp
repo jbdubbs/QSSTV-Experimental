@@ -27,6 +27,7 @@
 
 bool autoSlantAdjust;
 bool autoSave;
+bool autoCleanCopy;   //!< also save a noise-reduced copy (<name>_clean) of every saved analog picture (#218)
 int sensitivity;
 int filterIndex;
 

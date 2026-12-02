@@ -25,6 +25,16 @@
     <widget class="imageViewer" name="imViewer" native="true"/>
    </item>
    <item>
+    <widget class="QCheckBox" name="denoiseCheckBox">
+     <property name="toolTip">
+      <string>Show a noise-reduced version of this picture; it is not saved</string>
+     </property>
+     <property name="text">
+      <string>Denoise (experimental)</string>
+     </property>
+    </widget>
+   </item>
+   <item>
     <widget class="QLineEdit" name="lineEdit"/>
    </item>
   </layout>

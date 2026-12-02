@@ -387,6 +387,11 @@ Rectangle {
                 checkable: true; checked: RxController.autoSlant
                 onToggled: (on) => RxController.autoSlant = on
             }
+            PreferenceRow {
+                icon: Icons.autoFix; title: qsTr("Also save a cleaned copy"); summary: qsTr("A noise-reduced copy of each saved picture; the original is kept")
+                checkable: true; checked: RxController.cleanCopy
+                onToggled: (on) => RxController.cleanCopy = on
+            }
         }
 
         // ---- identification ----

@@ -87,6 +87,7 @@ void rxWidget::init()
   connect(ui->decodeFileToolButton,SIGNAL(clicked()),SLOT(slotDecodeFile()));
   connect(ui->autoSaveCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
   connect(ui->autoSlantAdjustCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
+  connect(ui->autoCleanCopyCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
   connect(ui->completeSpinBox,SIGNAL(valueChanged(int)),SLOT(slotGetParams()));
   connect(ui->defaultImageFormatComboBox,SIGNAL(currentIndexChanged(int)),SLOT(slotGetParams()));
 
@@ -124,6 +125,7 @@ void rxWidget::readSettings()
   // the user does it, and a picture that leans is then straightened without a visit to the settings. The desktop keeps it off.
   autoSlantAdjust=qSettings.value("autoSlantAdjust",uiMode::qml()).toBool();
   autoSave=qSettings.value("autoSave",true).toBool();
+  autoCleanCopy=qSettings.value("autoCleanCopy",false).toBool();
   sensitivity=qSettings.value("sensitivity",1).toInt();
   if(sensitivity<0 || sensitivity>=NUMBEROFSENSITIVITIES) sensitivity=1;   // an index into a table: a damaged settings file must not read past it (#221)
   sstvModeIndexRx=(esstvMode)qSettings.value("sstvModeIndexRx",0).toInt();
@@ -142,6 +144,7 @@ void rxWidget::writeSettings()
   getParams();
   qSettings.setValue("autoSlantAdjust",autoSlantAdjust);
   qSettings.setValue("autoSave",autoSave);
+  qSettings.setValue("autoCleanCopy",autoCleanCopy);
   qSettings.setValue("sensitivity",sensitivity);
   qSettings.setValue("sstvModeIndexRx",sstvModeIndexRx);
   qSettings.setValue("defaultImageFormat",defaultImageFormat);
@@ -154,6 +157,7 @@ void rxWidget::getParams()
   int idx;
   getValue(autoSlantAdjust,ui->autoSlantAdjustCheckBox);
   getValue(autoSave,ui->autoSaveCheckBox);
+  getValue(autoCleanCopy,ui->autoCleanCopyCheckBox);
   getIndex(sensitivity,ui->sensitivityComboBox);
   getIndex(idx,ui->sstvModeComboBox);
   esstvMode selected=(idx>=0 && idx<rxModeList.size()) ? rxModeList[idx] : NOTVALID;
@@ -166,6 +170,7 @@ void rxWidget::setParams()
 {
   setValue(autoSlantAdjust,ui->autoSlantAdjustCheckBox);
   setValue(autoSave,ui->autoSaveCheckBox);
+  setValue(autoCleanCopy,ui->autoCleanCopyCheckBox);
   setIndex(sensitivity,ui->sensitivityComboBox);
   rebuildModeComboBox();
   setValue(defaultImageFormat,ui->defaultImageFormatComboBox);

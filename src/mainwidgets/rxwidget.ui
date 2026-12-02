@@ -306,7 +306,7 @@
            <item row="5" column="2">
             <widget class="QComboBox" name="defaultImageFormatComboBox"/>
            </item>
-           <item row="2" column="0">
+           <item row="3" column="0">
             <widget class="QLabel" name="sensitivityLabel">
              <property name="toolTip">
               <string>Sensitivity - Higher is more sensitive</string>
@@ -332,7 +332,7 @@
              </property>
             </widget>
            </item>
-           <item row="3" column="0">
+           <item row="4" column="0">
             <widget class="QLabel" name="modeLabel">
              <property name="text">
               <string>Mode</string>
@@ -358,10 +358,26 @@
              </property>
             </widget>
            </item>
-           <item row="3" column="2">
+           <item row="2" column="0">
+            <widget class="QCheckBox" name="autoCleanCopyCheckBox">
+             <property name="toolTip">
+              <string>Show and save a noise-reduced copy of every received picture</string>
+             </property>
+             <property name="statusTip">
+              <string>When a picture is complete, show the noise-reduced version here and save it next to the picture as name_clean (the picture itself is kept)</string>
+             </property>
+             <property name="layoutDirection">
+              <enum>Qt::RightToLeft</enum>
+             </property>
+             <property name="text">
+              <string>Denoise (experimental)</string>
+             </property>
+            </widget>
+           </item>
+           <item row="4" column="2">
             <widget class="QComboBox" name="sstvModeComboBox"/>
            </item>
-           <item row="2" column="2">
+           <item row="3" column="2">
             <widget class="QComboBox" name="sensitivityComboBox"/>
            </item>
            <item row="0" column="0">

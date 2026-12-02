@@ -74,6 +74,7 @@ static void clickBox(const char *name,bool wanted,bool current)
 
 bool RxController::autoSave() const {return ::autoSave;}
 bool RxController::autoSlant() const {return ::autoSlantAdjust;}
+bool RxController::cleanCopy() const {return ::autoCleanCopy;}
 
 void RxController::setAutoSave(bool on)
 {
@@ -84,6 +85,12 @@ void RxController::setAutoSave(bool on)
 void RxController::setAutoSlant(bool on)
 {
   clickBox("autoSlantAdjustCheckBox",on,::autoSlantAdjust);
+  emit optionsChanged();
+}
+
+void RxController::setCleanCopy(bool on)
+{
+  clickBox("autoCleanCopyCheckBox",on,::autoCleanCopy);
   emit optionsChanged();
 }
 

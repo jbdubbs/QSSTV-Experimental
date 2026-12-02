@@ -1,5 +1,9 @@
 #include "extviewer.h"
 #include "ui_extviewer.h"
+#include "noisereduce.h"
+#include <QCheckBox>
+#include <QThread>
+#include <memory>
 #include <QFileInfo>
 #include <QDebug>
 #include <QSettings>
@@ -9,6 +13,8 @@ extViewer::extViewer(QWidget *parent) :   QDialog(parent),   ui(new Ui::extViewe
 {
   ui->setupUi(this);
   activeMovie=false;
+  ui->denoiseCheckBox->setVisible(false);
+  connect(ui->denoiseCheckBox,&QCheckBox::toggled,this,&extViewer::slotDenoise);
   setModal(false);
   setWindowFlags(windowFlags() | Qt::WindowMaximizeButtonHint | Qt::WindowMinimizeButtonHint | Qt::WindowCloseButtonHint);
 }
@@ -31,7 +37,9 @@ void extViewer::setup(QString fn)
   QFileInfo fi(fn);
   fw=ui->imViewer-> getImagePtr()->width();
   fh=ui->imViewer->getImagePtr()->height();
-  ui->lineEdit->setText(QString("%1 %2x%3").arg(fi.fileName()).arg(fw).arg(fh));
+  baseText=QString("%1 %2x%3").arg(fi.fileName()).arg(fw).arg(fh);
+  ui->lineEdit->setText(baseText);
+  original=*ui->imViewer->getImagePtr();
   restoreSize(fw,fh);
 }
 
@@ -41,8 +49,67 @@ void extViewer::setup(const QImage &img,const QString &title)
   ui->imViewer->setType(imageViewer::EXTVIEW);
   ui->imViewer->openImage(img);
   fileName.clear();
-  ui->lineEdit->setText(QString("%1 %2x%3").arg(title).arg(img.width()).arg(img.height()));
+  baseText=QString("%1 %2x%3").arg(title).arg(img.width()).arg(img.height());
+  ui->lineEdit->setText(baseText);
+  original=img;
   restoreSize(img.width(),img.height());
+}
+
+void extViewer::setDenoisable(bool on)
+{
+  ui->denoiseCheckBox->setVisible(on && noiseReduce::available() && !original.isNull());
+}
+
+/**
+  The check box under the picture: a noise-reduced version of the picture is made (in a worker thread, the window stays alive) and shown in
+  place of the original; unchecking shows the original again. The denoised picture lives in this window only: it is never written to a file and goes
+  away when the window is closed. A permanent copy is made with Denoise (experimental) on the Receive tab or in the Gallery's menu.
+*/
+void extViewer::slotDenoise(bool on)
+{
+  if(!on)
+    {
+      showPicture(false);
+      return;
+    }
+  if(!denoised.isNull())
+    {
+      showPicture(true);
+      return;
+    }
+  if(denoising) return;
+  denoising=true;
+  ui->denoiseCheckBox->setEnabled(false);
+  ui->lineEdit->setText(baseText+tr(" - denoising ..."));
+  struct Job {QImage in,out;};
+  auto job=std::make_shared<Job>();
+  job->in=original;
+  QThread *t=QThread::create([job]() {job->out=noiseReduce::clean(job->in);});
+  connect(t,&QThread::finished,this,[this,job]()      // the window may be gone by now: the connection goes with it
+    {
+      denoising=false;
+      ui->denoiseCheckBox->setEnabled(true);
+      if(job->out.isNull())
+        {
+          ui->denoiseCheckBox->blockSignals(true);
+          ui->denoiseCheckBox->setChecked(false);
+          ui->denoiseCheckBox->blockSignals(false);
+          showPicture(false);
+          return;
+        }
+      denoised=job->out;
+      showPicture(ui->denoiseCheckBox->isChecked());   // unchecked while it was working: the original stays
+    });
+  connect(t,&QThread::finished,t,&QObject::deleteLater);
+  t->start();
+}
+
+void extViewer::showPicture(bool denoisedVersion)
+{
+  const QImage &im=denoisedVersion ? denoised : original;
+  if(im.isNull()) return;
+  ui->imViewer->openImage(im);
+  ui->lineEdit->setText(denoisedVersion ? baseText+tr(" - denoised (experimental)") : baseText);
 }
 
 void extViewer::restoreSize(int fw,int fh)
@@ -67,6 +134,8 @@ void extViewer::restoreSize(int fw,int fh)
 
 void extViewer::done(int r)
 {
+  denoised=QImage();   // the temporary denoised picture goes with the window
+  original=QImage();
   QSettings qSettings;
   qSettings.beginGroup("EXTVIEWER");
   QSize sz=isMaximized() ? normalGeometry().size() : size();

@@ -1,6 +1,7 @@
 #include "gallerymodel.h"
 #include "appmodel.h"
 #include "directoriesconfig.h"
+#include "noisereduce.h"
 #include "platformfiles.h"
 #include "supportfunctions.h"
 #include "thumbnailprovider.h"
@@ -13,6 +14,8 @@
 #include <QLocale>
 #include <QQmlEngine>
 #include <QRegularExpression>
+#include <QThread>
+#include <memory>
 #include <algorithm>
 
 GalleryModel *GalleryModel::instance()
@@ -114,7 +117,7 @@ void GalleryModel::scan()
 {
   static const QStringList pictureSuffixes={"png","jpg","jpeg","webp","bmp","gif","jp2","avif","heic","heif","tif","tiff"};
   static const QStringList templateSuffixes={"qtempl","templ"};
-  static const QRegularExpression stamped("^([A-Za-z0-9]+)_\\d{8}_\\d{6}\\.");
+  static const QRegularExpression stamped("^([A-Za-z0-9]+)_\\d{8}_\\d{6}(_clean)?\\.");
   QSet<QString> hiddenPaths;
   for(const Item &p:m_pending) hiddenPaths.insert(p.path);
   QVector<Item> found;
@@ -138,6 +141,8 @@ void GalleryModel::scan()
             {
               const QRegularExpressionMatch m=stamped.match(fi.fileName());
               it.badge=(d==1) ? QStringLiteral("DRM") : (m.hasMatch() ? m.captured(1) : QStringLiteral("SSTV"));
+              if(d==0 && m.hasMatch() && !m.captured(2).isEmpty()) it.badge+=tr(" clean");   // the noise-reduced copy of a picture
+              it.canClean=(d==0 && !isTemplate && !it.name.endsWith(QLatin1String("_clean")));
             }
           else if(m_tab==1) it.badge=(d==1) ? QStringLiteral("DRM") : QStringLiteral("SSTV");
           if(m_tab==2) it.group=isTemplate ? tr("Templates") : tr("Pictures");
@@ -257,6 +262,7 @@ QVariantList GalleryModel::items() const
       m["name"]=it.name;
       m["badge"]=it.badge;
       m["isTemplate"]=it.isTemplate;
+      m["canClean"]=it.canClean;
       m["when"]=QLocale().toString(it.when.toLocalTime(),QLocale::ShortFormat);
       m["full"]=QStringLiteral("image://full/")+ThumbnailProvider::idFor(it.path);
       l.append(m);
@@ -414,6 +420,35 @@ void GalleryModel::shareSelected()
 {
   const QStringList paths=selectedPaths();
   if(paths.count()==1) platformFiles::shareImage(paths.first());
+}
+
+/**
+  Noise reduction (#218): a worker thread reads the received picture, cleans it and saves <name>_clean.png next to it; the picture itself is
+  not changed. The folder watcher lists the copy; on Android it also goes to the phone's gallery.
+*/
+void GalleryModel::denoiseIndex(int index)
+{
+  if(m_cleaning || index<0 || index>=m_items.size() || !m_items.at(index).canClean || !noiseReduce::available()) return;
+  struct Job {QString in,out,error;};
+  auto job=std::make_shared<Job>();
+  job->in=m_items.at(index).path;
+  job->out=noiseReduce::cleanedName(job->in);
+  QFileInfo outInfo(job->out);
+  job->out=outInfo.path()+"/"+outInfo.completeBaseName()+".png";   // a PNG whatever the original was: the result is a picture, not a compressed one again
+  m_cleaning=true;
+  emit cleaningChanged();
+  QThread *t=QThread::create([job]() {job->error=noiseReduce::cleanFile(job->in,job->out);});
+  connect(t,&QThread::finished,this,[this,job]()
+    {
+      m_cleaning=false;
+      emit cleaningChanged();
+      if(!job->error.isEmpty()) {emit denoiseFailed(job->error); return;}
+      platformFiles::exportToGallery(job->out);
+      rescan();
+      emit denoised(job->out);
+    });
+  connect(t,&QThread::finished,t,&QObject::deleteLater);
+  t->start();
 }
 
 void GalleryModel::shareIndex(int index)

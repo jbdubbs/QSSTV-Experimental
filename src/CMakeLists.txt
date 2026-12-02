@@ -290,6 +290,8 @@ set(QSSTV_SOURCES
     sstv/sstvtx.cpp
     sstv/chromacompanding.cpp
     sstv/chromaedgeboost.cpp
+    nr/nrnet.cpp
+    nr/noisereduce.cpp
     sstv/chromagridphase.cpp
     sstv/chromapseudoluma.cpp
     sstv/chromatriangledecimation.cpp
@@ -451,7 +453,7 @@ endif()
 
 target_include_directories(qsstv PRIVATE
     config dispatch drmrx drmtx dsp editor gps logbook mainwidgets
-    rig scope sound sstv template utils widgets xmlrpc videocapt android qml
+    rig scope sound sstv template utils widgets xmlrpc videocapt android qml nr
 )
 
 # Unlike qmake's uic (which resolves all FORMS into one shared include path), CMake's

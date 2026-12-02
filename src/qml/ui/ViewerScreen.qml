@@ -15,6 +15,31 @@ Rectangle {
     property var pictures: GalleryModel.revision < 0 ? [] : GalleryModel.items()
     readonly property var current: GalleryModel.viewerIndex >= 0 && GalleryModel.viewerIndex < pictures.length ? pictures[GalleryModel.viewerIndex] : null
     MouseArea { anchors.fill: parent }
+    // what can be done with the picture (the buttons of the bar below); a received analog picture also offers the noise reduction (#218)
+    readonly property var actionList: [
+        {id: "share", text: qsTr("Share"), icon: Icons.share, show: viewer.current && !viewer.current.isTemplate},
+        {id: "send", text: viewer.current && viewer.current.isTemplate ? qsTr("Use template") : viewer.width < 400 ? qsTr("Send") : qsTr("Send by radio"), icon: Icons.send, show: true},
+        {id: "denoise", text: GalleryModel.cleaning ? qsTr("Cleaning...") : qsTr("Clean up"), icon: Icons.autoFix, show: viewer.current && viewer.current.canClean},
+        {id: "edit", text: qsTr("Edit"), icon: Icons.edit, show: viewer.current && viewer.current.isTemplate},
+        {id: "info", text: qsTr("Info"), icon: Icons.info, show: true},
+        {id: "delete", text: qsTr("Delete"), icon: Icons.remove, show: true}
+    ]
+    readonly property int actionCount: {
+        var n = 0
+        for (var i = 0; i < actionList.length; i++) if (actionList[i].show) n++
+        return Math.max(1, n)
+    }
+    // every button gets an equal share of the width, up to 88: five of them still fit a phone 360 wide
+    readonly property real actionWidth: Math.min(88, Math.floor((width - 16 - (actionCount - 1) * 4) / actionCount))
+    function doAction(id) {
+        var i = GalleryModel.viewerIndex
+        if (id === "share") GalleryModel.shareIndex(i)
+        else if (id === "send") GalleryModel.sendIndex(i)
+        else if (id === "denoise") GalleryModel.denoiseIndex(i)
+        else if (id === "info") infoSheet.open = true
+        else if (id === "edit") TemplateEditor.openFile(viewer.current.path)
+        else GalleryModel.deleteIndex(i)
+    }
 
     ListView {
         id: pager
@@ -81,45 +106,25 @@ Rectangle {
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 8
-            spacing: 8
+            spacing: 4
             Repeater {
-                model: [
-                    {id: "share", text: qsTr("Share"), icon: Icons.share, show: viewer.current && !viewer.current.isTemplate},
-                    {id: "send", text: viewer.current && viewer.current.isTemplate ? qsTr("Use template") : qsTr("Send by radio"), icon: Icons.send, show: true},
-                    {id: "edit", text: qsTr("Edit"), icon: Icons.edit, show: viewer.current && viewer.current.isTemplate},
-                    {id: "info", text: qsTr("Info"), icon: Icons.info, show: true},
-                    {id: "delete", text: qsTr("Delete"), icon: Icons.remove, show: true}
-                ]
+                model: viewer.actionList
                 delegate: Item {
                     required property var modelData
                     visible: modelData.show
-                    width: visible ? 88 : 0; height: 56
+                    width: visible ? viewer.actionWidth : 0; height: 56
+                    opacity: modelData.id === "denoise" && GalleryModel.cleaning ? 0.5 : 1
                     Column {
                         anchors.centerIn: parent
+                        width: parent.width
                         spacing: 2
                         Icon { anchors.horizontalCenter: parent.horizontalCenter; path: modelData.icon; color: Theme.onPicture }
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.text; color: Theme.onPicture; font.pixelSize: Theme.sp(12) }
+                        Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: modelData.text; color: Theme.onPicture; font.pixelSize: Theme.sp(12); elide: Text.ElideRight }
                     }
-                    TapHandler { margin: Theme.tapMargin(parent);
-                        onTapped: {
-                            var i = GalleryModel.viewerIndex
-                            if (modelData.id === "share") GalleryModel.shareIndex(i)
-                            else if (modelData.id === "send") GalleryModel.sendIndex(i)
-                            else if (modelData.id === "info") infoSheet.open = true
-                            else if (modelData.id === "edit") TemplateEditor.openFile(viewer.current.path)
-                            else GalleryModel.deleteIndex(i)
-                        }
-                    }
+                    TapHandler { margin: Theme.tapMargin(parent); onTapped: viewer.doAction(modelData.id) }
                     Accessible.role: Accessible.Button
-                    Accessible.name: modelData.text
-                    Accessible.onPressAction: {
-                        var i = GalleryModel.viewerIndex
-                        if (modelData.id === "share") GalleryModel.shareIndex(i)
-                        else if (modelData.id === "send") GalleryModel.sendIndex(i)
-                        else if (modelData.id === "info") infoSheet.open = true
-                        else if (modelData.id === "edit") TemplateEditor.openFile(viewer.current.path)
-                        else GalleryModel.deleteIndex(i)
-                    }
+                    Accessible.name: modelData.id === "denoise" ? qsTr("Clean up noise") : modelData.text
+                    Accessible.onPressAction: viewer.doAction(modelData.id)
                 }
             }
         }

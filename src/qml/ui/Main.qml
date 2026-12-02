@@ -140,6 +140,11 @@ ApplicationWindow {
             function onDeleted(count) { snack.show(count === 1 ? qsTr("Picture deleted") : qsTr("%1 pictures deleted").arg(count), qsTr("Undo"), "undo") }
         }
         Connections {
+            target: GalleryModel
+            function onDenoised(path) { snack.show(qsTr("Cleaned copy saved"), qsTr("View"), "view", path) }
+            function onDenoiseFailed(text) { snack.show(qsTr("Could not clean up the picture: %1").arg(text)) }
+        }
+        Connections {
             target: RxController
             function onPictureSaved(file) { snack.show(qsTr("Saved to Gallery"), qsTr("View"), "view", file); AppModel.haptic(1) }
         }

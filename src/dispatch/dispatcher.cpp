@@ -601,6 +601,8 @@ void dispatcher::saveRxSSTVImage(esstvMode mode)
       lastFileName=QString("%1_%2.%3").arg(shortModeName).arg(dt.toString("yyyyMMdd_HHmmss")).arg(defaultImageFormat);
       saveTimeStamp= dt;
     }
+  // Denoise (experimental) of the Receive tab (#218): in a worker thread, the receiver goes on; the result is shown here when it is ready
+  if(autoCleanCopy) rxWidgetPtr->getImageViewerPtr()->denoiseReceived(autoSave && QFileInfo::exists(fileName) ? fileName : QString());
 }
 
 void dispatcher::saveImage(QString fileName, QString infotext)

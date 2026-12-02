@@ -139,6 +139,7 @@ int main(int argc, char **argv)
   QComboBox *rxMode = rxw->findChild<QComboBox *>("sstvModeComboBox"), *sensitivity = rxw->findChild<QComboBox *>("sensitivityComboBox");
   QComboBox *rxFormat = rxw->findChild<QComboBox *>("defaultImageFormatComboBox");
   QCheckBox *autoSave = rxw->findChild<QCheckBox *>("autoSaveCheckBox"), *autoSlant = rxw->findChild<QCheckBox *>("autoSlantAdjustCheckBox");
+  QCheckBox *cleanCopy = rxw->findChild<QCheckBox *>("autoCleanCopyCheckBox");   // also save a noise-reduced copy (#218)
   QSpinBox *complete = rxw->findChild<QSpinBox *>("completeSpinBox");
   QSlider *sizeSlider = txw->findChild<QSlider *>("sizeSlider");
   QComboBox *interleave = txBox("drmTxInterleaveComboBox"), *protection = txBox("drmTxProtectionComboBox");
@@ -155,10 +156,10 @@ int main(int argc, char **argv)
   check(mode && framing && drmFraming && grid && drmGrid && profile && qam && bandwidth && encoding && vox && cw && hybrid && useTemplate && txTabs,
         "the Transmit tab has the boxes");
   check(toCall && op && rsv && lat && lon && place && cx && cy && cz, "and the boxes of one QSO");
-  check(rxMode && sensitivity && rxFormat && autoSave && autoSlant && complete, "the Receive tab has the boxes");
+  check(rxMode && sensitivity && rxFormat && autoSave && autoSlant && cleanCopy && complete, "the Receive tab has the boxes");
   check(interleave && protection && robMode && reedSolomon && templates, "the DRM tab has the other option boxes and the template box");
   if (!(mode && framing && drmFraming && grid && drmGrid && profile && qam && bandwidth && encoding && vox && cw && hybrid && useTemplate && txTabs
-        && toCall && op && rsv && lat && lon && place && cx && cy && cz && rxMode && sensitivity && rxFormat && autoSave && autoSlant && complete && sizeSlider
+        && toCall && op && rsv && lat && lon && place && cx && cy && cz && rxMode && sensitivity && rxFormat && autoSave && autoSlant && cleanCopy && complete && sizeSlider
         && interleave && protection && robMode && reedSolomon && templates))
     finish();
   check(profile->count() >= 2 && qam->count() >= 3 && bandwidth->count() >= 3 && sensitivity->count() == 4, "(the boxes have the items the test uses)");
@@ -215,6 +216,8 @@ int main(int argc, char **argv)
       sensitivity->setCurrentIndex(3);
       autoSave->click();
       autoSlant->click();
+      check(!cleanCopy->isChecked(), "(the cleaned copy is off until the user asks for it)");
+      cleanCopy->click();
       complete->setValue(60);
       rxFormat->setCurrentIndex(rxFormatPick);
       rxMode->setCurrentIndex(rxModePick);
@@ -233,6 +236,7 @@ int main(int argc, char **argv)
       check(qs.value("TX/useVOX").toBool() && qs.value("TX/useCW").toBool() && qs.value("TX/useHybrid").toBool() && qs.value("TX/useTemplate").toBool(), "VOX, CW, Hybrid and Template");
       check(qs.value("MAIN/transmissionModeIndex").toInt() == TRXDRM, "the SSTV / DRM tab");
       check(qs.value("RX/sensitivity").toInt() == 3 && !qs.value("RX/autoSave").toBool() && qs.value("RX/autoSlantAdjust").toBool(), "the receiver: sensitivity, auto save, auto slant");
+      check(qs.value("RX/autoCleanCopy").toBool(), "the receiver: also save a cleaned copy");
       check(qs.value("RX/minCompletion").toInt() == 60 && qs.value("RX/defaultImageFormat").toString() == rxFormat->itemText(rxFormatPick)
             && qs.value("RX/sstvModeIndexRx").toInt() == rxModePick, "the receiver: save if complete, picture format, mode");
       check(!qs.contains("TX/latitude") && !qs.contains("TX/longitude") && !qs.contains("TX/place"), "not the position or the place");
@@ -277,5 +281,6 @@ int main(int argc, char **argv)
   check(cx->toPlainText().isEmpty() && cy->toPlainText().isEmpty() && cz->toPlainText().isEmpty(), "X, Y and Z are empty");
   check(sensitivity->currentIndex() == 3 && !autoSave->isChecked() && autoSlant->isChecked(), "the receiver: sensitivity, auto save, auto slant");
   check(complete->value() == 60 && rxFormat->currentIndex() == rxFormatPick && rxMode->currentIndex() == rxModePick, "the receiver: save if complete, picture format, mode");
+  check(cleanCopy->isChecked() && ::autoCleanCopy, "the receiver: also save a cleaned copy");
   finish();
 }

@@ -41,6 +41,7 @@ class RxController : public QObject
   Q_PROPERTY(int fftHigh READ fftHigh CONSTANT)
   Q_PROPERTY(bool autoSave READ autoSave WRITE setAutoSave NOTIFY optionsChanged)     //!< save a picture when it is complete
   Q_PROPERTY(bool autoSlant READ autoSlant WRITE setAutoSlant NOTIFY optionsChanged)  //!< straighten pictures from an off clock
+  Q_PROPERTY(bool cleanCopy READ cleanCopy WRITE setCleanCopy NOTIFY optionsChanged)  //!< also save a noise-reduced copy of every saved picture
   Q_PROPERTY(int sensitivity READ sensitivity WRITE setSensitivity NOTIFY optionsChanged)     //!< 0 low, 1 normal, 2 high, 3 DX: how readily a signal starts a picture
   Q_PROPERTY(int minCompletion READ minCompletion WRITE setMinCompletion NOTIFY optionsChanged)   //!< a picture is saved when this many percent of it came in (0 to 100)
   Q_PROPERTY(int mode READ mode WRITE setMode NOTIFY optionsChanged)     //!< the analog mode the receiver is set to: -1 = Auto (any mode), else an esstvMode
@@ -85,6 +86,8 @@ public:
   void setAutoSave(bool on);
   bool autoSlant() const;
   void setAutoSlant(bool on);
+  bool cleanCopy() const;
+  void setCleanCopy(bool on);
 
   //! the tests: use this input level (0 to 1) instead of the sound device's; a negative value goes back to the device
   void setTestLevel(qreal level) {m_testLevel=level; poll();}

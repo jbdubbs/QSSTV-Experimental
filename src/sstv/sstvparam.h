@@ -166,6 +166,7 @@ quint32 getMaxLineSamples();
 
 extern bool autoSlantAdjust;
 extern bool autoSave;
+extern bool autoCleanCopy;
 #define NUMBEROFSENSITIVITIES 4   // the rows of sensitivityArray (syncprocessor.cpp): sensitivity is an index into it
 extern int sensitivity;
 extern esstvMode sstvModeIndexRx;

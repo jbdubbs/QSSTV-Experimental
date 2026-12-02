@@ -38,6 +38,8 @@
 #include "rxwidget.h"
 #include "gallerywidget.h"
 #include "templaterender.h"
+#include "noisereduce.h"
+#include "platformfiles.h"
 #include "templatevars.h"
 #include "nmeaparser.h"
 #include "externaleditor.h"
@@ -120,6 +122,9 @@ imageViewer::imageViewer(QWidget *parent): QLabel(parent)
   copyAct->setShortcut(QKeySequence::Copy);
   copyAct->setShortcutContext(Qt::WidgetShortcut);
   connect(copyAct, SIGNAL(triggered()), this, SLOT(slotCopy()));
+  denoiseAct = new QAction(tr("Denoise (&Exp)"), this);
+  denoiseAct->setToolTip(tr("Save a noise-reduced copy; the picture is not changed"));
+  connect(denoiseAct, SIGNAL(triggered()), this, SLOT(slotDenoise()));
   pasteAct = new QAction(tr("&Paste"), this);
   pasteAct->setShortcut(QKeySequence::Paste);
   pasteAct->setShortcutContext(Qt::WidgetShortcut);
@@ -408,6 +413,7 @@ bool imageViewer::openImage(QByteArray *ba)
 
 void imageViewer::clear()
 {
+  imageGeneration++;
   validImage=false;
   orgWidth=0;
   orgHeight=0;
@@ -622,6 +628,7 @@ void imageViewer::setType(thumbType tp)
       break;
 
     case RXIMG:
+      section({denoiseAct});
       section({viewAct,propertiesAct});
       section({copyAct});
       section({clearAct});
@@ -643,6 +650,7 @@ void imageViewer::setType(thumbType tp)
 
     case RXSSTVTHUMB:
     case RXDRMTHUMB:
+      if(tp==RXSSTVTHUMB) section({denoiseAct});   // the noise reduction is trained on analog SSTV
       section({toTXAct,viewAct,propertiesAct});
       section({uploadAct,copyAct});
       section({deleteAct});
@@ -744,6 +752,7 @@ void imageViewer::mousePressEvent( QMouseEvent *e )
               displayImage();
             }
           resetFramingAct->setEnabled(ttype==TXIMG && fitOf(curSlot())==FITFREE);
+          denoiseAct->setEnabled(canDenoise());
           copyAct->setEnabled(gridActive() ? !segImages.value(activeSeg).isNull() : (hasValidImage() || !displayedImage.isNull()));
           pasteAct->setEnabled(!clipboardImage().isNull());
           if(ttype==RXIMG) clearAct->setEnabled(true);   // live RX never sets validImage; the toolbar Clear is always available too
@@ -1101,6 +1110,7 @@ void imageViewer::slotView()
   vm->setAttribute(Qt::WA_DeleteOnClose);
   if(haveFile) vm->setup(imageFileName);
   else vm->setup(img,tr("RX image"));
+  vm->setDenoisable(canDenoiseView());
   vm->show();
 #endif
 }
@@ -1826,6 +1836,112 @@ int imageViewer::finishCompression(bool framedSingle,int compRatio,int fileSize)
     }
   addToLog(QString("compressed size %1").arg(compressedImageData.size()),LOGIMAG);
   return compressedImageData.size();
+}
+
+// ---- noise reduction of a saved picture (#218) ----
+
+/** a saved analog SSTV picture that can be cleaned: the live receive picture only once it has been saved (it has no file before) */
+bool imageViewer::canDenoise() const
+{
+  if(ttype==RXDRMTHUMB || (ttype==RXIMG && transmissionModeIndex!=TRXSSTV)) return false;
+  return !imageFileName.isEmpty() && QFileInfo::exists(imageFileName) && !QFileInfo(imageFileName).completeBaseName().endsWith("_clean");
+}
+
+/**
+  Denoise (Exp): the file of the picture is read, cleaned and saved as <name>_clean.<ext> in the same directory by a worker thread
+  (the receiver and the window go on); the picture shown and its file are not changed. The result turns up in the gallery.
+*/
+void imageViewer::slotDenoise()
+{
+  if(!canDenoise()) return;
+  startDenoise(imageFileName);
+}
+
+/**
+  The worker of the gallery's "Denoise (Exp)": `file` is cleaned in a thread of its own
+  and saved as <name>_clean.<ext> next to it.
+*/
+void imageViewer::startDenoise(const QString &file)
+{
+  if(!noiseReduce::available()) return;
+  auto job=std::make_shared<DenoiseJob>();
+  job->in=file;
+  job->out=noiseReduce::cleanedName(file);
+  if(job->out==job->in) return;
+  if(statusBarPtr) statusBarPtr->showMessage(tr("Cleaning up noise: %1 ...").arg(QFileInfo(job->in).fileName()));
+  job->thread=QThread::create([job]() {job->error=noiseReduce::cleanFile(job->in,job->out);});
+  // the end is handled by the application, not by a viewer: a thumbnail is gone when the gallery is rebuilt
+  connect(job->thread,&QThread::finished,qApp,[job]()
+    {
+      if(!job->error.isEmpty())
+        {
+          if(statusBarPtr) statusBarPtr->showMessage(tr("Cannot clean up %1: %2").arg(QFileInfo(job->in).fileName(),job->error),10000);
+          return;
+        }
+      if(statusBarPtr) statusBarPtr->showMessage(tr("Saved: %1").arg(job->out),10000);
+      platformFiles::exportToGallery(job->out);   // Android: the cleaned copy shows up in the phone gallery too
+      if(galleryWidgetPtr) galleryWidgetPtr->changedMatrix(imageViewer::RXSSTVTHUMB);
+    });
+  connect(job->thread,&QThread::finished,job->thread,&QObject::deleteLater);
+  job->thread->start();
+}
+
+/** the viewer window offers the check box for a received analog picture (the noise reduction is trained on those), but not for a copy that is clean already */
+bool imageViewer::canDenoiseView() const
+{
+  if(!(ttype==RXSSTVTHUMB || (ttype==RXIMG && transmissionModeIndex==TRXSSTV))) return false;
+  return imageFileName.isEmpty() || !QFileInfo(imageFileName).completeBaseName().endsWith("_clean");
+}
+
+/**
+  Denoise (experimental) on the Receive tab: when a picture is complete (dispatcher::saveRxSSTVImage) a copy of it is cleaned in a worker thread.
+  The result is saved next to the picture as <name>_clean.<ext> when the picture was saved (rawFile), and shown in the Receive tab's picture in
+  place of the one received. If a new picture has been started in the meantime (clear() counts them) the viewer belongs to that picture
+  and is left alone; the copy is still saved.
+*/
+void imageViewer::denoiseReceived(const QString &rawFile)
+{
+  if(!noiseReduce::available() || displayedImage.isNull()) return;
+  struct Job {QImage in,out;QString outFile,error;quint64 generation;};
+  auto job=std::make_shared<Job>();
+  job->in=displayedImage.convertToFormat(QImage::Format_RGB32);   // a deep copy: the receiver paints into displayedImage
+  job->generation=imageGeneration;
+  if(!rawFile.isEmpty()) job->outFile=noiseReduce::cleanedName(rawFile);
+  if(statusBarPtr) statusBarPtr->showMessage(tr("Denoising the received picture ..."));
+  QThread *t=QThread::create([job]()
+    {
+      job->out=noiseReduce::clean(job->in);
+      if(job->out.isNull()) {job->error=QObject::tr("The picture is too small to denoise");return;}
+      if(!job->outFile.isEmpty())
+        {
+          QString suffix=QFileInfo(job->outFile).suffix().toLower();
+          if(suffix.isEmpty()) suffix="png";
+          if(!saveImageFile(job->out,job->outFile,suffix)) job->error=QObject::tr("Cannot write %1").arg(job->outFile);
+        }
+    });
+  connect(t,&QThread::finished,this,[this,job]()
+    {
+      if(job->out.isNull())
+        {
+          if(statusBarPtr) statusBarPtr->showMessage(tr("Cannot denoise: %1").arg(job->error),10000);
+          return;
+        }
+      if(!job->outFile.isEmpty() && job->error.isEmpty())
+        {
+          platformFiles::exportToGallery(job->outFile);   // Android: the copy shows up in the phone gallery too
+          if(galleryWidgetPtr) galleryWidgetPtr->changedMatrix(imageViewer::RXSSTVTHUMB);
+        }
+      if(job->generation==imageGeneration)
+        {
+          displayedImage=job->out.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+          displayImage();
+        }
+      if(statusBarPtr)
+        statusBarPtr->showMessage(!job->error.isEmpty() ? tr("Cannot save the denoised picture: %1").arg(job->error)
+                                  : job->outFile.isEmpty() ? tr("Showing the denoised picture (experimental)") : tr("Denoised picture shown and saved: %1").arg(job->outFile),10000);
+    });
+  connect(t,&QThread::finished,t,&QObject::deleteLater);
+  t->start();
 }
 
 // ---- background DRM encode (size slider, codec box) ----

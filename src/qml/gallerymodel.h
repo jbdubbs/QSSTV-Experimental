@@ -28,6 +28,7 @@ class GalleryModel : public QAbstractListModel
   Q_PROPERTY(bool selecting READ selecting NOTIFY selectionChanged)
   Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
   Q_PROPERTY(int revision READ revision NOTIFY itemsChanged)                        //!< changes whenever the list does
+  Q_PROPERTY(bool cleaning READ cleaning NOTIFY cleaningChanged)                    //!< a picture is being cleaned up (noise reduction) right now
   Q_PROPERTY(int viewerIndex READ viewerIndex WRITE setViewerIndex NOTIFY viewerChanged)   //!< the picture shown full screen, or -1
 
 public:
@@ -40,6 +41,7 @@ public:
   QHash<int,QByteArray> roleNames() const override;
 
   int tab() const {return m_tab;}
+  bool cleaning() const {return m_cleaning;}
   void setTab(int t);
   int columns() const {return m_columns;}
   void setColumns(int c);
@@ -70,6 +72,7 @@ public:
   Q_INVOKABLE void sendIndex(int index);
   Q_INVOKABLE void shareSelected();
   Q_INVOKABLE void shareIndex(int index);
+  Q_INVOKABLE void denoiseIndex(int index);         //!< save a noise-reduced copy (<name>_clean.png) of this received picture; it is added to the gallery
   Q_INVOKABLE void rescan();
 
 signals:
@@ -78,6 +81,9 @@ signals:
   void itemsChanged();
   void selectionChanged();
   void viewerChanged();
+  void cleaningChanged();
+  void denoised(const QString &path);               //!< the cleaned copy is saved
+  void denoiseFailed(const QString &text);
   void deleted(int count);                          //!< pictures were taken out of the list: say so, with Undo
 
 private:
@@ -90,6 +96,7 @@ private:
     QDateTime when;
     QString group;       //!< the heading it is listed under
     bool isTemplate=false;
+    bool canClean=false; //!< an analog SSTV picture that has no cleaned copy yet and is not one (#218)
     bool selected=false;
     bool hidden=false;   //!< deleted, waiting for the time to undo it to pass
   };
@@ -100,6 +107,7 @@ private:
     int first=0;         //!< index of the first picture in m_items
     int count=0;
   };
+  bool m_cleaning=false;
   void scan();
   void buildRows();
   QVariantMap cell(int itemIndex) const;

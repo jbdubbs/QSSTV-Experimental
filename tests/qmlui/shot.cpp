@@ -979,6 +979,39 @@ int main(int argc, char **argv)
           QTest::qWait(600);
           if (scene == "gallery-select") {g->startSelecting(1); g->toggle(3);}
           if (scene == "gallery-viewer" || scene == "gallery-info") g->setViewerIndex(1);
+          if (scene == "gallery-viewer-clean" || scene == "gallery-clean")
+            {
+              // a received analog picture: the viewer offers Clean up (five buttons in the bar); gallery-clean taps it and checks the copy (#218)
+              auto fail = [&](const QString &what) {fprintf(stderr, "FAIL: %s: %s\n", qPrintable(scene), qPrintable(what)); exitCode = 1;};
+              const QVariantList l = g->items();
+              int idx = -1;
+              for (int i = 0; i < l.size() && idx < 0; i++)
+                if (l.at(i).toMap().value("canClean").toBool()) idx = i;
+              if (idx < 0) fail("no analog picture of the gallery can be cleaned");
+              else if (scene == "gallery-viewer-clean") g->setViewerIndex(idx);
+              else
+                {
+                  const QString original = l.at(idx).toMap().value("path").toString();
+                  QFile f(original); f.open(QIODevice::ReadOnly); const QByteArray before = f.readAll(); f.close();
+                  QSignalSpy done(g, &GalleryModel::denoised);
+                  g->denoiseIndex(idx);
+                  if (!g->cleaning()) fail("the gallery did not start cleaning");
+                  if (!done.wait(30000)) fail("the cleaned copy did not arrive");
+                  else
+                    {
+                      const QString out = done.at(0).at(0).toString();
+                      if (!QFileInfo::exists(out) || !out.endsWith("_clean.png")) fail("the cleaned copy is not " + out);
+                      QFile o(original); o.open(QIODevice::ReadOnly);
+                      if (o.readAll() != before) fail("the picture itself was changed");
+                      QTest::qWait(600);
+                      int copies = 0;
+                      for (const QVariant &v : g->items()) if (v.toMap().value("name").toString().endsWith("_clean")) copies++;
+                      if (copies != 1) fail(QString("the gallery lists %1 cleaned copies").arg(copies));
+                      if (g->cleaning()) fail("the gallery is still cleaning");
+                      printf("  ok    gallery-clean: %s\n", qPrintable(out));
+                    }
+                }
+            }
           if (scene == "gallery-delete") {QTest::qWait(500); g->setViewerIndex(1); QTest::qWait(700); g->deleteIndex(1); QTest::qWait(900);}
           if (scene == "gallery-info") {QTest::qWait(500); if (QQuickItem *v = findItem(win->contentItem(), "viewerScreen")) v->setProperty("infoOpen", true);}
         }
