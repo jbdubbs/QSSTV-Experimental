@@ -140,6 +140,7 @@ int main(int argc, char **argv)
   QComboBox *rxFormat = rxw->findChild<QComboBox *>("defaultImageFormatComboBox");
   QCheckBox *autoSave = rxw->findChild<QCheckBox *>("autoSaveCheckBox"), *autoSlant = rxw->findChild<QCheckBox *>("autoSlantAdjustCheckBox");
   QCheckBox *cleanCopy = rxw->findChild<QCheckBox *>("autoCleanCopyCheckBox");   // also save a noise-reduced copy (#218)
+  QCheckBox *blanker = rxw->findChild<QCheckBox *>("noiseBlankerCheckBox"), *avgPhase = rxw->findChild<QCheckBox *>("avgPhaseCheckBox");   // #218
   QSpinBox *complete = rxw->findChild<QSpinBox *>("completeSpinBox");
   QSlider *sizeSlider = txw->findChild<QSlider *>("sizeSlider");
   QComboBox *interleave = txBox("drmTxInterleaveComboBox"), *protection = txBox("drmTxProtectionComboBox");
@@ -218,6 +219,9 @@ int main(int argc, char **argv)
       autoSlant->click();
       check(!cleanCopy->isChecked(), "(the cleaned copy is off until the user asks for it)");
       cleanCopy->click();
+      check(blanker && avgPhase && blanker->isChecked() && avgPhase->isChecked() && ::rxNoiseBlanker && ::rxAvgPhase, "(the noise blanker and the averaged phase are on until the user turns them off)");
+      if (blanker) blanker->click();
+      if (avgPhase) avgPhase->click();
       complete->setValue(60);
       rxFormat->setCurrentIndex(rxFormatPick);
       rxMode->setCurrentIndex(rxModePick);
@@ -237,6 +241,8 @@ int main(int argc, char **argv)
       check(qs.value("MAIN/transmissionModeIndex").toInt() == TRXDRM, "the SSTV / DRM tab");
       check(qs.value("RX/sensitivity").toInt() == 3 && !qs.value("RX/autoSave").toBool() && qs.value("RX/autoSlantAdjust").toBool(), "the receiver: sensitivity, auto save, auto slant");
       check(qs.value("RX/autoCleanCopy").toBool(), "the receiver: also save a cleaned copy");
+      check(qs.contains("RX/noiseBlanker") && !qs.value("RX/noiseBlanker").toBool() && qs.contains("RX/avgPhase") && !qs.value("RX/avgPhase").toBool(),
+            "the receiver: noise blanker and averaged phase off");
       check(qs.value("RX/minCompletion").toInt() == 60 && qs.value("RX/defaultImageFormat").toString() == rxFormat->itemText(rxFormatPick)
             && qs.value("RX/sstvModeIndexRx").toInt() == rxModePick, "the receiver: save if complete, picture format, mode");
       check(!qs.contains("TX/latitude") && !qs.contains("TX/longitude") && !qs.contains("TX/place"), "not the position or the place");
@@ -282,5 +288,6 @@ int main(int argc, char **argv)
   check(sensitivity->currentIndex() == 3 && !autoSave->isChecked() && autoSlant->isChecked(), "the receiver: sensitivity, auto save, auto slant");
   check(complete->value() == 60 && rxFormat->currentIndex() == rxFormatPick && rxMode->currentIndex() == rxModePick, "the receiver: save if complete, picture format, mode");
   check(cleanCopy->isChecked() && ::autoCleanCopy, "the receiver: also save a cleaned copy");
+  check(blanker && avgPhase && !blanker->isChecked() && !avgPhase->isChecked() && !::rxNoiseBlanker && !::rxAvgPhase, "the receiver: noise blanker and averaged phase off");
   finish();
 }

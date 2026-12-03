@@ -72,6 +72,11 @@ private:
 
   //  DSPFLOAT rxHoldingBuffer[RXSTRIPE];
   buffer<quint16,22> bufferVideoDemod;  // 2^22= 4194304, divided by samplingrate 12000 gives 349 seconds buffering
+  // The same narrow filter's output with the phase steps averaged over avgWindow samples (filter::avgWindow, issue #218): 1 to 1.3 dB cleaner on
+  // noisy pictures. Pictures of the modes that are not adaptiveFilterMode() are read from it; sync detection, the noise measurement and the
+  // adaptive modes keep the first track. It shares the read and write indices of bufferVideoDemod. avgWindow 1 (QSSTV_AVGPHASE=1): not used.
+  buffer<quint16,22> bufferVideoDemodAvg;
+  int avgWindow;
   //  buffer<quint16,22> bufferSyncDemod;  // 2^22= 4194304, divided by samplingrate 12000 gives 349 seconds buffering
   buffer<DSPFLOAT,22> bufferSync1200Vol;  // 2^22= 4194304, divided by samplingrate 12000 gives 349 seconds buffering
   buffer<DSPFLOAT,22> bufferSync1900Vol;  // 2^22= 4194304, divided by samplingrate 12000 gives 349 seconds buffering
@@ -109,6 +114,10 @@ private:
   bool usingWide;
   syncProcessor *syncProcPtr;
   DSPFLOAT agcVolume;
+  //! the noise blanker in front of everything (dsp/noiseblanker.h); null when QSSTV_NOISE_BLANKER=0. It delays the audio by one stripe,
+  //! so the input volume of a stripe is held back by one stripe too (volHeld)
+  class noiseBlanker *blankerPtr=nullptr;
+  DSPFLOAT volHeld[RXSTRIPE];
   const char *endCause;   // why the picture ended, for the receiver trace (rxtrace.h)
 };
 

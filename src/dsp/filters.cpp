@@ -67,8 +67,9 @@ void syncFilter::process(FILTERPARAMTYPE *dataPtr)
 
 
 
-videoFilter::videoFilter(uint maxLength,double scale):videoFltr(filter::FTFIR,maxLength),lpFltr(filter::FTFIR,maxLength),widthScale(scale)
+videoFilter::videoFilter(uint maxLength,double scale,int avgW):videoFltr(filter::FTFIR,maxLength),lpFltr(filter::FTFIR,maxLength),widthScale(scale),avgWindow(avgW|1)
 {
+  if(avgWindow>1) {avgF.resize(maxLength); avgQ.resize(maxLength); demodAvgPtr=avgQ.data();}
   makeScaledCoefficients();
   init();
 }
@@ -122,6 +123,8 @@ void videoFilter::init()
   videoFltr.allocate();
   demodPtr=videoFltr.demodPtr;
   lpFltr.setupMatchedFilter(0,1);
+  videoFltr.avgWindow=avgWindow;
+  videoFltr.avgOutputPtr=avgWindow>1?avgF.data():nullptr;
 }
 
 void videoFilter::process(FILTERPARAMTYPE *dataPtr)
@@ -129,6 +132,7 @@ void videoFilter::process(FILTERPARAMTYPE *dataPtr)
 
   videoFltr.processFIRDemod(dataPtr,videoFltr.filteredPtr);
   lpFltr.processFIRInt(videoFltr.filteredPtr,videoFltr.demodPtr);
+  if(avgWindow>1) for(size_t i=0;i<avgF.size();i++) avgQ[i]=(quint16)rint(avgF[i]);
 }
 
 

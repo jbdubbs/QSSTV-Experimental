@@ -1,5 +1,6 @@
 #ifndef FILTER_H
 #define FILTER_H
+#include <vector>
 #include "filterparam.h"
 #include "nco.h"
 
@@ -28,6 +29,10 @@ public:
   FILTERPARAMTYPE frCenter;
   FILTERPARAMTYPE volumeAttackIntegrator;
   FILTERPARAMTYPE volumeDecayIntegrator;
+  /** processFIRDemod: with avgWindow > 1 (odd) and avgOutputPtr set, a second output: the frequency from the sum of the phase-step products of
+      the avgWindow samples centred on each sample (issue #218) */
+  int avgWindow=1;
+  FILTERPARAMTYPE *avgOutputPtr=nullptr;
   uint nZeroes;
   uint nPoles;
   uint dataLen;
@@ -52,6 +57,10 @@ private:
   FILTERPARAMTYPE angleToFc;
 //  FILTERPARAMTYPE avgVolume;
   FILTERPARAMTYPE prevTemp;
+  // the averaged output of processFIRDemod (issue #218), see avgWindow
+  FILTERPARAMTYPE prevTempAvg;
+  double prodRe[16],prodIm[16];     // the last avgWindow/2 phase-step products of the previous stripe
+  std::vector<double> stepRe,stepIm;
 
   NCO nco;
 

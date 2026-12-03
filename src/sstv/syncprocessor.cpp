@@ -182,7 +182,7 @@ const QString stateStr[syncProcessor::RETRACEWAIT+1]=
 
 static QString traceTime(quint32 counter)
 {
-  return QString("t=%1").arg(counter/(double)SAMPLERATE,0,'f',2);
+  return QString("t=%1").arg(((double)counter-rxTraceLatency())/SAMPLERATE,0,'f',2);
 }
 
 /*!
@@ -398,7 +398,7 @@ void syncProcessor::trainStep()
   double level=levelSet ? levelEnv : sensitivityArray[sensitivity].trainLevel;
   bool armed=(syncProcesState==MODEDETECT) && enableSyncDetection && !pendingVisStart;
   bool found=train.process(audioPtr,sampleCounter,idxStart,idxEnd,level,armed);
-  if(rxTracePulses()) for(uint k=0;k<train.freshCount();k++) rxTrace("TPEAK",QString("pos=%1").arg(train.fresh(k)));
+  if(rxTracePulses()) for(uint k=0;k<train.freshCount();k++) rxTrace("TPEAK",QString("pos=%1").arg((qint64)train.fresh(k)-rxTraceLatency()));
   if(trViaTrain && syncProcesState==INSYNC)
   {
     for(uint k=0;k<train.freshCount();k++) trainPulse(train.fresh(k));
@@ -413,7 +413,7 @@ void syncProcessor::trainStep()
   if(rxTraceOn())
   {
     QString peaks,others;
-    for(uint k=0;k<r.count;k++) peaks+=QString(k?",%1":"%1").arg(r.peak[k]/(double)SAMPLERATE,0,'f',3);
+    for(uint k=0;k<r.count;k++) peaks+=QString(k?",%1":"%1").arg(((double)r.peak[k]-rxTraceLatency())/SAMPLERATE,0,'f',3);
     for(uint k=0;k<r.ambiguous;k++) others+=QString(k?",%1":"%1").arg(getSSTVModeNameShort(r.other[k]));
     rxTrace("TRAIN",QString("%1\tproc=W\tmode=%2\tpeaks=%3\tpeak_t=%4\tambiguous=%5\tstate=%6")
             .arg(traceTime(sampleCounter)).arg(getSSTVModeNameShort(r.mode)).arg(r.count).arg(peaks).arg(others.isEmpty()?QString("-"):others).arg(stateStr[syncProcesState]));
@@ -586,7 +586,7 @@ bool syncProcessor::validateSync()
 
   if(result)
   {
-    if(rxTracePulses() && !syncArray[syncArrayIndex].retrace) rxTrace("PULSE",QString("c=%1\tstart=%2\tend=%3").arg(sampleCounter).arg(syncArray[syncArrayIndex].start).arg(syncArray[syncArrayIndex].end));
+    if(rxTracePulses() && !syncArray[syncArrayIndex].retrace) rxTrace("PULSE",QString("c=%1\tstart=%2\tend=%3").arg((qint64)sampleCounter-rxTraceLatency()).arg((qint64)syncArray[syncArrayIndex].start-rxTraceLatency()).arg((qint64)syncArray[syncArrayIndex].end-rxTraceLatency()));
     checkSyncArray();
     switch(syncProcesState)
     {
@@ -969,7 +969,7 @@ void syncProcessor::slotVisCodeDetected(int mode,uint visSampleCounter)
   // the AVT modes have no sync pulses, so the receiver does not look for them by pulses (idxStart..idxEnd are the modes it matches pulses with),
   // but in Auto their VIS code is a code like any other
   if(!allowed && sstvModeIndexRx==0 && !detectNarrow && first==STARTWIDE && last==ENDWIDE && mode>=AVT24 && mode<=AVT94) allowed=true;
-  if(rxTraceOn()) rxTrace("VIS",QString("%1\tproc=%2\tmode=%3\taccepted=%4\tstate=%5\tend=%6").arg(traceTime(sampleCounter)).arg(detectNarrow?"N":"W").arg(getSSTVModeNameShort((esstvMode)mode)).arg(allowed).arg(stateStr[syncProcesState]).arg(visSampleCounter/(double)SAMPLERATE,0,'f',4));
+  if(rxTraceOn()) rxTrace("VIS",QString("%1\tproc=%2\tmode=%3\taccepted=%4\tstate=%5\tend=%6").arg(traceTime(sampleCounter)).arg(detectNarrow?"N":"W").arg(getSSTVModeNameShort((esstvMode)mode)).arg(allowed).arg(stateStr[syncProcesState]).arg(((double)visSampleCounter-rxTraceLatency())/SAMPLERATE,0,'f',4));
   if(allowed)
   {
     visMode=(esstvMode)mode;

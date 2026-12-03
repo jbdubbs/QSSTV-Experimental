@@ -2,7 +2,7 @@
 //   gui <scratch-dir>
 // 1. a saved received picture can be cleaned (canDenoise), a picture with no file, a DRM picture and a _clean copy cannot
 // 2. the viewer's "Clean up noise" writes <name>_clean.png in a worker thread, the picture itself is not changed, the event loop keeps running meanwhile
-// 3. "Denoise (experimental)" of the Receive tab: a picture the receive tab saves (dispatcher::saveRxSSTVImage) comes with its _clean copy, which is also what the
+// 3. "Denoise (exp)" of the Receive tab: a picture the receive tab saves (dispatcher::saveRxSSTVImage) comes with its _clean copy, which is also what the
 //    Receive tab's picture shows when it is ready; without the setting nothing of that; a new picture started meanwhile is not overwritten
 // 4. the viewer window's "Denoise (experimental)" check box shows a temporary denoised picture in the same window, writes no file, and the original is back unchecked
 // Built and run by tests/nr/gui.sh against an existing build-cmake tree (it links the application's object files).
@@ -178,7 +178,12 @@ int main(int argc, char **argv)
   check(v->displayedImage.pixelColor(160, 128) == QColor(10, 200, 10), "and the new picture is left alone");
 
   printf("\n== the wording\n");
-  check(rxWidgetPtr->findChild<QCheckBox *>("autoCleanCopyCheckBox")->text() == "Denoise (experimental)", "the Receive tab: Denoise (experimental)");
+  check(rxWidgetPtr->findChild<QCheckBox *>("autoCleanCopyCheckBox")->text() == "Denoise (exp)", "the Receive tab: Denoise (exp)");
+  {
+    QCheckBox *nb = rxWidgetPtr->findChild<QCheckBox *>("noiseBlankerCheckBox"), *ap = rxWidgetPtr->findChild<QCheckBox *>("avgPhaseCheckBox");
+    check(nb && nb->text() == "Noise Blanker (exp)" && nb->isChecked(), "the Receive tab: Noise Blanker (exp), on");
+    check(ap && ap->text() == "Av. Phase (exp)" && ap->isChecked(), "the Receive tab: Av. Phase (exp), on");
+  }
   check(v->denoiseAct->text() == "Denoise (&Exp)", "the menu: Denoise (Exp)");
 
   if (qEnvironmentVariableIsSet("NR_SHOT"))   // a look at the Receive tab
@@ -188,13 +193,15 @@ int main(int argc, char **argv)
       rxWidgetPtr->hide();
     }
   {
-    // the order of the settings: Auto Slant, Autosave, Denoise (experimental), Sensitivity, Mode, Default Image format
+    // the order of the settings: Auto Slant, Autosave, Denoise (exp), Noise Blanker (exp), Av. Phase (exp), Sensitivity, Mode, Default Image format
     QGridLayout *gl = nullptr;   // the settings are in a grid layout somewhere below the tab: the one that holds the Autosave box
     QWidget *autoSaveBox = rxWidgetPtr->findChild<QWidget *>("autoSaveCheckBox");
     for (QGridLayout *l : rxWidgetPtr->findChildren<QGridLayout *>()) if (l->indexOf(autoSaveBox) >= 0) gl = l;
     auto rowOf = [&](const char *name) {QWidget *w = rxWidgetPtr->findChild<QWidget *>(name); int idx = gl ? gl->indexOf(w) : -1; int r = -1, c, rs, cs; if (idx >= 0) gl->getItemPosition(idx, &r, &c, &rs, &cs); return r;};
     const int ra = rowOf("autoSlantAdjustCheckBox"), rb = rowOf("autoSaveCheckBox"), rc = rowOf("autoCleanCopyCheckBox"), rd = rowOf("sensitivityComboBox"), re = rowOf("sstvModeComboBox"), rf = rowOf("defaultImageFormatComboBox");
-    check(gl && ra < rb && rb + 1 == rc && rc < rd && rd < re && re < rf, QString("Denoise (experimental) is just under Autosave (rows %1 %2 %3 %4 %5 %6)").arg(ra).arg(rb).arg(rc).arg(rd).arg(re).arg(rf));
+    check(gl && ra < rb && rb + 1 == rc && rc < rd && rd < re && re < rf, QString("Denoise (exp) is just under Autosave (rows %1 %2 %3 %4 %5 %6)").arg(ra).arg(rb).arg(rc).arg(rd).arg(re).arg(rf));
+    const int rn = rowOf("noiseBlankerCheckBox"), rp = rowOf("avgPhaseCheckBox");
+    check(rn == rc + 1 && rp == rc + 2 && rp < rd, QString("Noise Blanker (exp) and Av. Phase (exp) are just under it (rows %1 %2)").arg(rn).arg(rp));
   }
 
   printf("\n== the viewer window\n");

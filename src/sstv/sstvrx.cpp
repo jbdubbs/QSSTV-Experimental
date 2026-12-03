@@ -7,6 +7,9 @@
 #include "dispatcher.h"
 #include "filterparam.h"
 #include "filters.h"
+#include "noiseblanker.h"
+#include <cstdlib>
+#include <cstring>
 #include "modes/modebase.h"
 #include "rxtrace.h"
 
@@ -52,6 +55,11 @@ sstvRx::sstvRx(QObject *parent) : QObject(parent),syncNarrowProc(true),syncWideP
   videoTrack=0;
   noiseLinesSeen=0;
   forcedTrack=-1;
+  avgWindow=7;
+  if(qEnvironmentVariableIsSet("QSSTV_AVGPHASE")) avgWindow=qEnvironmentVariableIntValue("QSSTV_AVGPHASE");   // tests: 1 = off
+  if(avgWindow<1) avgWindow=1;
+  if(avgWindow>15) avgWindow=15;
+  avgWindow|=1;
   if(qEnvironmentVariableIsSet("QSSTV_VIDEO_TRACK")) forcedTrack=qEnvironmentVariableIntValue("QSSTV_VIDEO_TRACK");   // tests: 0..3 a track, -2 the first only
   syncProcPtr=NULL;
   endCause="imageend";
@@ -64,8 +72,16 @@ sstvRx::sstvRx(QObject *parent) : QObject(parent),syncNarrowProc(true),syncWideP
 
 void sstvRx::init()
 {
+  if(!blankerPtr)
+    {
+      const char *e=getenv("QSSTV_NOISE_BLANKER");
+      if(!(e && e[0]=='0')) blankerPtr=new noiseBlanker(RXSTRIPE,SAMPLERATE);
+    }
+  if(blankerPtr) blankerPtr->reset();
+  memset(volHeld,0,sizeof(volHeld));
   setFilters(); // setup sstvRx Filters
   resetParams(true);
+  rxTraceLatency()=blankerPtr?RXSTRIPE:0;     // after resetParams, which clears it
 #ifndef QT_NO_DEBUG
   scopeViewerData->setAlternativeScaleMultiplier(SUBSAMPLINGFACTOR/rxClock);
   scopeViewerData->setCurveName("RX VOL",SCDATA1);
@@ -91,6 +107,7 @@ void sstvRx::resetParams(bool bufferReset)
       agcVolume=0;
       audioHist=0;
       bufferVideoDemod.reset();
+      bufferVideoDemodAvg.reset();
       for(int k=0;k<VIDEOTRACKS-1;k++) bufferVideoDemodAlt[k]->reset();
       bufferSync1200Vol.reset();
       bufferSync1900Vol.reset();
@@ -98,6 +115,7 @@ void sstvRx::resetParams(bool bufferReset)
       bufferInputAudio.reset();
       syncNarrowProc.reset();
       syncWideProc.reset();
+      rxTraceLatency()=0;      // the sample counters start again: from here on they count from this point of the input, the blanker's delay is no longer in them
     }
   else
     {
@@ -108,6 +126,7 @@ void sstvRx::resetParams(bool bufferReset)
 
 sstvRx::~sstvRx()
 {
+  delete blankerPtr;
   if(videoFilterPtr!=NULL) delete videoFilterPtr;
   for(int k=0;k<VIDEOTRACKS-1;k++)
     {
@@ -121,7 +140,7 @@ sstvRx::~sstvRx()
 void sstvRx::setFilters()
 {
   if(videoFilterPtr==NULL)
-    videoFilterPtr=new videoFilter(RXSTRIPE);
+    videoFilterPtr=new videoFilter(RXSTRIPE,1.0,avgWindow);
   else
     videoFilterPtr->init();
   static const double scale[VIDEOTRACKS]={1.0,1.3,1.7,2.2};
@@ -138,6 +157,18 @@ void sstvRx::setFilters()
 //void sstvRx::run(DSPFLOAT *dataPtr, unsigned int *inputVolumePtr)
 void sstvRx::run(DSPFLOAT *dataPtr,DSPFLOAT *volumePtr)
 {
+  DSPFLOAT cleaned[RXSTRIPE],volume[RXSTRIPE];
+  if(blankerPtr)
+    {
+      // bursts of static out before every filter of the receiver; the audio comes out one stripe later, so does the volume. Switched off on the
+      // Receive tab, the blanker still delays the audio by the stripe (nothing moves in time when it is switched during a picture)
+      blankerPtr->setEnabled(rxNoiseBlanker);
+      blankerPtr->process(dataPtr,cleaned);
+      memcpy(volume,volHeld,sizeof(volume));
+      memcpy(volHeld,volumePtr,sizeof(volHeld));
+      dataPtr=cleaned;
+      volumePtr=volume;
+    }
   bufferCounter++;
   if(videoFilterPtr==NULL)
     {
@@ -146,6 +177,8 @@ void sstvRx::run(DSPFLOAT *dataPtr,DSPFLOAT *volumePtr)
     }
   videoFilterPtr->process(dataPtr);
   bufferVideoDemod.putNoCheck(videoFilterPtr->demodPtr,RXSTRIPE);
+  if(videoFilterPtr->demodAvgPtr) bufferVideoDemodAvg.putNoCheck(videoFilterPtr->demodAvgPtr,RXSTRIPE);
+  else bufferVideoDemodAvg.advance(RXSTRIPE);
   // the audio as float, as it is kept in bufferInputAudio: the wider tracks filter this copy, live or filled in later from the history, so
   // that both give the same result
   float audio[RXSTRIPE];
@@ -212,6 +245,7 @@ void sstvRx::run(DSPFLOAT *dataPtr,DSPFLOAT *volumePtr)
 quint16 *sstvRx::modeDemodPtr()
 {
   if(videoTrack>0 && forcedTrack!=-2) return bufferVideoDemodAlt[videoTrack-1]->readPointer();
+  if(avgWindow>1 && rxAvgPhase && syncProcPtr && !adaptiveFilterMode(syncProcPtr->getMode())) return bufferVideoDemodAvg.readPointer();
   return bufferVideoDemod.readPointer();
 }
 
@@ -230,6 +264,7 @@ modeBase::eModeBase sstvRx::processMode(unsigned int syncPos,bool goToSync,unsig
 void sstvRx::demodSkip(unsigned int n)
 {
   bufferVideoDemod.skip(n);
+  bufferVideoDemodAvg.skip(n);
   if(forcedTrack!=-2) for(int k=0;k<VIDEOTRACKS-1;k++) bufferVideoDemodAlt[k]->skip(n);
 }
 
@@ -239,6 +274,7 @@ void sstvRx::demodRewind(unsigned int n)
 {
   n-=n%RXSTRIPE;
   bool ok=bufferVideoDemod.rewind(n);
+  ok=bufferVideoDemodAvg.rewind(n) && ok;
   if(forcedTrack!=-2) for(int k=0;k<VIDEOTRACKS-1;k++) ok=bufferVideoDemodAlt[k]->rewind(n) && ok;
   if(!ok) addToLog(QString("rewind of %1 samples refused by the buffer").arg(n),LOGRXFUNC);
   if(altWanted) ensureAlt(bufferVideoDemod.count()+ALTMARGIN);
@@ -247,6 +283,7 @@ void sstvRx::demodRewind(unsigned int n)
 void sstvRx::demodSetReadIndex(unsigned int idx)
 {
   bufferVideoDemod.setReadIndex(idx);
+  bufferVideoDemodAvg.setReadIndex(idx);
   if(forcedTrack!=-2) for(int k=0;k<VIDEOTRACKS-1;k++) bufferVideoDemodAlt[k]->setReadIndex(idx);
   if(altWanted) ensureAlt(bufferVideoDemod.count()+ALTMARGIN);
 }
@@ -308,7 +345,7 @@ void sstvRx::ensureAlt(unsigned int needBack)
   altValidBack=needBack>altValidBack?needBack:altValidBack;
   if(rxTraceOn())
     {
-      rxTrace("ALTFILTER",QString("%1\t%2\tback=%3\tspan=%4").arg(wasLive?"extend":"on").arg(syncProcPtr?syncProcPtr->sampleCounter/(double)SAMPLERATE:0.,0,'f',2)
+      rxTrace("ALTFILTER",QString("%1\t%2\tback=%3\tspan=%4").arg(wasLive?"extend":"on").arg(syncProcPtr?((double)syncProcPtr->sampleCounter-rxTraceLatency())/SAMPLERATE:0.,0,'f',2)
               .arg(needBack).arg(from-to));
     }
 }
@@ -316,7 +353,7 @@ void sstvRx::ensureAlt(unsigned int needBack)
 /// the wider tracks stop (nothing is received that can use them)
 void sstvRx::altOff()
 {
-  if(altLive && rxTraceOn()) rxTrace("ALTFILTER",QString("off\t%1").arg(syncProcPtr?syncProcPtr->sampleCounter/(double)SAMPLERATE:0.,0,'f',2));
+  if(altLive && rxTraceOn()) rxTrace("ALTFILTER",QString("off\t%1").arg(syncProcPtr?((double)syncProcPtr->sampleCounter-rxTraceLatency())/SAMPLERATE:0.,0,'f',2));
   altWanted=false;
   altLive=false;
   altValidBack=0;
@@ -371,7 +408,7 @@ void sstvRx::updateVideoTrack()
   if(forcedTrack<0) while(want>0 && sigma>videoTrackBound[want-1]*1.1) want--;
   if(rxTraceOn())
     {
-      rxTrace("VIDEOFILTER",QString("%1\tmode=%2\tline=%3\tsigma_hz=%4\ttrack=%5\tchanged=%6").arg(syncProcPtr->sampleCounter/(double)SAMPLERATE,0,'f',2)
+      rxTrace("VIDEOFILTER",QString("%1\tmode=%2\tline=%3\tsigma_hz=%4\ttrack=%5\tchanged=%6").arg(((double)syncProcPtr->sampleCounter-rxTraceLatency())/SAMPLERATE,0,'f',2)
               .arg(getSSTVModeNameShort(syncProcPtr->getMode())).arg(lines).arg(sigma,0,'f',1).arg(want).arg(want!=videoTrack?1:0));
     }
   videoTrack=want;
@@ -664,7 +701,7 @@ void sstvRx::saveImage(const char *why)
   if(rxTraceOn())
     {
       rxTrace("SAVE",QString("t=%1\tmode=%2\tresult=%3\tcause=%4\tlines=%5\timage_lines=%6\tpercent=%7\tmin_complete=%8\t%9")
-              .arg(syncProcPtr->sampleCounter/(double)SAMPLERATE,0,'f',2).arg(getSSTVModeNameShort(syncProcPtr->getMode())).arg(incomplete?"discarded":"saved").arg(why)
+              .arg(((double)syncProcPtr->sampleCounter-rxTraceLatency())/SAMPLERATE,0,'f',2).arg(getSSTVModeNameShort(syncProcPtr->getMode())).arg(incomplete?"discarded":"saved").arg(why)
               .arg(syncProcPtr->currentModePtr->receivedLines()).arg(syncProcPtr->currentModePtr->imageLines())
               .arg(100.*syncProcPtr->currentModePtr->receivedLines()/syncProcPtr->currentModePtr->imageLines(),0,'f',1).arg(minCompletion).arg(syncProcPtr->traceSummary()));
     }
@@ -691,6 +728,13 @@ void sstvRx::switchState(eSSTVState  newState)
 
 void sstvRx::finishInput()
 {
+  if(blankerPtr)
+    {
+      // the noise blanker still holds the last stripe of the input: let it through
+      DSPFLOAT z[RXSTRIPE],v[RXSTRIPE];
+      memset(z,0,sizeof(z)); memset(v,0,sizeof(v));
+      run(z,v);
+    }
   if(syncProcPtr && isReceivingImage()) saveImage("stop");
 }
 

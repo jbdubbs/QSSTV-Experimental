@@ -27,6 +27,17 @@ inline bool rxTraceOn()
 {
   return rxTraceFile()!=nullptr;
 }
+/**
+ * Samples by which the receiver runs behind its input (the noise blanker holds back one stripe, dsp/noiseblanker.h). Times in the trace
+ * (t=, end=, peak_t=, the sample counters of PULSE) are given in the time of the input audio, so they are this much smaller than the
+ * receiver's own sample counter. Only until the receiver first resets its counters (after a picture they count from the reset, where
+ * the delay plays no part): set by sstvRx::init(), cleared by sstvRx::resetParams().
+ */
+inline unsigned int &rxTraceLatency()
+{
+  static unsigned int v=0;
+  return v;
+}
 
 /**
  * With QSSTV_RX_TRACE_PULSES set as well, every sync pulse the pulse detector accepts (PULSE) and every event of the sync train

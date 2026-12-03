@@ -28,6 +28,8 @@
 bool autoSlantAdjust;
 bool autoSave;
 bool autoCleanCopy;   //!< also save a noise-reduced copy (<name>_clean) of every saved analog picture (#218)
+bool rxNoiseBlanker=true;   //!< cut bursts of static out of the received audio (dsp/noiseblanker.h, #218)
+bool rxAvgPhase=true;       //!< read pictures from the phase steps averaged over a few samples (filter::avgWindow, #218)
 int sensitivity;
 int filterIndex;
 

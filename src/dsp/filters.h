@@ -1,5 +1,6 @@
 #ifndef FILTERS_H
 #define FILTERS_H
+#include <vector>
 #include "filter.h"
 
 
@@ -33,12 +34,17 @@ public:
     600 Hz * widthScale), with the same number of taps and the same delay, so that the outputs of filters of different widths line up in time.
     A wider filter has sharper edges and more noise (issue #213, adaptive video filter in sstvRx).
   */
-  videoFilter(uint maxLength,double widthScale=1.0);
+  videoFilter(uint maxLength,double widthScale=1.0,int avgWindow=1);
   ~videoFilter();
   void process(FILTERPARAMTYPE *dataPtr);
   void init();
   quint16 *demodPtr;
+  /** with avgWindow > 1: the same picture demodulated from the phase steps averaged over avgWindow samples (filter::avgWindow), else null */
+  quint16 *demodAvgPtr=nullptr;
 private:
+  int avgWindow;
+  std::vector<FILTERPARAMTYPE> avgF;
+  std::vector<quint16> avgQ;
   void makeScaledCoefficients();
   filter videoFltr;
   filter lpFltr;
