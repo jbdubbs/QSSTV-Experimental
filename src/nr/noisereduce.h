@@ -3,12 +3,13 @@
 
 /**
   \file noisereduce.h
-  \brief noise reduction for received analog SSTV pictures (issue #218), the Qt side of nrnet
+  \brief noise reduction for received analog SSTV pictures (issue #218), the Qt side of nrnet/nrpost
 
-  A small neural network (src/nr/nrnet.h, weights in the resource :/nr/weights.bin) that was trained on pictures of our own transmitter with the
-  kind of noise a weak signal gives (tools/nr). It runs on the CPU, in a fraction of a second to a few seconds for the largest pictures, and
-  is meant for a picture that is already saved: the saved picture is never changed, the result is a copy named <name>_clean.<ext>.
-  The strength follows the noise measured in the picture itself, a clean picture comes out as it went in.
+  The chain of src/nr/nrpost.h: a small neural network (weights :/nr/weights.bin, trained on pictures of our own transmitter with the noise of a
+  weak signal, with the outputs of SCUNet as targets), a bilateral filter against the blotches it leaves, and a second small network
+  (:/nr/corr.bin) that sharpens edges and text only where a strict edge gate lets it (tools/nr). It runs on the CPU, in a fraction of a second
+  to about a second for the largest pictures, and is meant for a picture that is already saved: the saved picture is never changed, the result
+  is a copy named <name>_clean.<ext>. The strength of the networks follows the noise measured in the picture itself.
 */
 
 #include <QImage>

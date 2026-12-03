@@ -1,5 +1,6 @@
 #include "noisereduce.h"
 #include "nrnet.h"
+#include "nrpost.h"
 #include "supportfunctions.h"
 
 #include <QFile>
@@ -12,21 +13,21 @@
 namespace
 {
 
-const nr::Net &network()
+/** the chain of nrpost.h: first network, bilateral filter, edge gate, correction network */
+const nr::Pipeline &network()
 {
-  static nr::Net net;
-  static bool tried=false;       // function local statics are initialized once, thread safe
-  if(!tried)
-    {
-      tried=true;
-      QFile f(":/nr/weights.bin");
-      if(f.open(QIODevice::ReadOnly))
-        {
-          QByteArray b=f.readAll();
-          net.load(reinterpret_cast<const uint8_t *>(b.constData()),(size_t)b.size());
-        }
-    }
-  return net;
+  static const nr::Pipeline chain=[]       // a function local static is initialized once, thread safe
+  {
+    nr::Pipeline p;
+    QFile f(":/nr/weights.bin"),g(":/nr/corr.bin");
+    if(f.open(QIODevice::ReadOnly) && g.open(QIODevice::ReadOnly))
+      {
+        const QByteArray a=f.readAll(),c=g.readAll();
+        p.load(reinterpret_cast<const uint8_t *>(a.constData()),(size_t)a.size(),reinterpret_cast<const uint8_t *>(c.constData()),(size_t)c.size());
+      }
+    return p;
+  }();
+  return chain;
 }
 
 /** the bands of a picture on up to four threads of our own */
@@ -94,8 +95,7 @@ QImage clean(const QImage &src)
   QImage rgb=src.convertToFormat(QImage::Format_RGB32);
   const int w=rgb.width(),h=rgb.height();
   std::vector<float> in=planes(rgb),out((size_t)3*w*h);
-  const float sigma=nr::noiseLevel(in.data(),w,h);
-  network().run(in.data(),w,h,sigma,out.data(),parallel());
+  network().run(in.data(),w,h,out.data(),parallel());
   QImage res(w,h,QImage::Format_RGB32);
   auto to8=[](float v){int i=(int)(v*255.0f+0.5f);return i<0?0:(i>255?255:i);};
   for(int y=0;y<h;y++)

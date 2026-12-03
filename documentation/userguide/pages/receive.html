@@ -77,8 +77,10 @@
 </dl>
 
 <h2 id="noise">Noise reduction (experimental)</h2>
-<p>A picture received on a weak signal is full of colored speckle and streaks. A small neural network can make a cleaner version of it. It runs on the processor of your computer or phone (no graphics card,
-no internet connection) and takes from a fraction of a second to a few seconds, depending on the size of the picture. It was trained on pictures sent and received by this program through noisy channels, so it knows what SSTV noise looks like.
+<p>A picture received on a weak signal is full of colored speckle and streaks. The program can make a cleaner version of it in three steps: a small neural network removes the noise,
+an edge-preserving filter smooths the blotches it leaves in flat areas, and a second small network sharpens edges and text, only where it finds real edges. It runs on the processor of your computer or phone (no graphics card,
+no internet connection) and takes from a fraction of a second to about a second, depending on the size of the picture. The networks were trained on pictures sent and received by this program through noisy channels, so they know what SSTV noise looks like;
+the first one learned from the results of <a href="https://github.com/cszn/SCUNet">SCUNet</a>, a much larger published denoising network (see <a href="credits.html">Credits and licenses</a>).
 It is marked experimental because it is new: always keep the picture as it was received, which the program does.</p>
 <p>There are three ways to use it:</p>
 <ul>
@@ -89,8 +91,8 @@ On the phone it is <span class="ui">Clean up</span> in the picture viewer.</li>
 <li>The <strong>Denoise (experimental)</strong> check box at the bottom of the viewer window (right-click a received picture &gt; <span class="ui">View</span>): shows a denoised version of the picture in that window instead of the original, to see what it would do.
 This one is temporary: nothing is saved and it is gone when you close the window. Uncheck the box to see the original again.</li>
 </ul>
-<p>The picture you received is never changed. How much the network does follows the noise measured in the picture: a good picture comes out as it went in, a very noisy one is smoothed a lot and its text and edges are kept as sharp as the signal allows.
-Fine detail in a very noisy picture cannot be brought back, and the network only removes noise, it cannot repair lines that the static destroyed completely, so a picture
+<p>The picture you received is never changed. How much the networks smooth follows the noise measured in the picture: a good picture changes little (its edges get a little sharper), a very noisy one is smoothed a lot and its text and edges are kept as sharp as the signal allows.
+Fine detail in a very noisy picture cannot be brought back, and the noise reduction only removes noise, it cannot repair lines that the static destroyed completely, so a picture
 with lines lost to bursts of static or deep fading still shows them as streaks. Pictures from <a href="drm.html">digital SSTV (DRM)</a> are not noisy in this way and are not denoised. If you turn Auto Save off, the denoised picture
 is shown but only the file you save yourself exists (<span class="ui">Save</span> saves the picture that is shown).</p>
 <p>From the command line, <code>--denoise &lt;picture&gt;</code> makes the cleaned copy of pictures and <code>--batch --clean-copy</code> adds it to every picture decoded from a recording

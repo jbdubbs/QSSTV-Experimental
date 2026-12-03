@@ -1022,7 +1022,7 @@ void mainWindow::slotAboutQSSTV()
   QString temp=tr("QSSTV-Experimental\nVersion ") + MAJORVERSION + MINORVERSION;
   temp += "\nhttps://github.com/jbdubbs/QSSTV-Experimental\nJason Weisberger - NT0Y";
   temp += "\n\nBuilt upon the original:\nQSSTV\nVersion 9.5.11\nhttps://www.qsl.net/o/on4qz\nCopyright 2000-2019 - Johan Maes - ON4QZ\nHAMDRM Software based on RX/TXAMADRM - PA0MBO";
-  temp += "\n\nLicensed under the GNU GPL v3. Includes code from Dream (DRM), Phil Karn KA9Q, MiXViews, Maia XML-RPC, the Papirus icons and others; see Third-party licenses.";
+  temp += "\n\nLicensed under the GNU GPL v3. Includes code from Dream (DRM), Phil Karn KA9Q, MiXViews, Maia XML-RPC, the Papirus icons and others, and a noise reduction network trained with SCUNet (Kai Zhang et al., Apache 2.0); see Third-party licenses.";
   auto showLicenses=[this]()
   {
     QFile f(":/THIRD_PARTY_LICENSES.md");

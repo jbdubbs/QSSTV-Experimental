@@ -291,6 +291,7 @@ set(QSSTV_SOURCES
     sstv/chromacompanding.cpp
     sstv/chromaedgeboost.cpp
     nr/nrnet.cpp
+    nr/nrpost.cpp
     nr/noisereduce.cpp
     sstv/chromagridphase.cpp
     sstv/chromapseudoluma.cpp

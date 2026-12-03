@@ -1,12 +1,16 @@
-// Golden and consistency test of the noise reduction network (src/nr/nrnet.cpp), pure C++ (no Qt).
-//   nrtest weights.bin golden_dir
+// Golden and consistency test of the noise reduction (src/nr/nrnet.cpp, nrpost.cpp), pure C++ (no Qt).
+//   nrtest weights.bin golden_dir corr.bin
 // 1. the weights load
 // 2. for each golden pair (made by tools/nr/export_weights.py from the PyTorch model): the C++ result equals the PyTorch one (max error 1e-4)
 //    and noiseLevel() equals the sigma the model was given
 // 3. the result does not depend on how the picture is cut into bands (bit for bit) or on the number of threads
 // 4. a clean flat picture comes out flat, a size that is no multiple of 4 works
-// 5. timing of a 320 x 256 and an 800 x 616 picture, printed
+// 5. the chain after the first network (tools/nr/export_golden.py wrote the Python results of every stage): the bilateral filter equals
+//    OpenCV's, the edge gate equals tools/nr/gate2.py (pixels near a threshold may flip: at most 1 % differ), the whole chain equals
+//    tools/nr/pipeline.py (mean error under 2e-4, 99.5 % of the values within 2e-3), and does not depend on the threads
+// 6. timing of a 320 x 256 and an 800 x 616 picture, first network and whole chain, printed
 #include "nrnet.h"
+#include "nrpost.h"
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -36,12 +40,15 @@ static nr::ParallelFor threads(int n)
 
 int main(int argc,char **argv)
 {
-  if(argc<3){printf("usage: nrtest weights.bin golden_dir\n");return 2;}
+  if(argc<4){printf("usage: nrtest weights.bin golden_dir corr.bin\n");return 2;}
   nr::Net net;
   auto wb=readFile(argv[1]);
   std::string err;
   check("weights load",net.load(wb.data(),wb.size(),&err),err.c_str());
   if(!net.isLoaded()) return 1;
+  auto cb=readFile(argv[3]);
+  nr::Pipeline chain;
+  check("both weight files load into the chain",chain.load(wb.data(),wb.size(),cb.data(),cb.size(),&err),err.c_str());
   nr::Net bad; std::vector<uint8_t> trunc(wb.begin(),wb.begin()+1000);
   check("a truncated weight file is refused",!bad.load(trunc.data(),trunc.size(),&err));
 
@@ -74,6 +81,35 @@ int main(int argc,char **argv)
       check("bands of 8 rows give the same picture as one band",memcmp(a.data(),b.data(),a.size()*4)==0);
       net.run(in.data(),w,h,sigma,b.data(),threads(4),16);
       check("threads give the same picture",memcmp(a.data(),b.data(),a.size()*4)==0);
+      // the stages after the first network, each from the Python input of that stage
+      const size_t n=(size_t)w*h;
+      auto planar=[&](const std::vector<uint8_t> &f,int ch)
+      {
+        std::vector<float> v((size_t)ch*n);
+        const float *q=(const float*)f.data();
+        for(int c=0;c<ch;c++)
+          for(size_t i=0;i<n;i++) v[c*n+i]=q[i*ch+c];
+        return v;
+      };
+      auto bilP=planar(readFile(base+".bil"),3),gateP=planar(readFile(base+".gate"),1),finP=planar(readFile(base+".final"),3);
+      std::vector<float> aclip=want; for(float &v:aclip) v=v<0?0:(v>1?1:v);
+      std::vector<float> bil(3*n),gate(n),fin(3*n),fin2(3*n);
+      nr::bilateral(aclip.data(),w,h,nr::Pipeline::bilateralSpace,nr::Pipeline::bilateralColor,bil.data());
+      mx=0; for(size_t i=0;i<bil.size();i++) mx=std::max(mx,(double)std::fabs(bil[i]-bilP[i]));
+      snprintf(msg,sizeof msg,"%s: max error %.2e",g,mx);
+      check("bilateral filter equals OpenCV",mx<2e-4,msg);
+      nr::edgeGate(bilP.data(),w,h,gate.data());
+      size_t diff=0; for(size_t i=0;i<n;i++) diff+=std::fabs(gate[i]-gateP[i])>0.01f;
+      double open=0; for(size_t i=0;i<n;i++) open+=gateP[i];
+      snprintf(msg,sizeof msg,"%s: %.2f %% of the pixels differ, gate open %.1f %%",g,100.0*diff/n,100*open/n);
+      check("edge gate equals gate2.py",diff<=n/100,msg);
+      chain.run(in.data(),w,h,fin.data());
+      double sum=0; size_t far=0; mx=0;
+      for(size_t i=0;i<fin.size();i++) {const double e=std::fabs(fin[i]-finP[i]); sum+=e; far+=e>2e-3; mx=std::max(mx,e);}
+      snprintf(msg,sizeof msg,"%s: mean error %.2e, %.2f %% over 2e-3, max %.3f",g,sum/fin.size(),100.0*far/fin.size(),mx);
+      check("whole chain equals pipeline.py",sum/fin.size()<2e-4 && far*200<=fin.size(),msg);
+      chain.run(in.data(),w,h,fin2.data(),threads(3));
+      check("the chain on threads gives the same picture",memcmp(fin.data(),fin2.data(),fin.size()*4)==0);
     }
   {
     const int w=64,h=48; std::vector<float> in((size_t)3*w*h,0.5f),out(in.size());
@@ -96,6 +132,10 @@ int main(int argc,char **argv)
           net.run(in.data(),w,h,0.1f,out.data(),th>1?threads(th):nr::ParallelFor());
           double s=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
           printf("  time %dx%d, %d thread%s: %.2f s\n",w,h,th,th>1?"s":"",s);
+          t0=std::chrono::steady_clock::now();
+          chain.run(in.data(),w,h,out.data(),th>1?threads(th):nr::ParallelFor());
+          s=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
+          printf("  time %dx%d, %d thread%s, whole chain: %.2f s\n",w,h,th,th>1?"s":"",s);
         }
     }
   printf(fails?"FAILED %d\n":"all passed\n",fails);

@@ -1,8 +1,11 @@
 # tools/nr: how the noise reduction network is made (issue #218)
 
-`src/nr/weights.bin` (410 KB) is the network that **Clean up noise** runs (`src/nr/nrnet.cpp`). It is a small two-level U-Net (102,675 weights) trained here, on pairs
-of pictures made by this program itself, so there is no third-party model, code or training data in the program. Nothing in this directory is built into the
-program; it is what you need to retrain or check the network.
+The noise reduction of the program (**Denoise**, `src/nr/nrpost.cpp`) is a chain of four steps, see [The shipped chain](#the-shipped-chain) below:
+`src/nr/weights.bin` (a small two-level U-Net, 102,675 weights, 410 KB, `src/nr/nrnet.cpp`) removes the noise, a bilateral filter smooths the blotches it
+leaves, a strict edge gate finds real edges and text, and `src/nr/corr.bin` (the same small U-Net) sharpens only there. The first network was trained to
+reproduce the cleaned pictures of the pretrained **SCUNet** model (<https://github.com/cszn/SCUNet>, Kai Zhang et al., Apache 2.0; SCUNet itself is not in the
+program, see `THIRD_PARTY_LICENSES.md`); the correction network only on pairs of pictures made by this program itself. Nothing in this directory is built
+into the program; it is what you need to retrain or check the networks. The sections after the chain describe the first version (10.2), whose scripts are still the basis.
 
 ## What it learns
 
@@ -57,7 +60,7 @@ of up to 0.45 pixel along the line, found by `calib_shift.py`), as the target, a
 gradients; `--pickedge`: half of the training patches are the most edgy of four). A wider network (24, 48, 72 channels) gained only 0.1 dB and was not worth twice the time.
 Plain sharpening (unsharp mask) of a clean decode raises the gradients but lowers the PSNR against the transmitted picture: what the receiver loses is mostly timing jitter, chroma and bandwidth, not simple blur.
 
-## What the shipped network does
+## What the 10.2 network did
 
 Text pictures (8 pictures with callsign banners and exchange lines in eight modes, 5 noise conditions), scored against the transmitted picture:
 
@@ -81,3 +84,54 @@ a very noisy real picture comes out much cleaner and its text sharper, not clean
 
 `bench_edge.py` and `summ_edge.py` score edges (text) and how much of their sharpness is kept; `dn.py` is the noise estimate and the classical filters the network was compared with (median, NLM, BM3D, TV), `tiny.py` the architecture, `ai.py` the pretrained
 networks (DRUNet, SCUNet; need `deepinv`), `bench.py` and `summ.py` the benchmark. The weight file format is described at the top of `export_weights.py` and `src/nr/nrnet.h`.
+
+## The shipped chain
+
+The 10.2 network was trained against clean pictures; by PSNR it was close to SCUNet, but side by side SCUNet looked clearly better on every picture, mostly
+because small networks leave a blotchy (splotchy) texture in flat areas. Trying to fix that inside one small network failed (wider, deeper, longer training,
+kernel prediction, a flat-area loss: all stopped at the same quality), so the chain does it in steps:
+
+    a = first network on the received picture x, clipped to 0..1         weights.bin, trained with SCUNet's outputs as targets
+    b = bilateral filter of a (OpenCV, d = -1, sigma color 0.10, sigma space 6)
+    g = strict edge gate of b (gate2.py)                                  gradient 3x / 6x the picture's own noise floor, coherent orientation,
+                                                                          connected to a strong edge, pieces >= 20 px, widened 2 px
+    c = correction network on b                                           corr.bin, trained against the transmitted picture, only inside the gate
+    out = b + g * (c - b)                                                 flat areas exactly as the bilateral left them, edges and text sharper
+
+Both networks get the noise level of x. `pipeline.py` is the Python reference; `src/nr/nrpost.cpp` equals it (tests/nr: mean error 2e-7).
+The gate matters: a first version opened wherever the luma gradient was above a fixed 0.01, which on a noisy picture is 80 to 97 % of it, so the correction
+learned to denoise as well and the result looked worse. With the strict gate the correction opens on 14 to 27 % of a noisy picture (the edges) and flat areas
+are untouched.
+
+Blotches (the leftover error of blob size, 3 to 25 px, where the clean decode is flat, RMS x 1000; 240 simulated pictures, 5 and 10 dB SNR) and edge sharpness
+(gradient on edges / that of the clean decode):
+
+| | blotches luma / chroma | sharpness | sharpness on text |
+|---|---|---|---|
+| 10.2 network | 5.9 / 7.2 | 0.88 | 0.88 |
+| first network alone | 8.7 / 6.2 | 0.86 | 0.83 |
+| first network + bilateral | 4.2 / 3.2 | 0.78 | 0.77 |
+| **the chain (+ edge correction)** | **4.2 / 3.2** | **0.86** | **0.88** |
+| SCUNet | 3.4 / 1.6 | 0.88 | 0.89 |
+
+On real off-air pictures the chain is much cleaner than the 10.2 network (judged side by side); SCUNet is still cleaner on the heaviest noise and invents texture there.
+At 35 dB SNR the chain is +0.4 dB closer to the transmitted picture (worst -0.2), but up to several dB further from the receiver's own blurred decode, because it sharpens.
+It takes 0.45 s for 320 x 256 on one core (0.14 s on four), 0.9 s for 800 x 616 on four.
+
+### Reproduce the chain
+
+In the work directory of [Reproduce](#reproduce) above, after `gen_train2.py` and `make_targets.py`:
+
+```
+# SCUNet targets for a sample of the training pairs (and, optionally, real off-air decodes *-qsstv.png in NR_REAL; NR_REAL_HELDOUT=name1,name2 keeps some out)
+OMP_NUM_THREADS=1 venv/bin/python $T/distill_targets.py                         # ~1400 pictures, 3 workers, about 30 minutes; ~850 MB per worker
+venv/bin/python $T/train_distill.py --out models/dist_A_16_32_48.pt --width 16,32,48 --steps 20000 --threads 6     # about 35 minutes
+OMP_NUM_THREADS=1 venv/bin/python $T/corr_prep.py                               # bilateral(first network) of ~2600 training pictures -> corr/
+venv/bin/python $T/train_corr2.py --out models/corr2_A.pt --steps 15000          # about 25 minutes
+venv/bin/python $T/export_weights.py models/dist_A_16_32_48.pt <repo>/src/nr/weights.bin
+venv/bin/python $T/export_weights.py models/corr2_A.pt <repo>/src/nr/corr.bin
+venv/bin/python $T/export_golden.py models/dist_A_16_32_48.pt models/corr2_A.pt data/R36/p3_snr8.png <repo>/tests/nr/golden/g120x96
+venv/bin/python $T/export_golden.py models/dist_A_16_32_48.pt models/corr2_A.pt data/M2/p4_qrnB.png <repo>/tests/nr/golden/g117x93 --crop 117 93
+```
+
+`distill_targets.py` needs `ai.py` (deepinv downloads the SCUNet weights `scunet_color_real_psnr` into `models/torch`).
