@@ -173,20 +173,20 @@ int main(int argc, char **argv)
       QTest::qWait(1500);
       return shownNow() == want;
     };
-    if (smooth && sharpen && blanker && smooth->isChecked() && sharpen->isChecked())
+    if (smooth && sharpen && blanker && !smooth->isChecked() && sharpen->isChecked())   // Smoothing starts off, Edge Sharpen on
       {
         smooth->click();
-        const QImage want = noiseReduce::clean(noisyPicture(), v->confidenceMap());      // the picture as received, with the steps now chosen (Smoothing off)
-        check(want != shown0, "(Smoothing off makes another picture)");
-        check(settlesOn(want), "Smoothing off: the picture shown is denoised again, from the picture as received");
+        const QImage want = noiseReduce::clean(noisyPicture(), v->confidenceMap());      // the picture as received, with the steps now chosen (Smoothing on)
+        check(want != shown0, "(Smoothing on makes another picture)");
+        check(settlesOn(want), "Smoothing on: the picture shown is denoised again, from the picture as received");
         check(fileNow() == want, "and its _clean copy is saved again");
         smooth->click();
-        check(settlesOn(shown0) && fileNow() == shown0, "Smoothing on again: the first denoised picture, shown and saved");
-        smooth->click(); smooth->click(); smooth->click();           // quick clicks: the last setting wins (Smoothing off)
+        check(settlesOn(shown0) && fileNow() == shown0, "Smoothing off again: the first denoised picture, shown and saved");
+        smooth->click(); smooth->click(); smooth->click();           // quick clicks: the last setting wins (Smoothing on)
         const QImage want2 = noiseReduce::clean(noisyPicture(), v->confidenceMap());
-        check(want2 == want && settlesOn(want2) && fileNow() == want2, "three quick clicks on Smoothing: the picture of the last setting (off), shown and saved");
+        check(want2 == want && settlesOn(want2) && fileNow() == want2, "three quick clicks on Smoothing: the picture of the last setting (on), shown and saved");
         smooth->click();
-        check(settlesOn(shown0), "Smoothing on again");
+        check(settlesOn(shown0), "Smoothing off again");
         // Edge Sharpen acts only on edges the gate finds (none in this test picture): the chain runs again and gives the same picture
         sharpen->click();
         check(settlesOn(shown0), "Edge Sharpen off: denoised again (no edges here: the same picture)");
@@ -201,7 +201,7 @@ int main(int argc, char **argv)
         rxWidgetPtr->findChild<QCheckBox *>("autoCleanCopyCheckBox")->setChecked(true);   // a click on the Receive tab reads every box (now and when
         autoCleanCopy = true;                                                              // it saves the settings): the test had set this one without its box
       }
-    else check(false, "the boxes are there and on");
+    else check(false, "the boxes are there, Smoothing off and Edge Sharpen on");
   }
 
   printf("\n== a new picture started while it was denoising\n");
@@ -281,14 +281,14 @@ int main(int argc, char **argv)
     check(*iv->getImagePtr() == denoised, "checked again: the same denoised picture at once");
     {
       QCheckBox *smooth = rxWidgetPtr->findChild<QCheckBox *>("nrSmoothingCheckBox");
-      smooth->click();                                             // Smoothing off
+      smooth->click();                                             // Smoothing on
       bool redone = false;
       for (int w = 0; w < 300 && !redone; w++) {QTest::qWait(100); redone = *iv->getImagePtr() != denoised && *iv->getImagePtr() != original;}
       check(redone, "an image box under Quality Enhance (exp): the window denoises again");
-      smooth->click();                                             // on again
+      smooth->click();                                             // off again
       bool back = false;
       for (int w = 0; w < 300 && !back; w++) {QTest::qWait(100); back = *iv->getImagePtr() == denoised;}
-      check(back, "and on again: the first denoised picture");
+      check(back, "and off again: the first denoised picture");
       cb->setChecked(false);
       smooth->click(); QTest::qWait(1500);
       check(*iv->getImagePtr() == original, "unchecked: a box change leaves the original shown");

@@ -36,7 +36,8 @@ QImage loadConfidence(const QString &pictureFile,const QSize &pictureSize);
     follow what was chosen on the Receive tab. */
 void setSteps(const nr::Steps &steps);
 nr::Steps steps();
-/** the steps as saved in the settings (group RX: nrSmoothing, nrEdgeSharpen, nrLineFill, nrFlatClean, nrTintFix; all on when not saved) */
+/** the steps as saved in the settings (group RX: nrSmoothing, nrEdgeSharpen, nrLineFill, nrFlatClean, nrTintFix); when not saved, Smoothing
+    is off and the other four are on */
 nr::Steps stepsFromSettings();
 
 /** noise level (standard deviation, 0..1) of the picture, as the network sees it; 0.01 is a good picture, 0.05 a poor one, 0.1 very noisy */

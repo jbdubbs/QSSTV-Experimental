@@ -143,7 +143,7 @@ int main(int argc, char **argv)
   QCheckBox *cleanCopy = rxw->findChild<QCheckBox *>("autoCleanCopyCheckBox");   // also save a noise-reduced copy (#218)
   QCheckBox *blanker = rxw->findChild<QCheckBox *>("noiseBlankerCheckBox"), *avgPhase = rxw->findChild<QCheckBox *>("avgPhaseCheckBox");   // #218
   QSpinBox *complete = rxw->findChild<QSpinBox *>("completeSpinBox");
-  // the steps of the denoise chain (#218): Line Fill and Tint Fix are turned off, the other three stay on
+  // the steps of the denoise chain (#218): Smoothing (off at first) is turned on, Line Fill and Tint Fix off, the other two stay on
   QCheckBox *nrSmooth = rxw->findChild<QCheckBox *>("nrSmoothingCheckBox"), *nrSharpen = rxw->findChild<QCheckBox *>("nrEdgeSharpenCheckBox");
   QCheckBox *nrFill = rxw->findChild<QCheckBox *>("nrLineFillCheckBox"), *nrFlat = rxw->findChild<QCheckBox *>("nrFlatCleanCheckBox");
   QCheckBox *nrTint = rxw->findChild<QCheckBox *>("nrTintFixCheckBox");
@@ -232,8 +232,8 @@ int main(int argc, char **argv)
       if (avgPhase) avgPhase->click();
       {
         const nr::Steps st = noiseReduce::steps();
-        check(nrBoxes && nrSmooth->isChecked() && nrSharpen->isChecked() && nrFill->isChecked() && nrFlat->isChecked() && nrTint->isChecked()
-              && st == nr::Steps(), "(the five denoise steps are on until the user turns them off)");
+        check(nrBoxes && !nrSmooth->isChecked() && nrSharpen->isChecked() && nrFill->isChecked() && nrFlat->isChecked() && nrTint->isChecked()
+              && !st.bilateral && st.correction && st.fill && st.flatClean && st.neutral, "(Smoothing starts off, the other four denoise steps on)");
       }
       {
         bool inside = qualityPanel != nullptr && nrBoxes;
@@ -247,7 +247,7 @@ int main(int argc, char **argv)
       check(quality && qualityPanel && quality->isChecked() && !qualityPanel->isHidden() && quality->arrowType() == Qt::DownArrow
             && blanker->isVisibleTo(qualityPanel) && nrTint->isVisibleTo(qualityPanel), "Quality Enhance (exp) opens: its boxes show");
       check(qualityPanel && !qualityPanel->isAncestorOf(cleanCopy), "Denoise (exp) stays outside the panel");
-      if (nrBoxes) {nrFill->click(); nrTint->click();}
+      if (nrBoxes) {nrSmooth->click(); nrFill->click(); nrTint->click();}   // Smoothing on, Line Fill and Tint Fix off
       {
         const nr::Steps st = noiseReduce::steps();
         check(st.bilateral && st.correction && !st.fill && st.flatClean && !st.neutral, "the denoise chain follows the boxes at once");

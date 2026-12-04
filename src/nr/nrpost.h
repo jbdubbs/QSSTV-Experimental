@@ -68,7 +68,8 @@ float flatClean(const float *in,const float *conf,int w,int h,float *out,const P
 */
 float neutralFix(const float *in,const float *rx,int w,int h,float *out);
 
-/** which steps of the chain run after the first network (the Receive tab's (exp) check boxes); all on by default */
+/** which steps of the chain run after the first network (the Receive tab's (exp) check boxes); all on here (the whole chain, as tools/nr/pipeline.py);
+    the program's own default comes from noiseReduce::stepsFromSettings (Smoothing off) */
 struct Steps
 {
   bool bilateral=true;      //!< the bilateral filter after the first network

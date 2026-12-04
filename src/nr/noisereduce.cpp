@@ -133,7 +133,7 @@ nr::Steps stepsFromSettings()
   QSettings qSettings;
   qSettings.beginGroup("RX");
   nr::Steps st;
-  st.bilateral=qSettings.value("nrSmoothing",true).toBool();
+  st.bilateral=qSettings.value("nrSmoothing",false).toBool();     // off until the user turns it on (the others are on)
   st.correction=qSettings.value("nrEdgeSharpen",true).toBool();
   st.fill=qSettings.value("nrLineFill",true).toBool();
   st.flatClean=qSettings.value("nrFlatClean",true).toBool();
