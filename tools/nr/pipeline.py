@@ -4,7 +4,8 @@
   g = gate2.gate(b)                          strict edge gate
   c = correction network (Tiny 16/32/48 on b, trained on own pairs against the transmitted picture: train_corr2.py)
   out = clip(b + g * (c - b))
-  with a confidence map: out = postfill.postfill(out, map), the rows the receiver did not trust at all filled from the rows around them
+  then postfill.postfill(out, map, x): with a confidence map the rows the receiver trusted much less than the rows around them are filled from
+  those rows and flat areas it barely trusted are smoothed; always: a faint tint of nearly white areas is taken out (postfill.py)
 Both networks get the noise level of the received picture x. A first network with 5 input planes also gets the receiver's confidence map
 (issue #218: the .confidence/<name>.png the program saves with a received picture; none = all 1).
   python3 pipeline.py first.pt corr.pt in.png out.png [confidence.png]"""
@@ -38,8 +39,9 @@ def stages(x, first, corr, conf=None):
     g = gate2.gate(b)
     c = run_net(corr, b, sig)
     out = np.clip(b + g[..., None] * (c - b), 0, 1).astype(np.float32)
-    if conf is not None: out = postfill.postfill(out, conf)[0]
-    return dict(sigma=sig, a=a, b=b, g=g, c=c, out=out)
+    pre = out
+    out = postfill.postfill(pre, conf, x)
+    return dict(sigma=sig, a=a, b=b, g=g, c=c, pre=pre, out=out)
 def denoise(x, first, corr, conf=None): return stages(x, first, corr, conf)['out']
 if __name__ == '__main__':
     from PIL import Image

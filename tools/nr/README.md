@@ -143,7 +143,26 @@ While it receives, the program measures how much each sample of the signal can b
 the picture filter's band against the noise measured at the same time in 500-1000 and 2400-2700 Hz, 0..20 dB -> 0..255, and 0 where the noise blanker
 replaced the audio) and saves it per pixel with every received picture as `<dir>/.confidence/<name>.png` (`--batch/--listen --confidence` on the command line).
 The first network has it as a fifth input plane (weight file version 2, `tiny.Tiny(conf_in=True)`); a picture without a map gets all 1 (trusted).
-After the chain, `postfill.py` (`nr::fillFades`) fills the rows the receiver did not trust at all from the cleaned rows above and below.
+After the chain, `postfill.py` (`nr::fillFades`, `nr::flatClean`, `nr::neutralFix` in `src/nr/nrpost.cpp`) does three things:
+
+* **fill**: rows the receiver trusted much less than the rows around them are filled from the cleaned rows above and below. Two weights, the larger counts:
+  deep fades (the confidence over 31 x 3 px under 0.35, all filled under 0.12) and thin lines (the confidence along the row against the median of the
+  same column 2-16 rows above and below, ratio 0.75 -> 0.45). A thin line is filled only where the cleaned picture shows one (the row differs from the
+  rows 1 or 2 above and below while those agree), and not near the upright strokes of letters (density of |Sobel x| > 0.20 over 15 x 9), whose tops
+  and bottoms look like lines. This removes the dashed lines of Robot 36 pictures that the first version (deep fades only) left.
+* **flat_clean**: where the receiver had little confidence and the picture is flat (luma std over 7 x 7 under 0.07), a bilateral filter with a wide
+  color tolerance (0.25, space 8) takes away the specks.
+* **neutral**: the first network can tint a white background a faint pink (green 3 levels low). Where the received picture's 61 x 61 average and the
+  result's are nearly neutral and the result is bright, the result's average chroma is moved to the received picture's and weak chroma fades out.
+  This one runs with or without a map.
+
+Prototyped as `audio/postfill2.py` in the training folder (version 4: line fill with text protection, then the flat clean-up, then the neutral fix);
+the snapping of the fill to one side at letter edges was left out. `tools/nr/export_post_golden.py` writes the golden files the C++ is checked against
+(`tests/nr/golden/p160x128`: a crop of a real faded Martin 2 picture with text, a white background and faded rows):
+
+```
+venv/bin/python $T/export_post_golden.py models/dist_A5m.pt models/corr2_A.pt <picture>.png <its .confidence map>.png <repo>/tests/nr/golden/p160x128 --crop 40 0 160 128
+```
 
 What it took (Dec 2026, simulated test photos, 24 per condition, PSNR against the clean decode, gain over the chain without the map):
 irregular fading `fadeB` +1.16 dB (of which the fill +0.84), slow deep fading +0.45, heavy crackle +0.54, 3 dB noise +0.44, 8 dB noise -0.04. Two findings:

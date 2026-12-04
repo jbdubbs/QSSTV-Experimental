@@ -12,6 +12,10 @@
 // With a first network that takes the receiver's confidence map (weight file version 2, issue #218) the golden pairs carry the map
 // (<golden>.conf): the network and the chain get it; a map of all 1 gives the same picture as no map, and the map changes the result;
 // the chain then also fills the deep fades (fillFades, part of pipeline.py), not with a map of all 1 and not in rows never received.
+// 7. the stages after the chain on a crop of a real faded picture (tools/nr/export_post_golden.py, golden p160x128): fillFades, flatClean and
+//    neutralFix each equal tools/nr/postfill.py from the Python input of that stage (mean error under 2e-4, 99.5 % within 2e-3), and each
+//    changes the picture; flatClean changes nothing with a map of all 1 or in rows never received; neutralFix takes a pink tint out of white
+//    that was received neutral and leaves a red area and a clear pink that was received pink alone.
 #include "nrnet.h"
 #include "nrpost.h"
 #include <chrono>
@@ -153,6 +157,86 @@ int main(int argc,char **argv)
     std::vector<float> tiny4((size_t)3*4*4,0.3f),o4(tiny4.size());
     net.run(tiny4.data(),4,4,0.0f,o4.data());
     check("a 4 x 4 picture runs",std::isfinite(o4[0]));
+  }
+  {
+    const std::string base=std::string(argv[2])+"/p160x128";
+    int w=0,h=0;
+    FILE *t=fopen((base+".txt").c_str(),"r");
+    if(!t || fscanf(t,"%d %d",&w,&h)!=2) check("post golden description",false);
+    else
+      {
+        fclose(t);
+        const size_t n=(size_t)w*h;
+        auto pre8=readFile(base+".pre"),rx8=readFile(base+".rgb"),cf=readFile(base+".conf");
+        auto planar8=[&](const std::vector<uint8_t> &f)
+        {
+          std::vector<float> v(3*n);
+          for(int c=0;c<3;c++) for(size_t i=0;i<n;i++) v[c*n+i]=f[i*3+c]/255.0f;
+          return v;
+        };
+        auto planar16=[&](const std::string &fn)
+        {
+          auto f=readFile(fn); std::vector<float> v(3*n); const uint16_t *q=(const uint16_t*)f.data();
+          for(int c=0;c<3;c++) for(size_t i=0;i<n;i++) v[c*n+i]=q[i*3+c]/65535.0f;
+          return v;
+        };
+        std::vector<float> pre=planar8(pre8),rx=planar8(rx8),conf(n),fillP=planar16(base+".fill"),flatP=planar16(base+".flat"),finP=planar16(base+".final");
+        for(size_t i=0;i<n;i++) conf[i]=cf[i]/255.0f;
+        auto compare=[&](const char *name,const std::vector<float> &got,const std::vector<float> &want,const std::vector<float> &input,float frac)
+        {
+          double sum=0,mx=0,chg=0; size_t far=0;
+          for(size_t i=0;i<got.size();i++) {const double e=std::fabs(got[i]-want[i]); sum+=e; far+=e>2e-3; mx=std::max(mx,e); chg+=std::fabs(want[i]-input[i]);}
+          char msg[160];
+          snprintf(msg,sizeof msg,"mean error %.2e, %.2f %% over 2e-3, max %.3f; %.1f %% of the pixels, mean change %.4f",sum/got.size(),100.0*far/got.size(),mx,100*frac,chg/got.size());
+          check(name,sum/got.size()<2e-4 && far*200<=got.size(),msg);
+          check((std::string(name)+": the stage changes the picture").c_str(),chg/got.size()>1e-3 && frac>0.01f);
+        };
+        std::vector<float> a(3*n),b(3*n),c(3*n),d(3*n);
+        float fr=nr::fillFades(pre.data(),conf.data(),w,h,a.data(),threads(3));
+        compare("fillFades equals postfill.fill",a,fillP,pre,fr);
+        fr=nr::flatClean(fillP.data(),conf.data(),w,h,b.data(),threads(3));
+        compare("flatClean equals postfill.flat_clean",b,flatP,fillP,fr);
+        nr::flatClean(fillP.data(),conf.data(),w,h,d.data());
+        check("flatClean on threads gives the same picture",memcmp(b.data(),d.data(),b.size()*4)==0);
+        fr=nr::neutralFix(flatP.data(),rx.data(),w,h,c.data());
+        compare("neutralFix equals postfill.neutral",c,finP,flatP,fr);
+        std::vector<float> ones(n,1.0f),none(n,0.0f);
+        nr::flatClean(fillP.data(),ones.data(),w,h,d.data());
+        check("flatClean: a map of all 1 changes nothing",memcmp(d.data(),fillP.data(),d.size()*4)==0);
+        nr::flatClean(fillP.data(),none.data(),w,h,d.data());
+        check("flatClean: rows that were not received are not changed",memcmp(d.data(),fillP.data(),d.size()*4)==0);
+      }
+  }
+  {
+    // a white area tinted pink by the network: taken out where the received picture is neutral, kept where it was received tinted; red stays
+    const int w=128,h=96; const size_t n=(size_t)w*h;
+    std::vector<float> o(3*n),rxN(3*n),rxP(3*n),res(3*n);
+    for(int y=0;y<h;y++)
+      for(int x=0;x<w;x++)
+        {
+          const size_t i=(size_t)y*w+x; const bool red=x>=96;
+          o[i]=red?0.85f:0.93f; o[n+i]=red?0.10f:0.90f; o[2*n+i]=red?0.10f:0.93f;
+          const float nz=((x*7+y*13)%11-5)*0.01f;            // a little noise on the received picture
+          rxN[i]=(red?0.85f:0.92f)+nz; rxN[n+i]=(red?0.10f:0.92f)+nz; rxN[2*n+i]=(red?0.10f:0.92f)+nz;
+          rxP[i]=o[i]+nz; rxP[n+i]=o[n+i]+nz; rxP[2*n+i]=o[2*n+i]+nz;
+        }
+    auto tint=[&](const std::vector<float> &v,int x,int y){const size_t i=(size_t)y*w+x; return std::fabs(v[i]-v[n+i])+std::fabs(v[2*n+i]-v[n+i]);};
+    nr::neutralFix(o.data(),rxN.data(),w,h,res.data());
+    char msg[120]; snprintf(msg,sizeof msg,"tint %.3f -> %.3f",tint(o,30,48),tint(res,30,48));
+    check("neutralFix takes a pink tint out of white received neutral",tint(res,30,48)<0.25f*tint(o,30,48),msg);
+    double luma=0; for(size_t i=0;i<n;i++) luma=std::max(luma,(double)std::fabs((0.299f*res[i]+0.587f*res[n+i]+0.114f*res[2*n+i])-(0.299f*o[i]+0.587f*o[n+i]+0.114f*o[2*n+i])));
+    snprintf(msg,sizeof msg,"max luma change %.4f",luma);
+    check("neutralFix keeps the luma",luma<2e-3,msg);
+    check("neutralFix leaves a saturated red alone",std::fabs(res[48*w+120]-o[48*w+120])<1e-6f && std::fabs(res[n+48*w+120]-o[n+48*w+120])<1e-6f);
+    for(int y=0;y<h;y++)                                   // a clear pink (chroma 0.064), received like that: not a tint of the network
+      for(int x=0;x<96;x++)
+        {
+          const size_t i=(size_t)y*w+x; const float nz=((x*7+y*13)%11-5)*0.01f;
+          o[i]=0.98f; o[n+i]=0.86f; o[2*n+i]=0.98f; rxP[i]=o[i]+nz; rxP[n+i]=o[n+i]+nz; rxP[2*n+i]=o[2*n+i]+nz;
+        }
+    nr::neutralFix(o.data(),rxP.data(),w,h,res.data());
+    snprintf(msg,sizeof msg,"tint %.3f -> %.3f",tint(o,30,48),tint(res,30,48));
+    check("neutralFix keeps a pink that was received",tint(res,30,48)>0.8f*tint(o,30,48),msg);
   }
   const int sizes[2][2]={{320,256},{800,616}};
   for(auto &sz:sizes)
