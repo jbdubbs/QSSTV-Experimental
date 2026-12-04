@@ -2,7 +2,8 @@
 """export_weights.py model.pt out_weights.bin [--golden DIR_IMG out_golden_prefix]
 
 Writes the weights of the Tiny U-Net (tiny.py) in the flat format src/nr/nrnet.cpp reads:
-  'QNR1' | uint32 version=1 | uint32 c0 | uint32 c1 | uint32 c2 | float32 data...
+  'QNR1' | uint32 version | uint32 c0 | uint32 c1 | uint32 c2 | float32 data...
+version 1 = 4 input planes (RGB, sigma), 2 = 5 (RGB, sigma, the receiver's confidence map; issue #218), taken from the model.
 data = for each conv in order e0.0 e0.2 d1.0 d1.2 d2.0 d2.2 d2.4 u1.0 u0.0 u0.2: weight [out][in][3][3] then bias [out], little endian.
 With --golden IMAGE PREFIX it also writes PREFIX.rgb (uint8 w*h*3), PREFIX.out (float32 w*h*3, the PyTorch result) and PREFIX.txt (w h sigma),
 cropped to --crop W H (default 120 x 96) so that the C++ test stays small."""
@@ -15,11 +16,12 @@ ap.add_argument('model'); ap.add_argument('out'); ap.add_argument('--golden', na
 ap.add_argument('--width', default='16,32,48'); ap.add_argument('--crop', nargs=2, type=int, default=[120, 96])
 a = ap.parse_args()
 c = tuple(int(v) for v in a.width.split(','))
-net = tiny.Tiny(c); net.load_state_dict(torch.load(a.model, map_location='cpu', weights_only=True)); net.eval()
+sd0 = torch.load(a.model, map_location='cpu', weights_only=True); conf_in = sd0['e0.0.weight'].shape[1] == 5
+net = tiny.Tiny(c, conf_in=conf_in); net.load_state_dict(sd0); net.eval()
 order = ['e0.0', 'e0.2', 'd1.0', 'd1.2', 'd2.0', 'd2.2', 'd2.4', 'u1.0', 'u0.0', 'u0.2']
 sd = net.state_dict()
 with open(a.out, 'wb') as f:
-    f.write(b'QNR1' + struct.pack('<IIII', 1, *c))
+    f.write(b'QNR1' + struct.pack('<IIII', 2 if conf_in else 1, *c))
     n = 0
     for k in order:
         for part in ('weight', 'bias'):

@@ -20,6 +20,7 @@
  ***************************************************************************/
 #ifndef MODEBASE_H
 #define MODEBASE_H
+#include <vector>
 #include "../sstvparam.h"
 #include "imageviewer.h"
 #include <math.h>
@@ -87,7 +88,8 @@ public:
   bool aborted() {return !abortRun;}
   bool isNarrow() {return narrow;}
   void setVideoWidthScale(double a) {videoWidthScale=a;}   //!< the width of the video filter the pixels are read through, in times the picture filter (sstvRx)
-  void setNoiseDemod(quint16 *d) {noiseDemodPtr=d;}   //!< the demodulated signal of the narrow video filter, where the noise is measured whatever filter the pixels come from
+  void setNoiseDemod(quint16 *d) {noiseDemodPtr=d;}
+  void setConfidenceDemod(quint16 *d) {confDemodPtr=d;}   //!< the confidence of each demodulated sample, 0..255 (sstvRx::bufferConfidence), same indices as the demod   //!< the demodulated signal of the narrow video filter, where the noise is measured whatever filter the pixels come from
   unsigned int syncNoiseMeasurements() const {return syncNoiseLines;}   //!< sync pulses measured so far (see syncNoise)
   double syncNoiseVarianceHz2() const {return syncNoiseVariance;}       //!< variance (Hz squared) of the demodulated tone in the last pulse measured
 protected:
@@ -135,6 +137,14 @@ protected:
   uint avgFreqGap;
   uint avgFreqGapCounter;
   quint16 *noiseDemodPtr;
+  // the confidence map of the picture (issue #218): each pixel the mode samples keeps the confidence of its sample, in an array beside its color
+  // array (green, blue, red, y); a row of the picture gets, per pixel, the lowest of the arrays filled for it (rxRow)
+  quint16 *confDemodPtr=nullptr;
+  quint16 confSample=255;
+  std::vector<unsigned char> confArr[4];
+  unsigned int confCount[4]={0,0,0,0};
+  void storeConfidence(unsigned int px);
+  void writeConfidenceRow(unsigned int line);
   double videoWidthScale;
   void holdEdges(unsigned char *a,double pixelDuration);
   double syncNoiseSum,syncNoiseSumSq;  //!< the demodulated tone inside the sync pulse being received (it is one tone, so what moves is noise)

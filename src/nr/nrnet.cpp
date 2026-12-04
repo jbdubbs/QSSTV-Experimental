@@ -136,13 +136,14 @@ bool Net::load(const uint8_t *data,size_t size,std::string *err)
   if(size<20 || memcmp(data,"QNR1",4)!=0) return fail("not a noise reduction weight file");
   uint32_t v[4];
   memcpy(v,data+4,16);                     // the file is little endian, so are all the platforms we build for
-  if(v[0]!=1) return fail("unknown weight file version");
+  if(v[0]!=1 && v[0]!=2) return fail("unknown weight file version");
+  nin=v[0]==2?5:4;
   for(int i=0;i<3;i++)
     {
       if(v[1+i]<1 || v[1+i]>256) return fail("bad layer width");
       c[i]=(int)v[1+i];
     }
-  const int io[NCONV][2]={{4,c[0]},{c[0],c[0]},{c[0],c[1]},{c[1],c[1]},{c[1],c[2]},{c[2],c[2]},{c[2],c[2]},{c[2]+c[1],c[1]},{c[1]+c[0],c[0]},{c[0],3}};
+  const int io[NCONV][2]={{nin,c[0]},{c[0],c[0]},{c[0],c[1]},{c[1],c[1]},{c[1],c[2]},{c[2],c[2]},{c[2],c[2]},{c[2]+c[1],c[1]},{c[1]+c[0],c[0]},{c[0],3}};
   size_t need=20;
   for(int i=0;i<NCONV;i++) need+=4*((size_t)io[i][0]*io[i][1]*9+io[i][1]);
   if(size!=need) return fail("weight file has the wrong size");
@@ -164,15 +165,21 @@ bool Net::load(const uint8_t *data,size_t size,std::string *err)
 */
 static const int HALO=32;
 
-void Net::runBand(const float *in,int w,int h,float sigma,float *out,int r0,int r1) const
+void Net::runBand(const float *in,const float *conf,int w,int h,float sigma,float *out,int r0,int r1) const
 {
   const int a0=std::max(0,r0-HALO),a1=std::min(h,r1+HALO);   // rows of the input that are used
   const int bh=a1-a0;
   Map x;
-  x.init(4,bh,w);
+  x.init(nin,bh,w);
   for(int c=0;c<3;c++)
     for(int y=0;y<bh;y++) memcpy(x.row(c,y),in+((size_t)c*h+a0+y)*w,w*4);
   for(int y=0;y<bh;y++) std::fill(x.row(3,y),x.row(3,y)+w,sigma);
+  if(nin==5)
+    for(int y=0;y<bh;y++)
+      {
+        if(conf) memcpy(x.row(4,y),conf+(size_t)(a0+y)*w,w*4);
+        else std::fill(x.row(4,y),x.row(4,y)+w,1.0f);
+      }
   Map e0a,e0,d1a,d1,d2a,d2b,d2,up2,u1,up1,u0a,u0;
   Src s;
   s.m[0]=&x;   conv(s,L[0].w,L[0].b,c[0],1,true,e0a);
@@ -197,34 +204,36 @@ void Net::runBand(const float *in,int w,int h,float sigma,float *out,int r0,int 
       }
 }
 
-void Net::run(const float *in,int w,int h,float sigma,float *out,const ParallelFor &par,int bandRows) const
+void Net::run(const float *in,const float *conf,int w,int h,float sigma,float *out,const ParallelFor &par,int bandRows) const
 {
   if(!loaded || w<4 || h<4) {memcpy(out,in,(size_t)3*w*h*4); return;}
+  if(nin!=5) conf=nullptr;
   // pad right and bottom to a multiple of 4 by mirroring (without repeating the edge), as torch's reflect padding does
   const int pw=(w+3)&~3,ph=(h+3)&~3;
-  std::vector<float> pin,pout;
-  const float *src=in; float *dst=out;
+  std::vector<float> pin,pout,pconf;
+  const float *src=in,*cf=conf; float *dst=out;
   if(pw!=w || ph!=h)
     {
       pin.resize((size_t)3*pw*ph); pout.resize((size_t)3*pw*ph);
-      for(int c3=0;c3<3;c3++)
-        for(int y=0;y<ph;y++)
-          {
-            const int sy=y<h?y:h-2-(y-h);
-            for(int x=0;x<pw;x++)
-              {
-                const int sx=x<w?x:w-2-(x-w);
-                pin[((size_t)c3*ph+y)*pw+x]=in[((size_t)c3*h+sy)*w+sx];
-              }
-          }
-      src=pin.data(); dst=pout.data();
+      if(conf) pconf.resize((size_t)pw*ph);
+      for(int y=0;y<ph;y++)
+        {
+          const int sy=y<h?y:h-2-(y-h);
+          for(int x=0;x<pw;x++)
+            {
+              const int sx=x<w?x:w-2-(x-w);
+              for(int c3=0;c3<3;c3++) pin[((size_t)c3*ph+y)*pw+x]=in[((size_t)c3*h+sy)*w+sx];
+              if(conf) pconf[(size_t)y*pw+x]=conf[(size_t)sy*w+sx];
+            }
+        }
+      src=pin.data(); dst=pout.data(); if(conf) cf=pconf.data();
     }
   bandRows=std::max(8,bandRows&~3);
   const int nb=(ph+bandRows-1)/bandRows;
   auto body=[&](int i)
   {
     const int r0=i*bandRows,r1=std::min(ph,r0+bandRows);
-    runBand(src,pw,ph,sigma,dst,r0,r1);
+    runBand(src,cf,pw,ph,sigma,dst,r0,r1);
   };
   if(par) par(nb,body);
   else for(int i=0;i<nb;i++) body(i);

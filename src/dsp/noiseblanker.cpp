@@ -65,6 +65,8 @@ void noiseBlanker::reset()
 {
   win.assign(3*B,0.0);
   done.assign(3*B,0);
+  made.assign(3*B,0);
+  outBridged.assign(B,0);
   envRaw.assign(3*B,0.0);
   calls=0;
   blanked=total=0;
@@ -116,6 +118,8 @@ void noiseBlanker::process(const double *in,double *out)
   // shift the window by one block, the new block at the end
   memmove(win.data(),win.data()+B,2*B*sizeof(double));
   memmove(done.data(),done.data()+B,2*B);
+  memmove(made.data(),made.data()+B,2*B);
+  memset(made.data()+2*B,0,B);
   memmove(envRaw.data(),envRaw.data()+B,2*B*sizeof(double));
   memcpy(win.data()+2*B,in,B*sizeof(double));
   memset(done.data()+2*B,0,B);
@@ -124,6 +128,7 @@ void noiseBlanker::process(const double *in,double *out)
     {
       if(calls<2) for(int i=0;i<B;i++) out[i]=0;
       else memcpy(out,win.data()+B,B*sizeof(double));
+      memcpy(outBridged.data(),made.data()+B,B);
       if(calls>=2) total+=B;
       // the envelope of the newest block is still kept up to date, so that switching on works at once
       const int N=3*B,c=(int)lpEnv.size()/2;
@@ -224,10 +229,12 @@ void noiseBlanker::process(const double *in,double *out)
           const double phase=ph[t-1]+r*t/(n+1);
           const int j=s+t-1;
           win[j]=q50*cos(2*M_PI*FC*j/fs+phase);
+          made[j]=1;
         }
       blanked+=n;
       s=e;
     }
   total+=B;
   memcpy(out,win.data()+B,B*sizeof(double));
+  memcpy(outBridged.data(),made.data()+B,B);
 }

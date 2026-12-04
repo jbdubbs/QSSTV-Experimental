@@ -1,11 +1,12 @@
 # tools/nr: how the noise reduction network is made (issue #218)
 
 The noise reduction of the program (**Denoise**, `src/nr/nrpost.cpp`) is a chain of four steps, see [The shipped chain](#the-shipped-chain) below:
-`src/nr/weights.bin` (a small two-level U-Net, 102,675 weights, 410 KB, `src/nr/nrnet.cpp`) removes the noise, a bilateral filter smooths the blotches it
+`src/nr/weights.bin` (a small two-level U-Net, 102,819 weights, 411 KB, `src/nr/nrnet.cpp`) removes the noise, a bilateral filter smooths the blotches it
 leaves, a strict edge gate finds real edges and text, and `src/nr/corr.bin` (the same small U-Net) sharpens only there. The first network was trained to
 reproduce the cleaned pictures of the pretrained **SCUNet** model (<https://github.com/cszn/SCUNet>, Kai Zhang et al., Apache 2.0; SCUNet itself is not in the
 program, see `THIRD_PARTY_LICENSES.md`); the correction network only on pairs of pictures made by this program itself. Nothing in this directory is built
-into the program; it is what you need to retrain or check the networks. The sections after the chain describe the first version (10.2), whose scripts are still the basis.
+into the program; it is what you need to retrain or check the networks. The first network also takes the receiver's confidence map and deep fades are filled
+after the chain, see [The confidence map](#the-confidence-map). The sections after the chain describe the first version (10.2), whose scripts are still the basis.
 
 ## What it learns
 
@@ -135,3 +136,37 @@ venv/bin/python $T/export_golden.py models/dist_A_16_32_48.pt models/corr2_A.pt 
 ```
 
 `distill_targets.py` needs `ai.py` (deepinv downloads the SCUNet weights `scunet_color_real_psnr` into `models/torch`).
+
+## The confidence map
+
+While it receives, the program measures how much each sample of the signal can be trusted (`src/dsp/cnrmeter.cpp`: the carrier-to-noise ratio, power in
+the picture filter's band against the noise measured at the same time in 500-1000 and 2400-2700 Hz, 0..20 dB -> 0..255, and 0 where the noise blanker
+replaced the audio) and saves it per pixel with every received picture as `<dir>/.confidence/<name>.png` (`--batch/--listen --confidence` on the command line).
+The first network has it as a fifth input plane (weight file version 2, `tiny.Tiny(conf_in=True)`); a picture without a map gets all 1 (trusted).
+After the chain, `postfill.py` (`nr::fillFades`) fills the rows the receiver did not trust at all from the cleaned rows above and below.
+
+What it took (Dec 2026, simulated test photos, 24 per condition, PSNR against the clean decode, gain over the chain without the map):
+irregular fading `fadeB` +1.16 dB (of which the fill +0.84), slow deep fading +0.45, heavy crackle +0.54, 3 dB noise +0.44, 8 dB noise -0.04. Two findings:
+
+* Trained with SCUNet's outputs as targets only, the map gained under 0.3 dB and did not show: SCUNet does not know where the signal faded, so a network
+  that imitates it has no use for the map. `train_distill5.py --cleanmix` takes the clean decode as the target where the confidence is low (below 0.2,
+  blended up to 0.8) and SCUNet's output elsewhere; that is the shipped network.
+* A band of 10 or more rows of pure noise (a deep fade) survives any network of this size. Filling it before the networks (from noisy neighbors) made
+  rainbow stripes; filling it after them, from cleaned rows, is what makes the bands go away. A retrained correction network was worse than the old one,
+  so `corr.bin` is unchanged.
+
+Training data: the pictures of the first distillation decoded again by the current receiver with maps, plus irregular fading (`fade.py`: Rician/Rayleigh,
+fade rates 0.04-0.3 Hz, like 20 m) and heavy crackle, 1830 pictures (`gen_conf.py`), and real off-air pictures decoded with `--confidence`.
+
+```
+NR_QSSTV=<a copy of the program> OMP_NUM_THREADS=1 venv/bin/python $T/gen_conf.py 4          # distill5/*_X.png + _C.png, about 70 minutes
+NR_REALCONF=<folder of recordings decoded with --batch --confidence> NR_REAL_HELDOUT=<recordings kept out> OMP_NUM_THREADS=1 venv/bin/python $T/teacher5.py   # ~45 minutes
+venv/bin/python $T/train_distill5.py --out models/dist_A5.pt --init models/dist_A_16_32_48.pt                                  # about 35 minutes
+venv/bin/python $T/train_distill5.py --out models/dist_A5m.pt --init models/dist_A5.pt --cleanmix --steps 15000 --lr 1e-3     # about 25 minutes
+venv/bin/python $T/export_weights.py models/dist_A5m.pt <repo>/src/nr/weights.bin
+venv/bin/python $T/export_golden.py models/dist_A5m.pt models/corr2_A.pt <crop of a faded picture>.png <repo>/tests/nr/golden/g120x96 --conf <its map>.png
+venv/bin/python $T/export_golden.py models/dist_A5m.pt models/corr2_A.pt <another>.png <repo>/tests/nr/golden/g117x93 --conf <its map>.png --crop 117 93
+```
+
+The golden crops are 120 x 96 of a Martin 2 picture with fading 0.06 Hz (rows 148-243, columns 200-319) and 117 x 93 of a B/W 12 picture with slow deep
+fading, both with rows that the fill changes. `fade.py` writes 16-bit audio: give it a signal with headroom (a fade raises the level up to about 3x).

@@ -70,6 +70,7 @@ void syncFilter::process(FILTERPARAMTYPE *dataPtr)
 videoFilter::videoFilter(uint maxLength,double scale,int avgW):videoFltr(filter::FTFIR,maxLength),lpFltr(filter::FTFIR,maxLength),widthScale(scale),avgWindow(avgW|1)
 {
   if(avgWindow>1) {avgF.resize(maxLength); avgQ.resize(maxLength); demodAvgPtr=avgQ.data();}
+  powF.resize(maxLength); demodPowPtr=powF.data();
   makeScaledCoefficients();
   init();
 }
@@ -125,6 +126,7 @@ void videoFilter::init()
   lpFltr.setupMatchedFilter(0,1);
   videoFltr.avgWindow=avgWindow;
   videoFltr.avgOutputPtr=avgWindow>1?avgF.data():nullptr;
+  videoFltr.powOutputPtr=powF.data();
 }
 
 void videoFilter::process(FILTERPARAMTYPE *dataPtr)

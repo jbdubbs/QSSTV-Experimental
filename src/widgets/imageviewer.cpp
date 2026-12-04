@@ -442,9 +442,11 @@ void imageViewer::createImage(QSize sz,QColor fill,bool scale)
 {
   clear();
   displayedImage=QImage(sz,QImage::Format_ARGB32_Premultiplied);
+  confidence=QImage(sz,QImage::Format_Grayscale8);
   if(!displayedImage.isNull())
     {
       displayedImage.fill(fill);
+      confidence.fill(0);
       useCompression=false;
     }
   stretch=scale;
@@ -1902,15 +1904,16 @@ bool imageViewer::canDenoiseView() const
 void imageViewer::denoiseReceived(const QString &rawFile)
 {
   if(!noiseReduce::available() || displayedImage.isNull()) return;
-  struct Job {QImage in,out;QString outFile,error;quint64 generation;};
+  struct Job {QImage in,conf,out;QString outFile,error;quint64 generation;};
   auto job=std::make_shared<Job>();
   job->in=displayedImage.convertToFormat(QImage::Format_RGB32);   // a deep copy: the receiver paints into displayedImage
+  job->conf=confidence.copy();     // where the signal faded or static hit (issue #218)
   job->generation=imageGeneration;
   if(!rawFile.isEmpty()) job->outFile=noiseReduce::cleanedName(rawFile);
   if(statusBarPtr) statusBarPtr->showMessage(tr("Denoising the received picture ..."));
   QThread *t=QThread::create([job]()
     {
-      job->out=noiseReduce::clean(job->in);
+      job->out=noiseReduce::clean(job->in,job->conf);
       if(job->out.isNull()) {job->error=QObject::tr("The picture is too small to denoise");return;}
       if(!job->outFile.isEmpty())
         {

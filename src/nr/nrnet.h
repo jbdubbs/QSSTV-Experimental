@@ -8,8 +8,9 @@
   Pure C++17, no Qt, so tests/nr can run it without the application. The weights are the file src/nr/weights.bin (tools/nr/export_weights.py
   writes it from the trained PyTorch model, tools/nr/tiny.py is the architecture):
 
-    input  = RGB (0..1) and one more plane holding the noise level sigma of the picture
-    e0 = conv3x3(4,c0)+ReLU, conv3x3(c0,c0)+ReLU                    full size
+    input  = RGB (0..1) and one more plane holding the noise level sigma of the picture; weight files of version 2 have a fifth plane, the
+             receiver's confidence map (0..1, 1 = trusted or not known; issue #218)
+    e0 = conv3x3(4 or 5,c0)+ReLU, conv3x3(c0,c0)+ReLU               full size
     d1 = conv3x3 stride 2 (c0,c1)+ReLU, conv3x3(c1,c1)+ReLU         1/2
     d2 = conv3x3 stride 2 (c1,c2)+ReLU, two conv3x3(c2,c2)+ReLU     1/4
     u1 = conv3x3(c2+c1,c1)+ReLU on [up(d2), d1]                     1/2   (up = nearest neighbor)
@@ -47,7 +48,12 @@ public:
     \param par how to run the bands; empty = one after the other in this thread
     \param bandRows rows of the picture of one band (a multiple of 4); tests use small ones
   */
-  void run(const float *in,int w,int h,float sigma,float *out,const ParallelFor &par=ParallelFor(),int bandRows=64) const;
+  void run(const float *in,int w,int h,float sigma,float *out,const ParallelFor &par=ParallelFor(),int bandRows=64) const
+  {run(in,nullptr,w,h,sigma,out,par,bandRows);}
+  /** the same with the confidence map: h*w floats 0..1 (1 = trusted), null = not known (all 1); a network without that input ignores it */
+  void run(const float *in,const float *conf,int w,int h,float sigma,float *out,const ParallelFor &par=ParallelFor(),int bandRows=64) const;
+  /** the network takes the confidence map (weight file version 2) */
+  bool takesConfidence() const {return nin==5;}
 
   static const int NCONV=10;
   int width(int i) const {return c[i];}
@@ -60,8 +66,9 @@ private:
   };
   bool loaded=false;
   int c[3]={0,0,0};
+  int nin=4;                   // input planes: RGB, sigma (and the confidence)
   Layer L[NCONV];
-  void runBand(const float *in,int w,int h,float sigma,float *out,int r0,int r1) const;
+  void runBand(const float *in,const float *conf,int w,int h,float sigma,float *out,int r0,int r1) const;
 };
 
 /**

@@ -34,6 +34,8 @@ public:
   /** off: the audio goes through unchanged, still one block late, so that switching it on or off never moves the picture in time */
   void setEnabled(bool on) {enabled=on;}
   bool isEnabled() const {return enabled;}
+  /** of the block process() gave out last: 1 where the sample was made up by a bridge (the static there was cut out), else 0 */
+  const char *bridged() const {return outBridged.data();}
   /** samples blanked since reset() and processed since reset() */
   long long blanked=0,total=0;
 private:
@@ -41,6 +43,8 @@ private:
   double fs,fullScale;
   std::vector<double> win;        // three blocks: the past (cleaned), the one to give out (partly cleaned), the newest (raw)
   std::vector<char> done;         // per sample of win: a burst there was already handled (blanked or left alone on purpose)
+  std::vector<char> made;         // per sample of win: made up by a bridge
+  std::vector<char> outBridged;   // made, for the block given out
   int calls=0;
   bool enabled=true;
   std::vector<double> lpEnv,lpNarrow,lpWide;

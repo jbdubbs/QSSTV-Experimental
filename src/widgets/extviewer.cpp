@@ -81,10 +81,11 @@ void extViewer::slotDenoise(bool on)
   denoising=true;
   ui->denoiseCheckBox->setEnabled(false);
   ui->lineEdit->setText(baseText+tr(" - denoising ..."));
-  struct Job {QImage in,out;};
+  struct Job {QImage in,conf,out;};
   auto job=std::make_shared<Job>();
   job->in=original;
-  QThread *t=QThread::create([job]() {job->out=noiseReduce::clean(job->in);});
+  if(!fileName.isEmpty()) job->conf=noiseReduce::loadConfidence(fileName,original.size());
+  QThread *t=QThread::create([job]() {job->out=noiseReduce::clean(job->in,job->conf);});
   connect(t,&QThread::finished,this,[this,job]()      // the window may be gone by now: the connection goes with it
     {
       denoising=false;

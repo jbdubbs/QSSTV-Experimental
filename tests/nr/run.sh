@@ -5,7 +5,9 @@
 #   2. --denoise of a noisy Martin 2 and Robot 36 picture (8 dB SNR, tests/slant/sweep/impair.py): PSNR against the clean decode gains at least 4 dB (Martin 2: 3 dB, the card is all sharp edges)
 #   3. a nearly clean picture (35 dB SNR) loses at most 0.5 dB of PSNR against its clean decode
 #   4. the picture itself is not changed, the copy is <name>_clean.png, -o puts it elsewhere, a _clean file is refused (exit 2)
-#   5. --batch --clean-copy writes the same cleaned picture as --denoise on the decoded one
+#   5. --batch --clean-copy writes the same cleaned picture as --denoise on the decoded one (with its confidence map)
+#   6. --confidence: the map is saved as .confidence/<name>.png, as large as the picture; nearly all white for a clean signal, dark rows where the
+#      signal faded (tools/nr/fade.py); --denoise uses the map it finds next to the picture (the result differs from the same picture without it)
 #
 #   tests/nr/run.sh                 # uses ../../build-cmake/qsstv-experimental
 #   QSSTV_BIN=/path/to/qsstv-experimental tests/nr/run.sh
@@ -68,10 +70,46 @@ HOME=$T/home "$QSSTV" --denoise "$T/missing.png" >/dev/null 2>&1; [ $? = 2 ] && 
 
 echo "== 5. --batch --clean-copy"
 rm -rf "$T/o"; mkdir "$T/o"
-app --batch --clean-copy --min-complete 0 -o "$T/o" "$T/R36_8.wav" >/dev/null
+app --batch --clean-copy --confidence --min-complete 0 -o "$T/o" "$T/R36_8.wav" >/dev/null
 f=$(ls "$T"/o/*_R36.png 2>/dev/null | head -1)
-[ -n "$f" ] && [ -f "${f%.png}_clean.png" ] && cmp -s "${f%.png}_clean.png" "$T/R36_8_clean.png" && ok "the batch copy is the picture --denoise makes" || bad "the batch copy is missing or different"
+mkdir -p "$T/o2"; [ -n "$f" ] && app --denoise "$f" -o "$T/o2" >/dev/null
+[ -n "$f" ] && [ -f "${f%.png}_clean.png" ] && cmp -s "${f%.png}_clean.png" "$T/o2/$(basename "${f%.png}")_clean.png" && ok "the batch copy is the picture --denoise makes (with the map)" || bad "the batch copy is missing or different"
 HOME=$T/home "$QSSTV" --clean-copy >/dev/null 2>&1; [ $? = 2 ] && ok "--clean-copy without --batch gives exit 2" || bad "--clean-copy without --batch was accepted"
+
+echo "== 6. --confidence"
+mapstats() { python3 - "$1" "$2" <<'PY'
+import sys, numpy as np
+from PIL import Image
+m = Image.open(sys.argv[1]); p = Image.open(sys.argv[2])
+c = np.asarray(m.convert('L'), float); r = np.median(c, 1)
+print(int(m.size == p.size), '%.0f' % c.mean(), '%.0f' % r.min(), '%.0f' % (100 * np.mean(r < 128)))
+PY
+}
+rm -rf "$T/o"; mkdir "$T/o"; app --batch --confidence --min-complete 0 -o "$T/o" "$T/M2.wav" >/dev/null
+f=$(ls "$T"/o/*_M2.png 2>/dev/null | head -1); m="$T/o/.confidence/$(basename "$f")"
+if [ -n "$f" ] && [ -f "$m" ]; then
+  read same mean rmin low <<< "$(mapstats "$m" "$f")"
+  [ "$same" = 1 ] && ok "the map is as large as the picture" || bad "the map has another size"
+  [ "$mean" -ge 230 ] && ok "a clean signal is trusted: mean $mean" || bad "a clean signal: mean $mean (need 230)"
+else bad "no map for the clean Martin 2 picture"; fi
+python3 - "$T/M2.wav" "$T/M2_quiet.wav" <<'PY'
+import sys, numpy as np
+from scipy.io import wavfile
+fs, x = wavfile.read(sys.argv[1]); wavfile.write(sys.argv[2], fs, (x.astype(float) * 0.25).astype(np.int16))   # headroom for the fades
+PY
+python3 "$HERE/../../tools/nr/fade.py" "$T/M2_quiet.wav" "$T/M2_fade0.wav" --rate 0.06 --seed 7
+python3 "$IMPAIR" "$T/M2_fade0.wav" "$T/M2_fade.wav" --snr 10 --seed 7
+rm -rf "$T/o"; mkdir "$T/o"; app --batch --confidence --min-complete 0 -o "$T/o" "$T/M2_fade.wav" >/dev/null
+f=$(ls "$T"/o/*_M2.png 2>/dev/null | head -1); m="$T/o/.confidence/$(basename "$f")"
+if [ -n "$f" ] && [ -f "$m" ]; then
+  read same mean rmin low <<< "$(mapstats "$m" "$f")"
+  [ "$rmin" -le 60 ] && [ "$low" -ge 5 ] && ok "fades show in the map: darkest row $rmin, $low % of the rows under half" || bad "fades do not show: darkest row $rmin, $low % under half"
+  mkdir -p "$T/withmap" "$T/nomap"; cp "$f" "$T/nomap/"
+  app --denoise "$f" -o "$T/withmap" >/dev/null; app --denoise "$T/nomap/$(basename "$f")" >/dev/null
+  b=$(basename "${f%.png}")_clean.png
+  [ -f "$T/withmap/$b" ] && [ -f "$T/nomap/$b" ] && ! cmp -s "$T/withmap/$b" "$T/nomap/$b" && ok "--denoise uses the map next to the picture" || bad "--denoise gave the same picture with and without the map"
+else bad "no map for the faded Martin 2 picture"; fi
+HOME=$T/home "$QSSTV" --confidence >/dev/null 2>&1; [ $? = 2 ] && ok "--confidence without --batch gives exit 2" || bad "--confidence without --batch was accepted"
 
 echo "$pass passed, $fail failed"
 [ $fail = 0 ]

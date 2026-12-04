@@ -41,9 +41,11 @@ public:
   quint16 *demodPtr;
   /** with avgWindow > 1: the same picture demodulated from the phase steps averaged over avgWindow samples (filter::avgWindow), else null */
   quint16 *demodAvgPtr=nullptr;
+  /** the output power |z|^2 of each sample of the picture filter (filter::powOutputPtr, issue #218) */
+  const FILTERPARAMTYPE *demodPowPtr=nullptr;
 private:
   int avgWindow;
-  std::vector<FILTERPARAMTYPE> avgF;
+  std::vector<FILTERPARAMTYPE> avgF,powF;
   std::vector<quint16> avgQ;
   void makeScaledCoefficients();
   filter videoFltr;

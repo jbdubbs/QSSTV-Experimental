@@ -139,6 +139,7 @@ void modeBase::init(DSPFLOAT clk)
   blueArrayPtr=new unsigned char[activeSSTVParam->numberOfPixels];
   redArrayPtr=new unsigned char[activeSSTVParam->numberOfPixels];
   yArrayPtr=new unsigned char[activeSSTVParam->numberOfPixels];
+  for(int k=0;k<4;k++) {confArr[k].assign(activeSSTVParam->numberOfPixels,0); confCount[k]=0;}
   segmentPixels=activeSSTVParam->numberOfPixels;
   debugStatePtr=new unsigned int [length];
   for(unsigned int i=0;i<length;i++)
@@ -305,6 +306,7 @@ modeBase::eModeBase modeBase::process(quint16 *demod,unsigned int syncPos,bool g
           subLine++;
         }
       sample=demod[i];
+      confSample=confDemodPtr?confDemodPtr[i]:255;
       debugStatePtr[i]=debugState;
 
       switch(state)
@@ -403,6 +405,7 @@ bool modeBase::getPixels()
       if(color<0) color=0;
       if (color>255) color=255;
       pixelArrayPtr[pixelCounter]=(unsigned char)color;
+      storeConfidence(pixelCounter);
       pixelCounter++;
       avgSample=0;
       avgSampleCounter=0;
@@ -441,7 +444,41 @@ QRgb *modeBase::rxRow()
   if(im==NULL || im->isNull()) return NULL;
   if(displayLineCounter>=activeSSTVParam->numberOfDisplayLines) return NULL;
   if((int)displayLineCounter>=im->height() || (int)activeSSTVParam->numberOfPixels>im->width()) return NULL;
+  writeConfidenceRow(displayLineCounter);
   return rxWidgetPtr->getImageViewerPtr()->getScanLineAddress(displayLineCounter);
+}
+
+/// the confidence of the sample of pixel px of the color array being filled (pixelArrayPtr)
+void modeBase::storeConfidence(unsigned int px)
+{
+  int k=pixelArrayPtr==greenArrayPtr?0:pixelArrayPtr==blueArrayPtr?1:pixelArrayPtr==redArrayPtr?2:pixelArrayPtr==yArrayPtr?3:-1;
+  if(k<0 || px>=confArr[k].size()) return;
+  confArr[k][px]=(unsigned char)(confSample>255?255:confSample);
+  if(px+1>confCount[k]) confCount[k]=px+1;
+}
+
+/**
+  \brief the confidence row of the picture row about to be written: per pixel the lowest confidence of the color arrays that have been filled
+  (an array that holds fewer pixels than the row, the chroma of Robot and PD, is spread over the row)
+*/
+void modeBase::writeConfidenceRow(unsigned int line)
+{
+  uchar *row=rxWidgetPtr->getImageViewerPtr()->confidenceRow(line);
+  if(!row) return;
+  const unsigned int w=activeSSTVParam->numberOfPixels;
+  for(unsigned int x=0;x<w;x++)
+    {
+      unsigned int v=255;
+      bool any=false;
+      for(int k=0;k<4;k++)
+        {
+          if(confCount[k]==0) continue;
+          const unsigned int c=confArr[k][(unsigned long)x*confCount[k]/w];
+          if(c<v) v=c;
+          any=true;
+        }
+      row[x]=any?(uchar)v:0;
+    }
 }
 
 void modeBase::combineColors()

@@ -396,10 +396,11 @@ void fileDecoder::imageDecoded(esstvMode mode)
       if(listening) imagesTotal++;   // a file decode adds up imagesInFile when the file is done
       printf("%s -> %s (%s, %dx%d)\n",sourceName().toLocal8Bit().constData(),name.toLocal8Bit().constData(),
              getSSTVModeNameShort(mode).toLatin1().constData(),size.width(),size.height());
+      if(confidence) noiseReduce::saveConfidence(rxWidgetPtr->getImageViewerPtr()->confidenceMap(),name);
       if(cleanCopy)
         {
           const QString cleaned=noiseReduce::cleanedName(name);
-          const QString err=noiseReduce::cleanFile(name,cleaned);
+          const QString err=noiseReduce::cleanFile(name,cleaned,rxWidgetPtr->getImageViewerPtr()->confidenceMap());
           if(err.isEmpty()) printf("%s -> %s (noise reduced)\n",name.toLocal8Bit().constData(),cleaned.toLocal8Bit().constData());
           else fprintf(stderr,"cannot clean %s: %s\n",name.toLocal8Bit().constData(),err.toLocal8Bit().constData());
         }

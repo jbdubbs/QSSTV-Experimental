@@ -104,8 +104,12 @@ On the phone it is <span class="ui">Clean up</span> in the picture viewer.</li>
 This one is temporary: nothing is saved and it is gone when you close the window. Uncheck the box to see the original again.</li>
 </ul>
 <p>The picture you received is never changed. How much the networks smooth follows the noise measured in the picture: a good picture changes little (its edges get a little sharper), a very noisy one is smoothed a lot and its text and edges are kept as sharp as the signal allows.
-Fine detail in a very noisy picture cannot be brought back, and the noise reduction only removes noise, it cannot repair lines that the static destroyed completely, so a picture
-with lines lost to bursts of static or deep fading still shows them as streaks. Pictures from <a href="drm.html">digital SSTV (DRM)</a> are not noisy in this way and are not denoised. If you turn Auto Save off, the denoised picture
+Fine detail in a very noisy picture cannot be brought back.</p>
+<p>While it receives, the program also measures how much each part of the picture can be trusted: how strong the signal was against the noise beside it (a fade, a weak signal) and where the
+noise blanker (<span class="ui">Noise Blanker (exp)</span>, above) cut out static. It saves this <em>confidence map</em> with every received picture, as a gray picture of the same name in a hidden folder <code>.confidence</code>
+next to it (white = trusted, black = not), and the noise reduction uses it: it knows which lines faded, and lines the receiver did not trust at all (a deep fade) are filled in from the
+cleaned lines above and below them, so a fade no longer leaves a band of colored speckle. What was in those lines is lost, so the fill is a smooth guess: fine texture inside it can show faint vertical streaks.
+Pictures without a map (received before this version, or opened from elsewhere) are cleaned without it. Deleting a picture deletes its map too. Pictures from <a href="drm.html">digital SSTV (DRM)</a> are not noisy in this way and are not denoised. If you turn Auto Save off, the denoised picture
 is shown but only the file you save yourself exists (<span class="ui">Save</span> saves the picture that is shown).</p>
 <p>From the command line, <code>--denoise &lt;picture&gt;</code> makes the cleaned copy of pictures and <code>--batch --clean-copy</code> adds it to every picture decoded from a recording
 (see <a href="command-line.html">Decode from file and command line</a>).</p>

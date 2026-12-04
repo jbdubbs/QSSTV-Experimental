@@ -8,6 +8,7 @@
 #include "filterparam.h"
 #include "filters.h"
 #include "noiseblanker.h"
+#include "cnrmeter.h"
 #include <cstdlib>
 #include <cstring>
 #include "modes/modebase.h"
@@ -78,6 +79,7 @@ void sstvRx::init()
       if(!(e && e[0]=='0')) blankerPtr=new noiseBlanker(RXSTRIPE,SAMPLERATE);
     }
   if(blankerPtr) blankerPtr->reset();
+  if(cnrPtr) cnrPtr->reset();
   memset(volHeld,0,sizeof(volHeld));
   setFilters(); // setup sstvRx Filters
   resetParams(true);
@@ -108,6 +110,7 @@ void sstvRx::resetParams(bool bufferReset)
       audioHist=0;
       bufferVideoDemod.reset();
       bufferVideoDemodAvg.reset();
+      bufferConfidence.reset();
       for(int k=0;k<VIDEOTRACKS-1;k++) bufferVideoDemodAlt[k]->reset();
       bufferSync1200Vol.reset();
       bufferSync1900Vol.reset();
@@ -127,6 +130,7 @@ void sstvRx::resetParams(bool bufferReset)
 sstvRx::~sstvRx()
 {
   delete blankerPtr;
+  delete cnrPtr;
   if(videoFilterPtr!=NULL) delete videoFilterPtr;
   for(int k=0;k<VIDEOTRACKS-1;k++)
     {
@@ -179,6 +183,30 @@ void sstvRx::run(DSPFLOAT *dataPtr,DSPFLOAT *volumePtr)
   bufferVideoDemod.putNoCheck(videoFilterPtr->demodPtr,RXSTRIPE);
   if(videoFilterPtr->demodAvgPtr) bufferVideoDemodAvg.putNoCheck(videoFilterPtr->demodAvgPtr,RXSTRIPE);
   else bufferVideoDemodAvg.advance(RXSTRIPE);
+  {
+    // confidence: the carrier-to-noise ratio of the sample (cnrMeter), and 0 where the noise blanker made the audio up. The video filter delays by half its length, so a
+    // made-up input sample shows in the demodulated sample that much later; 0.5 ms either side as well
+    quint16 conf[RXSTRIPE];
+    if(!cnrPtr) cnrPtr=new cnrMeter(SAMPLERATE,videoFilterCoefFIR,VIDEOFIRNUMTAPS,VIDEOFIRGAIN);
+    cnrPtr->process(dataPtr,videoFilterPtr->demodPowPtr,conf,RXSTRIPE);
+    const int D=(VIDEOFIRNUMTAPS-1)/2,W=SAMPLERATE/2000;
+    if((int)bridgedTail.size()!=D+W) bridgedTail.assign(D+W,0);
+    if(blankerPtr)
+      {
+        const char *m=blankerPtr->bridged();
+        std::vector<char> all(bridgedTail);                    // the marks still to come out of the filter, then this stripe's
+        all.insert(all.end(),m,m+RXSTRIPE);
+        // demodulated sample i is input sample i-D: all[i-D+(D+W)] = all[i+W]
+        for(int i=0;i<RXSTRIPE;i++)
+          {
+            bool b=false;
+            for(int j=i;j<=i+2*W && !b;j++) b=all[j]!=0;      // input samples i-D-W .. i-D+W
+            if(b) conf[i]=0;
+          }
+        bridgedTail.assign(all.end()-(D+W),all.end());
+      }
+    bufferConfidence.putNoCheck(conf,RXSTRIPE);
+  }
   // the audio as float, as it is kept in bufferInputAudio: the wider tracks filter this copy, live or filled in later from the history, so
   // that both give the same result
   float audio[RXSTRIPE];
@@ -257,6 +285,7 @@ modeBase::eModeBase sstvRx::processMode(unsigned int syncPos,bool goToSync,unsig
 {
   static const double widthScale[VIDEOTRACKS]={1.0,1.3,1.7,2.2};
   syncProcPtr->currentModePtr->setNoiseDemod(bufferVideoDemod.readPointer());
+  syncProcPtr->currentModePtr->setConfidenceDemod(bufferConfidence.readPointer());
   syncProcPtr->currentModePtr->setVideoWidthScale((videoTrack>0 && forcedTrack!=-2)?widthScale[videoTrack]:1.0);
   return syncProcPtr->currentModePtr->process(modeDemodPtr(),syncPos,goToSync,rxPos);
 }
@@ -265,6 +294,7 @@ void sstvRx::demodSkip(unsigned int n)
 {
   bufferVideoDemod.skip(n);
   bufferVideoDemodAvg.skip(n);
+  bufferConfidence.skip(n);
   if(forcedTrack!=-2) for(int k=0;k<VIDEOTRACKS-1;k++) bufferVideoDemodAlt[k]->skip(n);
 }
 
@@ -275,6 +305,7 @@ void sstvRx::demodRewind(unsigned int n)
   n-=n%RXSTRIPE;
   bool ok=bufferVideoDemod.rewind(n);
   ok=bufferVideoDemodAvg.rewind(n) && ok;
+  ok=bufferConfidence.rewind(n) && ok;
   if(forcedTrack!=-2) for(int k=0;k<VIDEOTRACKS-1;k++) ok=bufferVideoDemodAlt[k]->rewind(n) && ok;
   if(!ok) addToLog(QString("rewind of %1 samples refused by the buffer").arg(n),LOGRXFUNC);
   if(altWanted) ensureAlt(bufferVideoDemod.count()+ALTMARGIN);
@@ -284,6 +315,7 @@ void sstvRx::demodSetReadIndex(unsigned int idx)
 {
   bufferVideoDemod.setReadIndex(idx);
   bufferVideoDemodAvg.setReadIndex(idx);
+  bufferConfidence.setReadIndex(idx);
   if(forcedTrack!=-2) for(int k=0;k<VIDEOTRACKS-1;k++) bufferVideoDemodAlt[k]->setReadIndex(idx);
   if(altWanted) ensureAlt(bufferVideoDemod.count()+ALTMARGIN);
 }

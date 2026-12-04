@@ -198,6 +198,7 @@ void filter::processFIRDemod(FILTERPARAMTYPE *dataPtr,FILTERPARAMTYPE *dataOutpu
         }
       resI/=gain;
       resQ/=gain;
+      if(powOutputPtr) powOutputPtr[k]=resI*resI+resQ*resQ;
       discRe=resI*resIprev+resQ*resQprev;
       discIm=-resQ*resIprev+resQprev*resI;
       resIprev=resI;

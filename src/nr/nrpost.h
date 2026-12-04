@@ -37,6 +37,15 @@ void bilateral(const float *in,int w,int h,float sigmaSpace,float sigmaColor,flo
 */
 void edgeGate(const float *in,int w,int h,float *gate);
 
+/**
+  \brief after the chain: fill the rows the receiver did not trust at all (deep fades, issue #218) from the denoised rows above and below
+  The confidence (h*w, 0..1) is averaged along the row (a box 31 pixels wide and 3 rows high), w = 1 below 0.12, 0 above 0.35, smoothed
+  (Gaussian 1.5). Per column the value is interpolated between the nearest pixels with w < 0.02 above and below, both within 24 rows, softened
+  over 3 pixels along the row; out = w*fill + (1-w)*in. Never at the top or bottom of the picture (one side only) and never in rows that were
+  not received (confidence 0 all along). Same as tools/nr/postfill.py. Returns the fraction of pixels that were mostly filled.
+*/
+float fillFades(const float *in,const float *conf,int w,int h,float *out);
+
 class Pipeline
 {
 public:
@@ -44,7 +53,10 @@ public:
   bool load(const uint8_t *first,size_t firstSize,const uint8_t *corr,size_t corrSize,std::string *err=0);
   bool isLoaded() const {return net.isLoaded() && corrNet.isLoaded();}
   /** the whole chain; out = 3*h*w floats, clipped to 0..1; w and h at least 4 */
-  void run(const float *in,int w,int h,float *out,const ParallelFor &par=ParallelFor()) const;
+  void run(const float *in,int w,int h,float *out,const ParallelFor &par=ParallelFor()) const {run(in,nullptr,w,h,out,par);}
+  /** with the receiver's confidence map of the picture (h*w floats 0..1, null = not known), for a first network that takes it (issue #218);
+      with a map, deep fades are filled after the chain (fillFades) */
+  void run(const float *in,const float *conf,int w,int h,float *out,const ParallelFor &par=ParallelFor()) const;
   static constexpr float bilateralSpace=6.0f,bilateralColor=0.10f;
 private:
   Net net,corrNet;

@@ -3,6 +3,7 @@
 #include "nrpost.h"
 #include "supportfunctions.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QThread>
@@ -89,13 +90,23 @@ double noiseLevel(const QImage &src)
   return nr::noiseLevel(p.data(),rgb.width(),rgb.height());
 }
 
-QImage clean(const QImage &src)
+QImage clean(const QImage &src,const QImage &confidence)
 {
   if(src.isNull() || src.width()<4 || src.height()<4 || !available()) return QImage();
   QImage rgb=src.convertToFormat(QImage::Format_RGB32);
   const int w=rgb.width(),h=rgb.height();
-  std::vector<float> in=planes(rgb),out((size_t)3*w*h);
-  network().run(in.data(),w,h,out.data(),parallel());
+  std::vector<float> in=planes(rgb),out((size_t)3*w*h),conf;
+  if(!confidence.isNull() && confidence.size()==rgb.size())
+    {
+      const QImage g=confidence.convertToFormat(QImage::Format_Grayscale8);
+      conf.resize((size_t)w*h);
+      for(int y=0;y<h;y++)
+        {
+          const uchar *r=g.constScanLine(y);
+          for(int x=0;x<w;x++) conf[(size_t)y*w+x]=r[x]/255.0f;
+        }
+    }
+  network().run(in.data(),conf.empty()?nullptr:conf.data(),w,h,out.data(),parallel());
   QImage res(w,h,QImage::Format_RGB32);
   auto to8=[](float v){int i=(int)(v*255.0f+0.5f);return i<0?0:(i>255?255:i);};
   for(int y=0;y<h;y++)
@@ -121,12 +132,43 @@ QString cleanedName(const QString &fileName)
   return dir.isEmpty() || dir=="."?name:dir+"/"+name;
 }
 
-QString cleanFile(const QString &inFile,const QString &outFile)
+QString confidenceName(const QString &pictureFile)
+{
+  QFileInfo fi(pictureFile);
+  QString dir=fi.path();
+  return (dir.isEmpty()?QString("."):dir)+"/.confidence/"+fi.completeBaseName()+".png";
+}
+
+bool saveConfidence(const QImage &map,const QString &pictureFile)
+{
+  if(map.isNull()) return false;
+  bool any=false;
+  for(int y=0;y<map.height() && !any;y++)
+    {
+      const uchar *r=map.constScanLine(y);
+      for(int x=0;x<map.width();x++) if(r[x]) {any=true; break;}
+    }
+  if(!any) return false;                    // a DRM picture, or a picture no mode wrote to
+  const QString name=confidenceName(pictureFile);
+  QDir().mkpath(QFileInfo(name).path());
+  return map.save(name,"PNG");
+}
+
+QImage loadConfidence(const QString &pictureFile,const QSize &pictureSize)
+{
+  const QString name=confidenceName(pictureFile);
+  if(!QFileInfo::exists(name)) return QImage();
+  QImage map(name);
+  if(map.isNull() || map.size()!=pictureSize) return QImage();
+  return map.convertToFormat(QImage::Format_Grayscale8);
+}
+
+QString cleanFile(const QString &inFile,const QString &outFile,const QImage &confidence)
 {
   QImage im;
   if(!loadImageAutoRotate(im,inFile)) return QObject::tr("Cannot read %1").arg(inFile);
   if(!available()) return QObject::tr("The noise reduction data is missing");
-  QImage res=clean(im);
+  QImage res=clean(im,confidence.isNull()?loadConfidence(inFile,im.size()):confidence);
   if(res.isNull()) return QObject::tr("The picture is too small to clean up");
   QString suffix=QFileInfo(outFile).suffix().toLower();
   if(suffix.isEmpty()) suffix="png";

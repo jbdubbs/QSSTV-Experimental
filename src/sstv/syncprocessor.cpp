@@ -199,6 +199,7 @@ static QString traceTime(quint32 counter)
 
 syncProcessor::syncProcessor(bool narrow, QObject *parent) :  QObject(parent),streamDecode(narrow)
 {
+  newClock=false;     // was never set before its first use: whatever was in memory could make the first picture decode again from its start
   detectNarrow=narrow;
   audioPtr=NULL;
   currentModePtr=NULL;
@@ -252,6 +253,7 @@ syncProcessor::~syncProcessor()
 void syncProcessor::reset()
 {
   sampleCounter=0;
+  newClock=false;
   init();
   streamDecode.reset();
   train.reset();

@@ -9,6 +9,9 @@
 //    OpenCV's, the edge gate equals tools/nr/gate2.py (pixels near a threshold may flip: at most 1 % differ), the whole chain equals
 //    tools/nr/pipeline.py (mean error under 2e-4, 99.5 % of the values within 2e-3), and does not depend on the threads
 // 6. timing of a 320 x 256 and an 800 x 616 picture, first network and whole chain, printed
+// With a first network that takes the receiver's confidence map (weight file version 2, issue #218) the golden pairs carry the map
+// (<golden>.conf): the network and the chain get it; a map of all 1 gives the same picture as no map, and the map changes the result;
+// the chain then also fills the deep fades (fillFades, part of pipeline.py), not with a map of all 1 and not in rows never received.
 #include "nrnet.h"
 #include "nrpost.h"
 #include <chrono>
@@ -64,6 +67,13 @@ int main(int argc,char **argv)
       std::vector<float> in((size_t)3*w*h),want((size_t)3*w*h),got((size_t)3*w*h);
       for(int c=0;c<3;c++)
         for(int i=0;i<w*h;i++) in[(size_t)c*w*h+i]=rgb[(size_t)i*3+c]/255.0f;           // golden files are interleaved
+      std::vector<float> conf;                       // the confidence map, if the golden pair has one
+      {
+        auto cf=readFile(base+".conf");
+        if(cf.size()==(size_t)w*h) {conf.resize(cf.size()); for(size_t i=0;i<cf.size();i++) conf[i]=cf[i]/255.0f;}
+      }
+      const float *cp=conf.empty()?nullptr:conf.data();
+      if(net.takesConfidence()) check("the golden pair has a confidence map",cp!=nullptr,g);
       const float *o=(const float*)outb.data();
       for(int c=0;c<3;c++)
         for(int i=0;i<w*h;i++) want[(size_t)c*w*h+i]=o[(size_t)i*3+c];
@@ -71,16 +81,26 @@ int main(int argc,char **argv)
       float s=nr::noiseLevel(in.data(),w,h);
       snprintf(msg,sizeof msg,"%s: C++ %.6f, numpy %.6f",g,s,sigma);
       check("noise level equals the Python one",std::fabs(s-sigma)<1e-4*std::max(1.0f,sigma)*10,msg);
-      net.run(in.data(),w,h,sigma,got.data());
+      net.run(in.data(),cp,w,h,sigma,got.data());
       double mx=0; for(size_t i=0;i<got.size();i++) mx=std::max(mx,(double)std::fabs(got[i]-want[i]));
       snprintf(msg,sizeof msg,"%s: max error %.2e",g,mx);
       check("result equals the PyTorch result",mx<1e-4,msg);
       std::vector<float> a((size_t)3*w*h),b((size_t)3*w*h);
-      net.run(in.data(),w,h,sigma,a.data(),nr::ParallelFor(),8);      // bands of 8 rows
-      net.run(in.data(),w,h,sigma,b.data(),threads(3),1000);          // one band
+      net.run(in.data(),cp,w,h,sigma,a.data(),nr::ParallelFor(),8);      // bands of 8 rows
+      net.run(in.data(),cp,w,h,sigma,b.data(),threads(3),1000);          // one band
       check("bands of 8 rows give the same picture as one band",memcmp(a.data(),b.data(),a.size()*4)==0);
-      net.run(in.data(),w,h,sigma,b.data(),threads(4),16);
+      net.run(in.data(),cp,w,h,sigma,b.data(),threads(4),16);
       check("threads give the same picture",memcmp(a.data(),b.data(),a.size()*4)==0);
+      if(net.takesConfidence())
+        {
+          std::vector<float> ones((size_t)w*h,1.0f),c1((size_t)3*w*h),c0((size_t)3*w*h);
+          net.run(in.data(),ones.data(),w,h,sigma,c1.data());
+          net.run(in.data(),nullptr,w,h,sigma,c0.data());
+          check("a map of all 1 gives the same picture as no map",memcmp(c1.data(),c0.data(),c1.size()*4)==0);
+          double d=0; for(size_t i=0;i<c0.size();i++) d=std::max(d,(double)std::fabs(c0[i]-got[i]));
+          snprintf(msg,sizeof msg,"%s: max change %.3f",g,d);
+          check("the confidence map changes the result",d>1e-3,msg);
+        }
       // the stages after the first network, each from the Python input of that stage
       const size_t n=(size_t)w*h;
       auto planar=[&](const std::vector<uint8_t> &f,int ch)
@@ -103,13 +123,26 @@ int main(int argc,char **argv)
       double open=0; for(size_t i=0;i<n;i++) open+=gateP[i];
       snprintf(msg,sizeof msg,"%s: %.2f %% of the pixels differ, gate open %.1f %%",g,100.0*diff/n,100*open/n);
       check("edge gate equals gate2.py",diff<=n/100,msg);
-      chain.run(in.data(),w,h,fin.data());
+      chain.run(in.data(),cp,w,h,fin.data());
       double sum=0; size_t far=0; mx=0;
       for(size_t i=0;i<fin.size();i++) {const double e=std::fabs(fin[i]-finP[i]); sum+=e; far+=e>2e-3; mx=std::max(mx,e);}
       snprintf(msg,sizeof msg,"%s: mean error %.2e, %.2f %% over 2e-3, max %.3f",g,sum/fin.size(),100.0*far/fin.size(),mx);
       check("whole chain equals pipeline.py",sum/fin.size()<2e-4 && far*200<=fin.size(),msg);
-      chain.run(in.data(),w,h,fin2.data(),threads(3));
+      chain.run(in.data(),cp,w,h,fin2.data(),threads(3));
       check("the chain on threads gives the same picture",memcmp(fin.data(),fin2.data(),fin.size()*4)==0);
+      if(cp)
+        {
+          std::vector<float> filled(3*n);
+          const float frac=nr::fillFades(fin.data(),cp,w,h,filled.data());   // on an already filled picture: only shows how much it fills
+          snprintf(msg,sizeof msg,"%s: %.1f %% of the pixels filled",g,100*frac);
+          check("the golden map has deep fades for the fill",frac>0.02f,msg);
+          std::vector<float> ones(n,1.0f),same(3*n);
+          nr::fillFades(fin.data(),ones.data(),w,h,same.data());
+          check("a map of all 1 fills nothing",memcmp(same.data(),fin.data(),fin.size()*4)==0);
+          std::vector<float> none(n,0.0f);
+          nr::fillFades(fin.data(),none.data(),w,h,same.data());
+          check("rows that were not received are not filled",memcmp(same.data(),fin.data(),fin.size()*4)==0);
+        }
     }
   {
     const int w=64,h=48; std::vector<float> in((size_t)3*w*h,0.5f),out(in.size());

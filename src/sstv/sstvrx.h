@@ -77,6 +77,11 @@ private:
   // adaptive modes keep the first track. It shares the read and write indices of bufferVideoDemod. avgWindow 1 (QSSTV_AVGPHASE=1): not used.
   buffer<quint16,22> bufferVideoDemodAvg;
   int avgWindow;
+  // The confidence of every demodulated sample, 0..255 (videoFilter::demodConfPtr; 0 where the noise blanker made the audio up), same indices
+  // as bufferVideoDemod; the mode keeps it per pixel for the confidence map of the picture (issue #218)
+  buffer<quint16,22> bufferConfidence;
+  std::vector<char> bridgedTail;     // the noise blanker's marks of the last stripe that the video filter's delay has not reached yet
+  class cnrMeter *cnrPtr=nullptr;    // the carrier-to-noise ratio of each demodulated sample (dsp/cnrmeter.h)
   //  buffer<quint16,22> bufferSyncDemod;  // 2^22= 4194304, divided by samplingrate 12000 gives 349 seconds buffering
   buffer<DSPFLOAT,22> bufferSync1200Vol;  // 2^22= 4194304, divided by samplingrate 12000 gives 349 seconds buffering
   buffer<DSPFLOAT,22> bufferSync1900Vol;  // 2^22= 4194304, divided by samplingrate 12000 gives 349 seconds buffering

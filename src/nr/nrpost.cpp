@@ -84,6 +84,56 @@ float median(std::vector<float> v)
 
 }
 
+float fillFades(const float *in,const float *conf,int w,int h,float *out)
+{
+  const size_t n=(size_t)w*h;
+  memcpy(out,in,3*n*sizeof(float));
+  if(!conf || w<1 || h<1) return 0;
+  const float t0=0.12f,t1=0.35f; const int reach=24;
+  std::vector<float> c(n),wt(n);
+  sepFilter(conf,w,h,std::vector<float>(31,1.0f/31),std::vector<float>(3,1.0f/3),c.data());
+  for(size_t i=0;i<n;i++) {const float v=(t1-c[i])/(t1-t0); c[i]=v<0?0:(v>1?1:v);}
+  gaussBlur(c.data(),w,h,1.5,wt.data());
+  std::vector<char> received(h);
+  for(int y=0;y<h;y++)
+    {
+      bool any=false;
+      for(int x=0;x<w && !any;x++) any=conf[(size_t)y*w+x]>0;
+      received[y]=any;
+      if(!any) std::fill(wt.begin()+(size_t)y*w,wt.begin()+(size_t)(y+1)*w,0.0f);
+    }
+  // nearest trusted row above and below, per column
+  std::vector<int> up(n),dn(n);
+  for(int x=0;x<w;x++)
+    {
+      int last=-1;
+      for(int y=0;y<h;y++) {if(wt[(size_t)y*w+x]<0.02f) last=y; up[(size_t)y*w+x]=last;}
+      last=h;
+      for(int y=h-1;y>=0;y--) {if(wt[(size_t)y*w+x]<0.02f) last=y; dn[(size_t)y*w+x]=last;}
+    }
+  std::vector<char> both(n);
+  std::vector<float> fill(3*n),soft(3*n);
+  float filled=0;
+  for(int y=0;y<h;y++)
+    for(int x=0;x<w;x++)
+      {
+        const size_t i=(size_t)y*w+x;
+        const int a=up[i],b=dn[i];
+        const bool ha=a>=0 && y-a<=reach,hb=b<h && b-y<=reach;
+        both[i]=ha && hb && received[y];
+        const float t=(ha && hb)?(float)(y-a)/std::max(b-a,1):(ha?0.0f:1.0f);
+        const int ra=std::min(std::max(a,0),h-1),rb=std::min(std::max(b,0),h-1);
+        for(int k=0;k<3;k++) fill[k*n+i]=(1-t)*in[k*n+(size_t)ra*w+x]+t*in[k*n+(size_t)rb*w+x];
+        if(both[i] && wt[i]>0.5f) filled++;
+      }
+  const std::vector<float> box3(3,1.0f/3),one(1,1.0f);
+  for(int k=0;k<3;k++) sepFilter(fill.data()+k*n,w,h,box3,one,soft.data()+k*n);
+  for(size_t i=0;i<n;i++)
+    if(both[i])
+      for(int k=0;k<3;k++) out[k*n+i]=wt[i]*soft[k*n+i]+(1-wt[i])*in[k*n+i];
+  return filled/n;
+}
+
 void bilateral(const float *in,int w,int h,float sigmaSpace,float sigmaColor,float *out,const ParallelFor &par)
 {
   const size_t n=(size_t)w*h;
@@ -224,13 +274,13 @@ bool Pipeline::load(const uint8_t *first,size_t firstSize,const uint8_t *corr,si
   return corrNet.load(corr,corrSize,err);
 }
 
-void Pipeline::run(const float *in,int w,int h,float *out,const ParallelFor &par) const
+void Pipeline::run(const float *in,const float *conf,int w,int h,float *out,const ParallelFor &par) const
 {
   const size_t n=(size_t)w*h;
   if(!isLoaded() || w<4 || h<4) {memcpy(out,in,3*n*sizeof(float)); return;}
   const float sigma=noiseLevel(in,w,h);
   std::vector<float> a(3*n),b(3*n),c(3*n),g(n);
-  net.run(in,w,h,sigma,a.data(),par);
+  net.run(in,conf,w,h,sigma,a.data(),par);
   for(float &v:a) v=v<0.0f?0.0f:(v>1.0f?1.0f:v);
   bilateral(a.data(),w,h,bilateralSpace,bilateralColor,b.data(),par);
   edgeGate(b.data(),w,h,g.data());
@@ -241,6 +291,11 @@ void Pipeline::run(const float *in,int w,int h,float *out,const ParallelFor &par
         const float v=b[k*n+i]+g[i]*(c[k*n+i]-b[k*n+i]);
         out[k*n+i]=v<0.0f?0.0f:(v>1.0f?1.0f:v);
       }
+  if(conf)
+    {
+      std::vector<float> d(out,out+3*n);
+      fillFades(d.data(),conf,w,h,out);
+    }
 }
 
 }

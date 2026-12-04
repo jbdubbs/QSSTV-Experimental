@@ -444,9 +444,10 @@ int main( int argc, char ** argv )
   QCommandLineOption denoiseOpt("denoise","Headless: reduce the noise of the picture <image> (repeatable) and save the result as <name>_clean.<ext> next to it, or in --out-dir; the picture itself is not changed. "
                                 "Exit code 0: done; 2: a picture could not be read or written.","image");
   QCommandLineOption cleanCopyOpt("clean-copy","With --batch or --listen: next to every analog picture also save the noise-reduced copy <name>_clean.png.");
+  QCommandLineOption confidenceOpt("confidence","With --batch or --listen: also save the confidence map of every analog picture, .confidence/<name>.png in the output directory.");
   QCommandLineOption rxGainOpt("rx-gain","With --batch: test aid, amplify the recording by <dB> (negative to attenuate) before the receiver.","dB");
   QCommandLineOption rxNoiseOpt("rx-noise","With --batch: test aid, add white noise of this RMS level in dB full scale (e.g. -40) to the recording.","dBFS");
-  parser.addOptions(QList<QCommandLineOption>() << denoiseOpt << cleanCopyOpt << drmOpt << drmModeOpt << drmBwOpt << drmQamOpt << drmProtOpt << drmIlvOpt << drmRsOpt << drmSizeOpt << drmEncOpt << rxGainOpt << rxNoiseOpt << helpOpt << versionOpt << decodeOpt << batchOpt << outDirOpt << modeOpt << timeoutOpt << listenOpt << deviceOpt << listDevicesOpt << audioInfoOpt << minCompleteOpt << encodeOpt << wavOutOpt << listOpt << renderTplOpt << convertTplOpt << tplOutOpt << tplBaseOpt << tplSizeOpt << tplVarOpt << tplReplayOpt << installOpt << uninstallOpt);
+  parser.addOptions(QList<QCommandLineOption>() << denoiseOpt << cleanCopyOpt << confidenceOpt << drmOpt << drmModeOpt << drmBwOpt << drmQamOpt << drmProtOpt << drmIlvOpt << drmRsOpt << drmSizeOpt << drmEncOpt << rxGainOpt << rxNoiseOpt << helpOpt << versionOpt << decodeOpt << batchOpt << outDirOpt << modeOpt << timeoutOpt << listenOpt << deviceOpt << listDevicesOpt << audioInfoOpt << minCompleteOpt << encodeOpt << wavOutOpt << listOpt << renderTplOpt << convertTplOpt << tplOutOpt << tplBaseOpt << tplSizeOpt << tplVarOpt << tplReplayOpt << installOpt << uninstallOpt);
   parser.addPositionalArgument("file","SSTV recordings to decode (same as --decode).","[file ...]");
   if(!parser.parse(app.arguments()))
     {
@@ -524,6 +525,11 @@ int main( int argc, char ** argv )
   if(parser.isSet(cleanCopyOpt) && !batch)
     {
       fprintf(stderr,"--clean-copy only goes with --batch or --listen. Try --help.\n");
+      return fileDecoder::EXIT_BADFILE;
+    }
+  if(parser.isSet(confidenceOpt) && !batch)
+    {
+      fprintf(stderr,"--confidence only goes with --batch or --listen. Try --help.\n");
       return fileDecoder::EXIT_BADFILE;
     }
   int minComplete=-1;   // -1: the saved setting
@@ -641,6 +647,7 @@ int main( int argc, char ** argv )
     }
   else if(batch) fileDecoderPtr->setBatch(parser.value(outDirOpt),timeoutSeconds);
   fileDecoderPtr->setCleanCopy(parser.isSet(cleanCopyOpt));
+  fileDecoderPtr->setConfidence(parser.isSet(confidenceOpt));
   if(!encode)
     {
       fileDecoderPtr->setDrm(parser.isSet(drmOpt));

@@ -81,6 +81,10 @@ public:
 
   void createImage(QSize sz, QColor fill, bool scale);
   QRgb *getScanLineAddress(int line);
+  /** the confidence map of a received picture (issue #218): one byte per pixel, 0 = nothing received there, 255 = clean; made by createImage(),
+      written row by row by the mode (modeBase::rxRow). Null for any other picture. */
+  uchar *confidenceRow(int line) {return (line>=0 && line<confidence.height())?confidence.scanLine(line):nullptr;}
+  const QImage &confidenceMap() const {return confidence;}
   //  void copy(imageViewer *src);
   void setType(thumbType t);
   QString getFilename() {return imageFileName;}
@@ -134,6 +138,9 @@ public:
   bool stretch;
   void getOrgSize(int &w,int &h) {w=orgWidth; h=orgHeight;}
   QImage *getDisplayedImage();
+private:
+  QImage confidence;
+public:
 
 
   int applyTemplate();

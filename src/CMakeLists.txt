@@ -325,6 +325,7 @@ set(QSSTV_SOURCES
     sstv/synctrain.cpp
     dsp/filters.cpp
     dsp/noiseblanker.cpp
+    dsp/cnrmeter.cpp
     dsp/filter.cpp
     widgets/drmsegmentsview.cpp
     widgets/xyzplaintextedit.cpp

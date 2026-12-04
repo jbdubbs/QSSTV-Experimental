@@ -460,6 +460,7 @@ bool modeJB60::getPixels()
       if(color<0) color=0;
       if(color>255) color=255;
       pixelArrayPtr[pixelCounter]=(unsigned char)color;
+      storeConfidence(pixelCounter);
       pixelCounter++;
       prevSample=sample;
       if(pixelCounter>=segmentPixels) return true;

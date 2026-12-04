@@ -315,9 +315,13 @@ bool trash(QString filename,bool forceDelete)
   // QFile::moveToTrash() (Qt 5.15+) replaces the freedesktop-trash-spec code this used to
   // hand-roll (~/.local/share/Trash, XDG_DATA_HOME): that only ever worked on Linux, while
   // this is portable and uses the real Recycle Bin on Windows and Trash on macOS too.
-  if(QFile::moveToTrash(filename)) return true;
+  // the receiver's confidence map of a received picture (<dir>/.confidence/<name>.png, noiseReduce::confidenceName, issue #218) goes with it:
+  // it only describes that picture, so it is deleted, not trashed
+  const QFileInfo fi(filename);
+  const QString map=fi.path()+"/.confidence/"+fi.completeBaseName()+".png";
+  if(QFile::moveToTrash(filename)) {QFile::remove(map); return true;}
   errorOut() << QString("Could not move %1 to the trash").arg(filename);
-  if(forceDelete) QFile::remove(filename);
+  if(forceDelete && QFile::remove(filename)) QFile::remove(map);
   return false;
 }
 

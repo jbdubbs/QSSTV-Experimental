@@ -33,6 +33,8 @@ public:
       the avgWindow samples centred on each sample (issue #218) */
   int avgWindow=1;
   FILTERPARAMTYPE *avgOutputPtr=nullptr;
+  /** processFIRDemod: when set, also the output power |z|^2 of each sample (signal and noise in the filter's band; cnrMeter, issue #218) */
+  FILTERPARAMTYPE *powOutputPtr=nullptr;
   uint nZeroes;
   uint nPoles;
   uint dataLen;

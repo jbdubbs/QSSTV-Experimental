@@ -48,6 +48,7 @@ public:
   void setVerbose(bool on) {verbose=on;}
   //! batch/listen: next to every picture also save the noise-reduced copy <name>_clean.png (#218)
   void setCleanCopy(bool on) {cleanCopy=on;}
+  void setConfidence(bool on) {confidence=on;}   //!< also save the confidence map of every analog picture (issue #218)
   bool isActive() const {return running;}
 
   //! queue files and start decoding (or append to the queue when already decoding)
@@ -91,6 +92,7 @@ private:
   bool drm=false;
   bool verbose=false;
   bool cleanCopy=false;
+  bool confidence=false;
   QString outDir;
   int timeoutSeconds;      //!< 0 = duration of the file + 30 s
   bool running;
