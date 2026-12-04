@@ -93,6 +93,17 @@ void rxWidget::init()
   connect(ui->avgPhaseCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
   for(QCheckBox *cb:{ui->nrSmoothingCheckBox,ui->nrEdgeSharpenCheckBox,ui->nrLineFillCheckBox,ui->nrFlatCleanCheckBox,ui->nrTintFixCheckBox})
     connect(cb,SIGNAL(clicked()),SLOT(slotGetParams()));
+  // Quality Enhance (exp): the arrow opens the experimental options (noise blanker, averaged phase, the steps of Denoise);
+  // a flat button (no pressed look when open), the boxes in it as close together as the rows around it
+  ui->qualityToolButton->setStyleSheet("QToolButton{border:none;background:transparent;}");
+  ui->qualityLayout->setSpacing(ui->gridLayout_2->verticalSpacing());
+  ui->qualityWidget->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Maximum);
+  connect(ui->qualityToolButton,&QToolButton::toggled,this,[this](bool open)
+  {
+    ui->qualityToolButton->setArrowType(open?Qt::DownArrow:Qt::RightArrow);
+    ui->qualityWidget->setVisible(open);
+    scheduleSettingsSave();
+  });
   connect(ui->completeSpinBox,SIGNAL(valueChanged(int)),SLOT(slotGetParams()));
   connect(ui->defaultImageFormatComboBox,SIGNAL(currentIndexChanged(int)),SLOT(slotGetParams()));
 
@@ -139,6 +150,12 @@ void rxWidget::readSettings()
   defaultImageFormat=qSettings.value("defaultImageFormat","png").toString();
   if(ui->defaultImageFormatComboBox->findText(defaultImageFormat)<0) defaultImageFormat="png"; // saved format no longer offered
   minCompletion=qSettings.value("minCompletion",50).toInt();
+  {
+    const bool open=qSettings.value("qualityEnhanceOpen",false).toBool();   // also before the button is connected
+    ui->qualityToolButton->setChecked(open);
+    ui->qualityToolButton->setArrowType(open?Qt::DownArrow:Qt::RightArrow);
+    ui->qualityWidget->setVisible(open);
+  }
   qSettings.endGroup();
   noiseReduce::setSteps(noiseReduce::stepsFromSettings());   // the steps of the denoise chain (the (exp) boxes under Av. Phase)
   setParams();
@@ -165,6 +182,7 @@ void rxWidget::writeSettings()
   qSettings.setValue("sstvModeIndexRx",sstvModeIndexRx);
   qSettings.setValue("defaultImageFormat",defaultImageFormat);
   qSettings.setValue("minCompletion",minCompletion);
+  qSettings.setValue("qualityEnhanceOpen",ui->qualityToolButton->isChecked());
   qSettings.endGroup();
 }
 

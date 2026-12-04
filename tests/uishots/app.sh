@@ -26,7 +26,7 @@ run() {
 if [ -n "${SIZES:-}" ]; then
   for spec in $SIZES; do IFS=: read -r shell w h <<< "$spec"; run "$shell" "$w" "$h" settings; done
 else
-  run desktop 900 600 rx tx gallery
+  run desktop 900 600 rx tx gallery rx-quality
   run phone 411 800 settings
   run phone 360 640 settings
   run phone 850 411 settings

@@ -30,7 +30,7 @@
 </ol>
 <figure><img src="../images/rx-sstv.png" alt="The Receive tab showing a received picture and the SSTV settings" loading="lazy"><figcaption>The Receive tab with the SSTV settings tab selected.</figcaption></figure>
 <p>Two things help with static and weak signals before a picture is drawn; both are on by default and can be switched off on the SSTV settings tab
-(<a href="#sstv">Noise Blanker (exp) and Av. Phase (exp)</a>). A <strong>noise blanker</strong> cuts bursts of static
+(<a href="#sstv">Noise Blanker (exp) and Av. Phase (exp)</a>, under the <span class="ui">Quality Enhance (exp)</span> arrow). A <strong>noise blanker</strong> cuts bursts of static
 (crackle, lightning crashes) out of the audio before the receiver's filters, which would otherwise stretch a crash of a millisecond into a streak across the line;
 steady tones, another station's sync pulses and the start code of a picture are left alone. And for most modes the picture is read from the
 <strong>tone averaged over a few samples</strong> instead of sample by sample, which makes a noisy picture about 1 dB cleaner (the Robot and black-and-white
@@ -58,6 +58,8 @@ to 5 dB cleaner in heavy static.</p>
  (see <a href="calibration.html">Calibration</a>).</dd>
 <dt>Autosave</dt><dd>Saves the picture when it is complete.</dd>
 <dt>Denoise (exp)</dt><dd>When a picture is complete, a noise-reduced version of it is made, shown here in place of the picture you received, and saved next to it as <code>&lt;name&gt;_clean</code> (see <a href="#noise">Noise reduction</a>). The picture as received is always kept too.</dd>
+<dt>Quality Enhance (exp)</dt><dd>Click the arrow to show or hide the experimental options below it (Noise Blanker to Tint Fix). It is closed at first;
+the program remembers whether you left it open. The options work the same whether it is open or closed.</dd>
 <dt>Noise Blanker (exp)</dt><dd>On by default. Cuts bursts of static (crackle, lightning crashes) out of the audio before the receiver's filters, which would
 otherwise stretch a crash of a millisecond into a streak across the line. Steady tones, another station's sync pulses and the VIS code at the start of a picture are left
 alone. It changes nothing when there is no static. See <a href="#basic">Receiving an SSTV picture</a>.</dd>

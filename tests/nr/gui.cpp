@@ -193,15 +193,22 @@ int main(int argc, char **argv)
       rxWidgetPtr->hide();
     }
   {
-    // the order of the settings: Auto Slant, Autosave, Denoise (exp), Noise Blanker (exp), Av. Phase (exp), Sensitivity, Mode, Default Image format
+    // the order of the settings: Auto Slant, Autosave, Denoise (exp), Quality Enhance (exp) and its panel, Sensitivity, Mode, Default Image format
     QGridLayout *gl = nullptr;   // the settings are in a grid layout somewhere below the tab: the one that holds the Autosave box
     QWidget *autoSaveBox = rxWidgetPtr->findChild<QWidget *>("autoSaveCheckBox");
     for (QGridLayout *l : rxWidgetPtr->findChildren<QGridLayout *>()) if (l->indexOf(autoSaveBox) >= 0) gl = l;
     auto rowOf = [&](const char *name) {QWidget *w = rxWidgetPtr->findChild<QWidget *>(name); int idx = gl ? gl->indexOf(w) : -1; int r = -1, c, rs, cs; if (idx >= 0) gl->getItemPosition(idx, &r, &c, &rs, &cs); return r;};
     const int ra = rowOf("autoSlantAdjustCheckBox"), rb = rowOf("autoSaveCheckBox"), rc = rowOf("autoCleanCopyCheckBox"), rd = rowOf("sensitivityComboBox"), re = rowOf("sstvModeComboBox"), rf = rowOf("defaultImageFormatComboBox");
     check(gl && ra < rb && rb + 1 == rc && rc < rd && rd < re && re < rf, QString("Denoise (exp) is just under Autosave (rows %1 %2 %3 %4 %5 %6)").arg(ra).arg(rb).arg(rc).arg(rd).arg(re).arg(rf));
-    const int rn = rowOf("noiseBlankerCheckBox"), rp = rowOf("avgPhaseCheckBox");
-    check(rn == rc + 1 && rp == rc + 2 && rp < rd, QString("Noise Blanker (exp) and Av. Phase (exp) are just under it (rows %1 %2)").arg(rn).arg(rp));
+    // under it the Quality Enhance (exp) arrow and its panel: Noise Blanker, Av. Phase and the five steps of the chain, in that order
+    const int rq = rowOf("qualityToolButton"), rw = rowOf("qualityWidget");
+    check(rq == rc + 1 && rw == rc + 2 && rw < rd, QString("Quality Enhance (exp) and its panel are just under it (rows %1 %2)").arg(rq).arg(rw));
+    QWidget *panel = rxWidgetPtr->findChild<QWidget *>("qualityWidget");
+    QStringList order;
+    if (panel && panel->layout())
+      for (int i = 0; i < panel->layout()->count(); i++) if (QWidget *w = panel->layout()->itemAt(i)->widget()) order << w->objectName();
+    check(order == QStringList({"noiseBlankerCheckBox", "avgPhaseCheckBox", "nrSmoothingCheckBox", "nrEdgeSharpenCheckBox", "nrLineFillCheckBox", "nrFlatCleanCheckBox", "nrTintFixCheckBox"}),
+          "the panel: Noise Blanker, Av. Phase, Smoothing, Edge Sharpen, Line Fill, Flat Clean, Tint Fix (exp)");
   }
 
   printf("\n== the viewer window\n");
