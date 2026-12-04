@@ -134,6 +134,26 @@ int main(int argc,char **argv)
       check("whole chain equals pipeline.py",sum/fin.size()<2e-4 && far*200<=fin.size(),msg);
       chain.run(in.data(),cp,w,h,fin2.data(),threads(3));
       check("the chain on threads gives the same picture",memcmp(fin.data(),fin2.data(),fin.size()*4)==0);
+      {
+        // the steps of the chain (the Receive tab's (exp) boxes): all off = the first network alone, each one off changes the picture
+        nr::Steps none; none.bilateral=none.correction=none.fill=none.flatClean=none.neutral=false;
+        chain.run(in.data(),cp,w,h,fin2.data(),nr::ParallelFor(),none);
+        double e=0; for(size_t i=0;i<fin2.size();i++) e=std::max(e,(double)std::fabs(fin2[i]-aclip[i]));
+        snprintf(msg,sizeof msg,"%s: max error %.2e",g,e);
+        check("all steps off: the first network alone",e<1e-4,msg);
+        chain.run(in.data(),cp,w,h,fin2.data(),nr::ParallelFor(),nr::Steps());
+        check("all steps on is the default",memcmp(fin.data(),fin2.data(),fin.size()*4)==0);
+        const char *names[]={"Smoothing","Edge Sharpen","Line Fill","Flat Clean","Tint Fix"};
+        for(int k=0;k<5;k++)
+          {
+            nr::Steps st; bool *b[]={&st.bilateral,&st.correction,&st.fill,&st.flatClean,&st.neutral}; *b[k]=false;
+            chain.run(in.data(),cp,w,h,fin2.data(),nr::ParallelFor(),st);
+            double d=0; for(size_t i=0;i<fin2.size();i++) d+=std::fabs(fin2[i]-fin[i]);
+            snprintf(msg,sizeof msg,"%s: %s off, mean change %.5f",g,names[k],d/fin2.size());
+            if(k<3) check("one step off changes the picture",d/fin2.size()>1e-4,msg);
+            else printf("  info %s\n",msg);                   // these act only where the picture has flat or white areas (checked on p160x128)
+          }
+      }
       if(cp)
         {
           std::vector<float> filled(3*n);

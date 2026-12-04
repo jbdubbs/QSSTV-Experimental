@@ -63,6 +63,13 @@ otherwise stretch a crash of a millisecond into a streak across the line. Steady
 alone. It changes nothing when there is no static. See <a href="#basic">Receiving an SSTV picture</a>.</dd>
 <dt>Av. Phase (exp)</dt><dd>On by default. Reads the picture from the tone averaged over a few samples instead of sample by sample, which makes a picture
 on a weak signal about 1 dB cleaner. The Robot and black-and-white modes are not affected: they choose their own filter by the noise.</dd>
+<dt>Smoothing (exp), Edge Sharpen (exp), Line Fill (exp), Flat Clean (exp), Tint Fix (exp)</dt><dd>All on by default. The steps of the
+<a href="#noise">noise reduction</a> after its first network, in the order they run; turn one off to see what it does.
+<strong>Smoothing</strong> smooths the blotches the network leaves in flat areas. <strong>Edge Sharpen</strong> sharpens real edges and text with a second network.
+<strong>Line Fill</strong> fills faded rows and thin lines the receiver did not trust from the rows above and below, and <strong>Flat Clean</strong> smooths the specks
+left in flat areas where the signal faded; both need the picture's confidence map. <strong>Tint Fix</strong> takes out the faint pink tint the network can give a white background.
+The boxes apply to every way of denoising: the Denoise (exp) box above, Denoise (Exp) in the right-click menus, the viewer window and <code>--denoise</code> on the command line.
+With all five off, only the first network runs.</dd>
 <dt>Sensitivity</dt><dd>Low, Normal, High or DX. Higher is more sensitive: the receiver finds the sync pulses of a weaker signal (the higher levels take a pulse
  that sinks into the noise for part of its length, and accept it a little further from where the line grid puts it), so it starts on weaker signals, but may start on noise more often.
  At Normal, High and DX the receiver also listens for the rhythm of the sync pulses: pulses one line time apart (or two or three, when lines are missing) four times in a row start a picture of that mode,

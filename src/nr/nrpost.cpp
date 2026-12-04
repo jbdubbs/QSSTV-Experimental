@@ -449,30 +449,34 @@ bool Pipeline::load(const uint8_t *first,size_t firstSize,const uint8_t *corr,si
   return corrNet.load(corr,corrSize,err);
 }
 
-void Pipeline::run(const float *in,const float *conf,int w,int h,float *out,const ParallelFor &par) const
+void Pipeline::run(const float *in,const float *conf,int w,int h,float *out,const ParallelFor &par,const Steps &steps) const
 {
   const size_t n=(size_t)w*h;
   if(!isLoaded() || w<4 || h<4) {memcpy(out,in,3*n*sizeof(float)); return;}
   const float sigma=noiseLevel(in,w,h);
-  std::vector<float> a(3*n),b(3*n),c(3*n),g(n);
+  std::vector<float> a(3*n),b,d(3*n);
   net.run(in,conf,w,h,sigma,a.data(),par);
   for(float &v:a) v=v<0.0f?0.0f:(v>1.0f?1.0f:v);
-  bilateral(a.data(),w,h,bilateralSpace,bilateralColor,b.data(),par);
-  edgeGate(b.data(),w,h,g.data());
-  corrNet.run(b.data(),w,h,sigma,c.data(),par);       // the noise level of the received picture, as in training
-  for(int k=0;k<3;k++)
-    for(size_t i=0;i<n;i++)
-      {
-        const float v=b[k*n+i]+g[i]*(c[k*n+i]-b[k*n+i]);
-        out[k*n+i]=v<0.0f?0.0f:(v>1.0f?1.0f:v);
-      }
-  std::vector<float> d(out,out+3*n);
-  if(conf)
+  if(steps.bilateral) {b.resize(3*n); bilateral(a.data(),w,h,bilateralSpace,bilateralColor,b.data(),par);}
+  else b.swap(a);
+  if(steps.correction)
     {
-      fillFades(d.data(),conf,w,h,out,par);
-      flatClean(out,conf,w,h,d.data(),par);
+      std::vector<float> c(3*n),g(n);
+      edgeGate(b.data(),w,h,g.data());
+      corrNet.run(b.data(),w,h,sigma,c.data(),par);       // the noise level of the received picture, as in training
+      for(int k=0;k<3;k++)
+        for(size_t i=0;i<n;i++)
+          {
+            const float v=b[k*n+i]+g[i]*(c[k*n+i]-b[k*n+i]);
+            d[k*n+i]=v<0.0f?0.0f:(v>1.0f?1.0f:v);
+          }
     }
-  neutralFix(d.data(),in,w,h,out);
+  else d=b;
+  // d holds the picture so far; each step below writes into out and the result goes back to d
+  if(conf && steps.fill) {fillFades(d.data(),conf,w,h,out,par); d.assign(out,out+3*n);}
+  if(conf && steps.flatClean) {flatClean(d.data(),conf,w,h,out,par); d.assign(out,out+3*n);}
+  if(steps.neutral) neutralFix(d.data(),in,w,h,out);
+  else memcpy(out,d.data(),3*n*sizeof(float));
 }
 
 }

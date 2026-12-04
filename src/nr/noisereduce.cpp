@@ -6,6 +6,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QMutex>
+#include <QSettings>
 #include <QThread>
 #include <atomic>
 #include <memory>
@@ -30,6 +32,11 @@ const nr::Pipeline &network()
   }();
   return chain;
 }
+
+/** the steps of the chain that run (setSteps); read from the settings the first time if nobody set them (the command line, the phone) */
+QMutex stepsMutex;
+bool stepsKnown=false;
+nr::Steps currentSteps;
 
 /** the bands of a picture on up to four threads of our own */
 nr::ParallelFor parallel()
@@ -106,7 +113,7 @@ QImage clean(const QImage &src,const QImage &confidence)
           for(int x=0;x<w;x++) conf[(size_t)y*w+x]=r[x]/255.0f;
         }
     }
-  network().run(in.data(),conf.empty()?nullptr:conf.data(),w,h,out.data(),parallel());
+  network().run(in.data(),conf.empty()?nullptr:conf.data(),w,h,out.data(),parallel(),steps());
   QImage res(w,h,QImage::Format_RGB32);
   auto to8=[](float v){int i=(int)(v*255.0f+0.5f);return i<0?0:(i>255?255:i);};
   for(int y=0;y<h;y++)
@@ -119,6 +126,33 @@ QImage clean(const QImage &src,const QImage &confidence)
         }
     }
   return res;
+}
+
+nr::Steps stepsFromSettings()
+{
+  QSettings qSettings;
+  qSettings.beginGroup("RX");
+  nr::Steps st;
+  st.bilateral=qSettings.value("nrSmoothing",true).toBool();
+  st.correction=qSettings.value("nrEdgeSharpen",true).toBool();
+  st.fill=qSettings.value("nrLineFill",true).toBool();
+  st.flatClean=qSettings.value("nrFlatClean",true).toBool();
+  st.neutral=qSettings.value("nrTintFix",true).toBool();
+  qSettings.endGroup();
+  return st;
+}
+
+void setSteps(const nr::Steps &st)
+{
+  QMutexLocker lock(&stepsMutex);
+  currentSteps=st; stepsKnown=true;
+}
+
+nr::Steps steps()
+{
+  QMutexLocker lock(&stepsMutex);
+  if(!stepsKnown) {currentSteps=stepsFromSettings(); stepsKnown=true;}
+  return currentSteps;
 }
 
 QString cleanedName(const QString &fileName)

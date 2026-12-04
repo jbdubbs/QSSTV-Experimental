@@ -12,6 +12,8 @@
   is a copy named <name>_clean.<ext>. The strength of the networks follows the noise measured in the picture itself.
 */
 
+#include "nrpost.h"
+
 #include <QImage>
 #include <QString>
 
@@ -28,6 +30,14 @@ QImage clean(const QImage &src,const QImage &confidence=QImage());
 
 /** the saved confidence map of a picture file (confidenceName), or a null image when there is none or it does not fit the picture */
 QImage loadConfidence(const QString &pictureFile,const QSize &pictureSize);
+
+/** which steps of the chain after the first network run (the (exp) check boxes on the Receive tab): clean() and cleanFile() use them from
+    then on, in every thread. Until it is called they come from the saved settings (stepsFromSettings), so the command line and the phone
+    follow what was chosen on the Receive tab. */
+void setSteps(const nr::Steps &steps);
+nr::Steps steps();
+/** the steps as saved in the settings (group RX: nrSmoothing, nrEdgeSharpen, nrLineFill, nrFlatClean, nrTintFix; all on when not saved) */
+nr::Steps stepsFromSettings();
 
 /** noise level (standard deviation, 0..1) of the picture, as the network sees it; 0.01 is a good picture, 0.05 a poor one, 0.1 very noisy */
 double noiseLevel(const QImage &src);

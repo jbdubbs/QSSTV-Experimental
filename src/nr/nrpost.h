@@ -68,6 +68,17 @@ float flatClean(const float *in,const float *conf,int w,int h,float *out,const P
 */
 float neutralFix(const float *in,const float *rx,int w,int h,float *out);
 
+/** which steps of the chain run after the first network (the Receive tab's (exp) check boxes); all on by default */
+struct Steps
+{
+  bool bilateral=true;      //!< the bilateral filter after the first network
+  bool correction=true;     //!< the edge gate and the correction network
+  bool fill=true;           //!< fillFades (needs the confidence map)
+  bool flatClean=true;      //!< flatClean (needs the confidence map)
+  bool neutral=true;        //!< neutralFix
+  bool operator==(const Steps &o) const {return bilateral==o.bilateral && correction==o.correction && fill==o.fill && flatClean==o.flatClean && neutral==o.neutral;}
+};
+
 class Pipeline
 {
 public:
@@ -77,8 +88,8 @@ public:
   /** the whole chain; out = 3*h*w floats, clipped to 0..1; w and h at least 4 */
   void run(const float *in,int w,int h,float *out,const ParallelFor &par=ParallelFor()) const {run(in,nullptr,w,h,out,par);}
   /** with the receiver's confidence map of the picture (h*w floats 0..1, null = not known), for a first network that takes it (issue #218);
-      with a map, lines and fades are filled after the chain (fillFades, flatClean); neutralFix always */
-  void run(const float *in,const float *conf,int w,int h,float *out,const ParallelFor &par=ParallelFor()) const;
+      with a map, lines and fades are filled after the chain (fillFades, flatClean); neutralFix always. steps: which steps run (all by default) */
+  void run(const float *in,const float *conf,int w,int h,float *out,const ParallelFor &par=ParallelFor(),const Steps &steps=Steps()) const;
   static constexpr float bilateralSpace=6.0f,bilateralColor=0.10f;
 private:
   Net net,corrNet;

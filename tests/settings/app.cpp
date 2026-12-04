@@ -19,6 +19,7 @@
 #include "gallerywidget.h"
 #include "imageviewer.h"
 #include "mainwindow.h"
+#include "noisereduce.h"
 #include "rxwidget.h"
 #include "sstvparam.h"
 #include "txfunctions.h"
@@ -142,6 +143,11 @@ int main(int argc, char **argv)
   QCheckBox *cleanCopy = rxw->findChild<QCheckBox *>("autoCleanCopyCheckBox");   // also save a noise-reduced copy (#218)
   QCheckBox *blanker = rxw->findChild<QCheckBox *>("noiseBlankerCheckBox"), *avgPhase = rxw->findChild<QCheckBox *>("avgPhaseCheckBox");   // #218
   QSpinBox *complete = rxw->findChild<QSpinBox *>("completeSpinBox");
+  // the steps of the denoise chain (#218): Line Fill and Tint Fix are turned off, the other three stay on
+  QCheckBox *nrSmooth = rxw->findChild<QCheckBox *>("nrSmoothingCheckBox"), *nrSharpen = rxw->findChild<QCheckBox *>("nrEdgeSharpenCheckBox");
+  QCheckBox *nrFill = rxw->findChild<QCheckBox *>("nrLineFillCheckBox"), *nrFlat = rxw->findChild<QCheckBox *>("nrFlatCleanCheckBox");
+  QCheckBox *nrTint = rxw->findChild<QCheckBox *>("nrTintFixCheckBox");
+  const bool nrBoxes = nrSmooth && nrSharpen && nrFill && nrFlat && nrTint;
   QSlider *sizeSlider = txw->findChild<QSlider *>("sizeSlider");
   QComboBox *interleave = txBox("drmTxInterleaveComboBox"), *protection = txBox("drmTxProtectionComboBox");
   QComboBox *robMode = txBox("drmTxModeComboBox"), *reedSolomon = txBox("drmTxReedSolomonComboBox"), *templates = txBox("templatesComboBox");
@@ -222,6 +228,16 @@ int main(int argc, char **argv)
       check(blanker && avgPhase && blanker->isChecked() && avgPhase->isChecked() && ::rxNoiseBlanker && ::rxAvgPhase, "(the noise blanker and the averaged phase are on until the user turns them off)");
       if (blanker) blanker->click();
       if (avgPhase) avgPhase->click();
+      {
+        const nr::Steps st = noiseReduce::steps();
+        check(nrBoxes && nrSmooth->isChecked() && nrSharpen->isChecked() && nrFill->isChecked() && nrFlat->isChecked() && nrTint->isChecked()
+              && st == nr::Steps(), "(the five denoise steps are on until the user turns them off)");
+      }
+      if (nrBoxes) {nrFill->click(); nrTint->click();}
+      {
+        const nr::Steps st = noiseReduce::steps();
+        check(st.bilateral && st.correction && !st.fill && st.flatClean && !st.neutral, "the denoise chain follows the boxes at once");
+      }
       complete->setValue(60);
       rxFormat->setCurrentIndex(rxFormatPick);
       rxMode->setCurrentIndex(rxModePick);
@@ -243,6 +259,8 @@ int main(int argc, char **argv)
       check(qs.value("RX/autoCleanCopy").toBool(), "the receiver: also save a cleaned copy");
       check(qs.contains("RX/noiseBlanker") && !qs.value("RX/noiseBlanker").toBool() && qs.contains("RX/avgPhase") && !qs.value("RX/avgPhase").toBool(),
             "the receiver: noise blanker and averaged phase off");
+      check(qs.value("RX/nrSmoothing", false).toBool() && qs.value("RX/nrEdgeSharpen", false).toBool() && !qs.value("RX/nrLineFill", true).toBool()
+            && qs.value("RX/nrFlatClean", false).toBool() && !qs.value("RX/nrTintFix", true).toBool(), "the receiver: the denoise steps (Line Fill and Tint Fix off)");
       check(qs.value("RX/minCompletion").toInt() == 60 && qs.value("RX/defaultImageFormat").toString() == rxFormat->itemText(rxFormatPick)
             && qs.value("RX/sstvModeIndexRx").toInt() == rxModePick, "the receiver: save if complete, picture format, mode");
       check(!qs.contains("TX/latitude") && !qs.contains("TX/longitude") && !qs.contains("TX/place"), "not the position or the place");
@@ -289,5 +307,10 @@ int main(int argc, char **argv)
   check(complete->value() == 60 && rxFormat->currentIndex() == rxFormatPick && rxMode->currentIndex() == rxModePick, "the receiver: save if complete, picture format, mode");
   check(cleanCopy->isChecked() && ::autoCleanCopy, "the receiver: also save a cleaned copy");
   check(blanker && avgPhase && !blanker->isChecked() && !avgPhase->isChecked() && !::rxNoiseBlanker && !::rxAvgPhase, "the receiver: noise blanker and averaged phase off");
+  {
+    const nr::Steps st = noiseReduce::steps();
+    check(nrBoxes && nrSmooth->isChecked() && nrSharpen->isChecked() && !nrFill->isChecked() && nrFlat->isChecked() && !nrTint->isChecked()
+          && st.bilateral && st.correction && !st.fill && st.flatClean && !st.neutral, "the receiver: the denoise steps, in the boxes and in the chain");
+  }
   finish();
 }

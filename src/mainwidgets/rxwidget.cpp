@@ -17,6 +17,7 @@
 #include "dispatch/filedecoder.h"
 #include "ui_rxwidget.h"
 #include "uimode.h"
+#include "noisereduce.h"
 #include <QHBoxLayout>
 
 
@@ -90,6 +91,8 @@ void rxWidget::init()
   connect(ui->autoCleanCopyCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
   connect(ui->noiseBlankerCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
   connect(ui->avgPhaseCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
+  for(QCheckBox *cb:{ui->nrSmoothingCheckBox,ui->nrEdgeSharpenCheckBox,ui->nrLineFillCheckBox,ui->nrFlatCleanCheckBox,ui->nrTintFixCheckBox})
+    connect(cb,SIGNAL(clicked()),SLOT(slotGetParams()));
   connect(ui->completeSpinBox,SIGNAL(valueChanged(int)),SLOT(slotGetParams()));
   connect(ui->defaultImageFormatComboBox,SIGNAL(currentIndexChanged(int)),SLOT(slotGetParams()));
 
@@ -136,8 +139,9 @@ void rxWidget::readSettings()
   defaultImageFormat=qSettings.value("defaultImageFormat","png").toString();
   if(ui->defaultImageFormatComboBox->findText(defaultImageFormat)<0) defaultImageFormat="png"; // saved format no longer offered
   minCompletion=qSettings.value("minCompletion",50).toInt();
-  setParams();
   qSettings.endGroup();
+  noiseReduce::setSteps(noiseReduce::stepsFromSettings());   // the steps of the denoise chain (the (exp) boxes under Av. Phase)
+  setParams();
 
 }
 
@@ -151,6 +155,12 @@ void rxWidget::writeSettings()
   qSettings.setValue("autoCleanCopy",autoCleanCopy);
   qSettings.setValue("noiseBlanker",rxNoiseBlanker);
   qSettings.setValue("avgPhase",rxAvgPhase);
+  const nr::Steps st=noiseReduce::steps();
+  qSettings.setValue("nrSmoothing",st.bilateral);
+  qSettings.setValue("nrEdgeSharpen",st.correction);
+  qSettings.setValue("nrLineFill",st.fill);
+  qSettings.setValue("nrFlatClean",st.flatClean);
+  qSettings.setValue("nrTintFix",st.neutral);
   qSettings.setValue("sensitivity",sensitivity);
   qSettings.setValue("sstvModeIndexRx",sstvModeIndexRx);
   qSettings.setValue("defaultImageFormat",defaultImageFormat);
@@ -166,6 +176,13 @@ void rxWidget::getParams()
   getValue(autoCleanCopy,ui->autoCleanCopyCheckBox);
   getValue(rxNoiseBlanker,ui->noiseBlankerCheckBox);
   getValue(rxAvgPhase,ui->avgPhaseCheckBox);
+  nr::Steps st;
+  getValue(st.bilateral,ui->nrSmoothingCheckBox);
+  getValue(st.correction,ui->nrEdgeSharpenCheckBox);
+  getValue(st.fill,ui->nrLineFillCheckBox);
+  getValue(st.flatClean,ui->nrFlatCleanCheckBox);
+  getValue(st.neutral,ui->nrTintFixCheckBox);
+  noiseReduce::setSteps(st);
   getIndex(sensitivity,ui->sensitivityComboBox);
   getIndex(idx,ui->sstvModeComboBox);
   esstvMode selected=(idx>=0 && idx<rxModeList.size()) ? rxModeList[idx] : NOTVALID;
@@ -181,6 +198,12 @@ void rxWidget::setParams()
   setValue(autoCleanCopy,ui->autoCleanCopyCheckBox);
   setValue(rxNoiseBlanker,ui->noiseBlankerCheckBox);
   setValue(rxAvgPhase,ui->avgPhaseCheckBox);
+  const nr::Steps st=noiseReduce::steps();
+  setValue(st.bilateral,ui->nrSmoothingCheckBox);
+  setValue(st.correction,ui->nrEdgeSharpenCheckBox);
+  setValue(st.fill,ui->nrLineFillCheckBox);
+  setValue(st.flatClean,ui->nrFlatCleanCheckBox);
+  setValue(st.neutral,ui->nrTintFixCheckBox);
   setIndex(sensitivity,ui->sensitivityComboBox);
   rebuildModeComboBox();
   setValue(defaultImageFormat,ui->defaultImageFormatComboBox);

@@ -303,10 +303,10 @@
            <property name="spacing">
             <number>1</number>
            </property>
-           <item row="7" column="2">
+           <item row="12" column="2">
             <widget class="QComboBox" name="defaultImageFormatComboBox"/>
            </item>
-           <item row="5" column="0">
+           <item row="10" column="0">
             <widget class="QLabel" name="sensitivityLabel">
              <property name="toolTip">
               <string>Sensitivity - Higher is more sensitive</string>
@@ -322,7 +322,7 @@
              </property>
             </widget>
            </item>
-           <item row="7" column="0">
+           <item row="12" column="0">
             <widget class="QLabel" name="imageFormatLabel">
              <property name="text">
               <string>Default Image format</string>
@@ -332,7 +332,7 @@
              </property>
             </widget>
            </item>
-           <item row="6" column="0">
+           <item row="11" column="0">
             <widget class="QLabel" name="modeLabel">
              <property name="text">
               <string>Mode</string>
@@ -374,10 +374,10 @@
              </property>
             </widget>
            </item>
-           <item row="6" column="2">
+           <item row="11" column="2">
             <widget class="QComboBox" name="sstvModeComboBox"/>
            </item>
-           <item row="5" column="2">
+           <item row="10" column="2">
             <widget class="QComboBox" name="sensitivityComboBox"/>
            </item>
            <item row="3" column="0">
@@ -418,6 +418,101 @@
              </property>
             </widget>
            </item>
+           <item row="5" column="0">
+            <widget class="QCheckBox" name="nrSmoothingCheckBox">
+             <property name="toolTip">
+              <string>Smooth the blotches the network leaves</string>
+             </property>
+             <property name="statusTip">
+              <string>Denoise: a bilateral filter smooths the blotches the first network leaves in flat areas</string>
+             </property>
+             <property name="layoutDirection">
+              <enum>Qt::RightToLeft</enum>
+             </property>
+             <property name="text">
+              <string>Smoothing (exp)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="6" column="0">
+            <widget class="QCheckBox" name="nrEdgeSharpenCheckBox">
+             <property name="toolTip">
+              <string>Sharpen edges and text</string>
+             </property>
+             <property name="statusTip">
+              <string>Denoise: a second network sharpens real edges and text</string>
+             </property>
+             <property name="layoutDirection">
+              <enum>Qt::RightToLeft</enum>
+             </property>
+             <property name="text">
+              <string>Edge Sharpen (exp)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="7" column="0">
+            <widget class="QCheckBox" name="nrLineFillCheckBox">
+             <property name="toolTip">
+              <string>Fill lines the receiver did not trust</string>
+             </property>
+             <property name="statusTip">
+              <string>Denoise: fill faded rows and thin lines the receiver did not trust from the rows around them (needs the confidence map)</string>
+             </property>
+             <property name="layoutDirection">
+              <enum>Qt::RightToLeft</enum>
+             </property>
+             <property name="text">
+              <string>Line Fill (exp)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="8" column="0">
+            <widget class="QCheckBox" name="nrFlatCleanCheckBox">
+             <property name="toolTip">
+              <string>Smooth specks in faded flat areas</string>
+             </property>
+             <property name="statusTip">
+              <string>Denoise: smooth the specks left in flat areas where the signal faded (needs the confidence map)</string>
+             </property>
+             <property name="layoutDirection">
+              <enum>Qt::RightToLeft</enum>
+             </property>
+             <property name="text">
+              <string>Flat Clean (exp)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="9" column="0">
+            <widget class="QCheckBox" name="nrTintFixCheckBox">
+             <property name="toolTip">
+              <string>Take a pink tint out of white</string>
+             </property>
+             <property name="statusTip">
+              <string>Denoise: take out the faint pink tint the network can give white areas</string>
+             </property>
+             <property name="layoutDirection">
+              <enum>Qt::RightToLeft</enum>
+             </property>
+             <property name="text">
+              <string>Tint Fix (exp)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
            <item row="0" column="0">
             <widget class="QCheckBox" name="autoSlantAdjustCheckBox">
              <property name="toolTip">
@@ -435,7 +530,7 @@
             </widget>
            </item>
            <!-- Built upon the original QSSTV 9.5.11 by Johan Maes, ON4QZ (https://www.qsl.net/o/on4qz) -->
-           <item row="8" column="0">
+           <item row="13" column="0">
             <widget class="QLabel" name="saveLabel">
              <property name="text">
               <string>Save if Complete (%)</string>
@@ -445,7 +540,7 @@
              </property>
             </widget>
            </item>
-           <item row="8" column="2">
+           <item row="13" column="2">
             <widget class="QSpinBox" name="completeSpinBox"/>
            </item>
           </layout>

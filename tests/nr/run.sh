@@ -8,6 +8,7 @@
 #   5. --batch --clean-copy writes the same cleaned picture as --denoise on the decoded one (with its confidence map)
 #   6. --confidence: the map is saved as .confidence/<name>.png, as large as the picture; nearly all white for a clean signal, dark rows where the
 #      signal faded (tools/nr/fade.py); --denoise uses the map it finds next to the picture (the result differs from the same picture without it)
+#   7. --denoise follows the Receive tab's (exp) boxes for the steps of the chain, as saved in the settings
 #
 #   tests/nr/run.sh                 # uses ../../build-cmake/qsstv-experimental
 #   QSSTV_BIN=/path/to/qsstv-experimental tests/nr/run.sh
@@ -110,6 +111,18 @@ if [ -n "$f" ] && [ -f "$m" ]; then
   [ -f "$T/withmap/$b" ] && [ -f "$T/nomap/$b" ] && ! cmp -s "$T/withmap/$b" "$T/nomap/$b" && ok "--denoise uses the map next to the picture" || bad "--denoise gave the same picture with and without the map"
 else bad "no map for the faded Martin 2 picture"; fi
 HOME=$T/home "$QSSTV" --confidence >/dev/null 2>&1; [ $? = 2 ] && ok "--confidence without --batch gives exit 2" || bad "--confidence without --batch was accepted"
+
+echo "== 7. the steps of the chain (the (exp) boxes on the Receive tab)"
+if [ -n "$f" ] && [ -f "$T/withmap/$b" ]; then
+  CONF="$T/home/.config/qsstv-experimental/qsstv-experimental.conf"; cp "$CONF" "$T/conf.keep"
+  sed -i '/^\[RX\]/a nrLineFill=false' "$CONF"
+  mkdir -p "$T/nofill"; app --denoise "$f" -o "$T/nofill" >/dev/null
+  [ -f "$T/nofill/$b" ] && ! cmp -s "$T/nofill/$b" "$T/withmap/$b" && ok "--denoise follows the saved boxes (Line Fill off)" || bad "--denoise ignored Line Fill off"
+  sed -i '/^\[RX\]/a nrSmoothing=false\nnrEdgeSharpen=false\nnrFlatClean=false\nnrTintFix=false' "$CONF"
+  mkdir -p "$T/none"; app --denoise "$f" -o "$T/none" >/dev/null
+  [ -f "$T/none/$b" ] && ! cmp -s "$T/none/$b" "$T/nofill/$b" && ok "all five off: the first network alone (another picture)" || bad "all five off made no difference"
+  cp "$T/conf.keep" "$CONF"
+else bad "no faded picture for the steps"; fi
 
 echo "$pass passed, $fail failed"
 [ $fail = 0 ]
