@@ -22,6 +22,7 @@
 #include "sstvparam.h"
 #include "imageviewer.h"
 #include "extviewer.h"
+#include "noisereduce.h"
 #undef private
 
 static int passed = 0, failed = 0;
@@ -158,6 +159,51 @@ int main(int argc, char **argv)
     check(!cleanFile.isNull() && shown == cleanFile.convertToFormat(QImage::Format_RGB32), "and the Receive tab's picture is that denoised picture");
   }
 
+  printf("\n== the image boxes under Quality Enhance (exp) run the chain again on the picture shown\n");
+  {
+    QCheckBox *smooth = rxWidgetPtr->findChild<QCheckBox *>("nrSmoothingCheckBox"), *sharpen = rxWidgetPtr->findChild<QCheckBox *>("nrEdgeSharpenCheckBox");
+    QCheckBox *blanker = rxWidgetPtr->findChild<QCheckBox *>("noiseBlankerCheckBox");
+    const QString cleanPath = dir + "/" + fresh.last();
+    const QImage shown0 = v->displayedImage.convertToFormat(QImage::Format_RGB32);
+    auto shownNow = [&]() {return v->displayedImage.convertToFormat(QImage::Format_RGB32);};
+    auto fileNow = [&]() {return QImage(cleanPath).convertToFormat(QImage::Format_RGB32);};
+    // waits until the picture shown is `want` and stays so for a moment (a late job of an older setting would replace it)
+    auto settlesOn = [&](const QImage &want) {
+      for (int w = 0; w < 300; w++) {QTest::qWait(100); if (shownNow() == want) break;}
+      QTest::qWait(1500);
+      return shownNow() == want;
+    };
+    if (smooth && sharpen && blanker && smooth->isChecked() && sharpen->isChecked())
+      {
+        smooth->click();
+        const QImage want = noiseReduce::clean(noisyPicture(), v->confidenceMap());      // the picture as received, with the steps now chosen (Smoothing off)
+        check(want != shown0, "(Smoothing off makes another picture)");
+        check(settlesOn(want), "Smoothing off: the picture shown is denoised again, from the picture as received");
+        check(fileNow() == want, "and its _clean copy is saved again");
+        smooth->click();
+        check(settlesOn(shown0) && fileNow() == shown0, "Smoothing on again: the first denoised picture, shown and saved");
+        smooth->click(); smooth->click(); smooth->click();           // quick clicks: the last setting wins (Smoothing off)
+        const QImage want2 = noiseReduce::clean(noisyPicture(), v->confidenceMap());
+        check(want2 == want && settlesOn(want2) && fileNow() == want2, "three quick clicks on Smoothing: the picture of the last setting (off), shown and saved");
+        smooth->click();
+        check(settlesOn(shown0), "Smoothing on again");
+        // Edge Sharpen acts only on edges the gate finds (none in this test picture): the chain runs again and gives the same picture
+        sharpen->click();
+        check(settlesOn(shown0), "Edge Sharpen off: denoised again (no edges here: the same picture)");
+        sharpen->click();
+        QTest::qWait(3000);                                          // that run ends and writes the copy
+        const QDateTime saved = QFileInfo(cleanPath).lastModified();
+        QTest::qWait(1100);
+        blanker->click();
+        QTest::qWait(2500);
+        check(shownNow() == shown0 && QFileInfo(cleanPath).lastModified() == saved, "Noise Blanker (an audio box): nothing is denoised again");
+        blanker->click();
+        rxWidgetPtr->findChild<QCheckBox *>("autoCleanCopyCheckBox")->setChecked(true);   // a click on the Receive tab reads every box (now and when
+        autoCleanCopy = true;                                                              // it saves the settings): the test had set this one without its box
+      }
+    else check(false, "the boxes are there and on");
+  }
+
   printf("\n== a new picture started while it was denoising\n");
   QTest::qWait(1100);
   have.clear();
@@ -233,6 +279,25 @@ int main(int argc, char **argv)
     check(*iv->getImagePtr() == original, "unchecked: the original is back");
     cb->setChecked(true);
     check(*iv->getImagePtr() == denoised, "checked again: the same denoised picture at once");
+    {
+      QCheckBox *smooth = rxWidgetPtr->findChild<QCheckBox *>("nrSmoothingCheckBox");
+      smooth->click();                                             // Smoothing off
+      bool redone = false;
+      for (int w = 0; w < 300 && !redone; w++) {QTest::qWait(100); redone = *iv->getImagePtr() != denoised && *iv->getImagePtr() != original;}
+      check(redone, "an image box under Quality Enhance (exp): the window denoises again");
+      smooth->click();                                             // on again
+      bool back = false;
+      for (int w = 0; w < 300 && !back; w++) {QTest::qWait(100); back = *iv->getImagePtr() == denoised;}
+      check(back, "and on again: the first denoised picture");
+      cb->setChecked(false);
+      smooth->click(); QTest::qWait(1500);
+      check(*iv->getImagePtr() == original, "unchecked: a box change leaves the original shown");
+      smooth->click();
+      cb->setChecked(true);
+      back = false;
+      for (int w = 0; w < 300 && !back; w++) {QTest::qWait(100); back = *iv->getImagePtr() == denoised;}
+      check(back, "checked again: denoised with the steps now chosen");
+    }
     if (qEnvironmentVariableIsSet("NR_SHOT"))   // a look at the window: NR_SHOT=/path/prefix tests/nr/gui.sh
       {
         ev->resize(560, 460); ev->show(); QTest::qWait(300);

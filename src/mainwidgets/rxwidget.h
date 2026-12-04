@@ -72,6 +72,7 @@ private slots:
   void slotSyncSettingChanged();
   void slotDecodeFile();
   void slotGetParams();
+  void slotDenoiseStepChanged();   //!< an image box under Quality Enhance (exp): the chain runs again on a denoised picture shown
   void slotTransmissionMode(int rxtxMode);
   void slotNewCall(QString);
   void slotResetCall();

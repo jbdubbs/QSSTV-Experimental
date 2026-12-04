@@ -21,6 +21,10 @@ public:
   void done(int r) override;
   //! show the "Denoise (experimental)" check box (a received analog picture); the denoised picture is made in memory only and dies with the window
   void setDenoisable(bool on);
+  //! the steps of the denoise chain changed (Quality Enhance (exp)): the denoised picture is made again if it is shown
+  void stepsChanged();
+  //! stepsChanged() for every viewer window that is open
+  static void stepsChangedAll();
 
 private slots:
   void slotDenoise(bool on);
@@ -39,6 +43,7 @@ private:
   QImage denoised;       //!< the noise-reduced version, once made; never written to a file
   QString baseText;      //!< the line under the picture without the note about the denoising
   bool denoising=false;
+  bool denoiseAgain=false;   //!< the steps changed while denoising: make it once more when that ends
 };
 
 #endif // EXTVIEWER_H

@@ -320,6 +320,17 @@ public:
   //! "Denoise (experimental)" of the Receive tab: the picture that has just been received is cleaned in a worker thread; the result is saved next to rawFile
   //! (when there is a file) and shown here in place of the picture, unless a new picture has been started by then
   void denoiseReceived(const QString &rawFile);
+  //! the steps of the chain changed (the image boxes under Quality Enhance (exp)): a picture shown denoised here is denoised again from the
+  //! picture as received, shown, and its <name>_clean copy saved again; nothing when the picture shown is not a denoised one
+  void redenoise();
+private:
+  void startReceivedDenoise();
+  QImage denoiseSource,denoiseConf;   //!< the received picture that was denoised and its confidence map (for redenoise)
+  QString denoiseRawFile;             //!< its saved file (empty when it was not saved)
+  bool showingDenoised=false;         //!< the picture shown is the denoised denoiseSource
+  int denoiseRunning=0;               //!< jobs of denoiseReceived/redenoise still working
+  bool denoiseAgain=false;            //!< the steps changed while a job was working: run once more when it ends
+  quint64 denoiseRequest=0;           //!< only the newest job is shown
 private:
   bool asyncEncode=false;
   int lastAvifQuality=0;   // warm start for the next quality search

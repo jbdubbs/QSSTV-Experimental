@@ -1,6 +1,7 @@
 #include "extviewer.h"
 #include "ui_extviewer.h"
 #include "noisereduce.h"
+#include <QApplication>
 #include <QCheckBox>
 #include <QThread>
 #include <memory>
@@ -90,6 +91,12 @@ void extViewer::slotDenoise(bool on)
     {
       denoising=false;
       ui->denoiseCheckBox->setEnabled(true);
+      if(denoiseAgain)          // the steps changed meanwhile: this result is already out of date
+        {
+          denoiseAgain=false;
+          if(ui->denoiseCheckBox->isChecked()) {slotDenoise(true); return;}
+          return;
+        }
       if(job->out.isNull())
         {
           ui->denoiseCheckBox->blockSignals(true);
@@ -103,6 +110,19 @@ void extViewer::slotDenoise(bool on)
     });
   connect(t,&QThread::finished,t,&QObject::deleteLater);
   t->start();
+}
+
+void extViewer::stepsChanged()
+{
+  denoised=QImage();                       // made with the old steps
+  if(denoising) {denoiseAgain=true; return;}
+  if(!ui->denoiseCheckBox->isHidden() && ui->denoiseCheckBox->isChecked()) slotDenoise(true);   // isHidden: also a window not on screen yet
+}
+
+void extViewer::stepsChangedAll()
+{
+  for(QWidget *w:QApplication::topLevelWidgets())
+    if(extViewer *v=qobject_cast<extViewer *>(w)) v->stepsChanged();
 }
 
 void extViewer::showPicture(bool denoisedVersion)

@@ -414,6 +414,9 @@ bool imageViewer::openImage(QByteArray *ba)
 void imageViewer::clear()
 {
   imageGeneration++;
+  showingDenoised=false;      // a new picture: the old one is not denoised again
+  denoiseAgain=false;
+  denoiseSource=QImage(); denoiseConf=QImage(); denoiseRawFile.clear();
   validImage=false;
   orgWidth=0;
   orgHeight=0;
@@ -1904,13 +1907,37 @@ bool imageViewer::canDenoiseView() const
 void imageViewer::denoiseReceived(const QString &rawFile)
 {
   if(!noiseReduce::available() || displayedImage.isNull()) return;
-  struct Job {QImage in,conf,out;QString outFile,error;quint64 generation;};
+  denoiseSource=displayedImage.convertToFormat(QImage::Format_RGB32);   // a deep copy: the receiver paints into displayedImage
+  denoiseConf=confidence.copy();     // where the signal faded or static hit (issue #218)
+  denoiseRawFile=rawFile;
+  showingDenoised=false;
+  startReceivedDenoise();
+}
+
+/**
+  The image boxes under Quality Enhance (exp) changed: if the picture shown is a denoised one, the chain runs again with the steps now chosen,
+  on the picture as received (not on the denoised one), and the result replaces it here and in <name>_clean. One job at a time: a change while
+  one is working runs once more when it ends, so quick clicks end with the last setting and the file is never written by two jobs at once.
+*/
+void imageViewer::redenoise()
+{
+  if(denoiseSource.isNull()) return;                   // this picture was never denoised here
+  if(denoiseRunning>0) {denoiseAgain=true; return;}     // also the first job of the picture: it started with the old steps
+  if(showingDenoised) startReceivedDenoise();
+}
+
+void imageViewer::startReceivedDenoise()
+{
+  struct Job {QImage in,conf,out;QString outFile,error;quint64 generation,request;bool again;};
   auto job=std::make_shared<Job>();
-  job->in=displayedImage.convertToFormat(QImage::Format_RGB32);   // a deep copy: the receiver paints into displayedImage
-  job->conf=confidence.copy();     // where the signal faded or static hit (issue #218)
+  job->in=denoiseSource;
+  job->conf=denoiseConf;
   job->generation=imageGeneration;
-  if(!rawFile.isEmpty()) job->outFile=noiseReduce::cleanedName(rawFile);
-  if(statusBarPtr) statusBarPtr->showMessage(tr("Denoising the received picture ..."));
+  job->request=++denoiseRequest;
+  job->again=showingDenoised;
+  if(!denoiseRawFile.isEmpty()) job->outFile=noiseReduce::cleanedName(denoiseRawFile);
+  denoiseRunning++;
+  if(statusBarPtr) statusBarPtr->showMessage(job->again ? tr("Denoising the received picture again ...") : tr("Denoising the received picture ..."));
   QThread *t=QThread::create([job]()
     {
       job->out=noiseReduce::clean(job->in,job->conf);
@@ -1924,6 +1951,7 @@ void imageViewer::denoiseReceived(const QString &rawFile)
     });
   connect(t,&QThread::finished,this,[this,job]()
     {
+      denoiseRunning--;
       if(job->out.isNull())
         {
           if(statusBarPtr) statusBarPtr->showMessage(tr("Cannot denoise: %1").arg(job->error),10000);
@@ -1934,14 +1962,21 @@ void imageViewer::denoiseReceived(const QString &rawFile)
           platformFiles::exportToGallery(job->outFile);   // Android: the copy shows up in the phone gallery too
           if(galleryWidgetPtr) galleryWidgetPtr->changedMatrix(imageViewer::RXSSTVTHUMB);
         }
-      if(job->generation==imageGeneration)
+      const bool current=job->generation==imageGeneration;
+      if(current && job->request==denoiseRequest)
         {
           displayedImage=job->out.convertToFormat(QImage::Format_ARGB32_Premultiplied);
           displayImage();
+          showingDenoised=true;
         }
       if(statusBarPtr)
         statusBarPtr->showMessage(!job->error.isEmpty() ? tr("Cannot save the denoised picture: %1").arg(job->error)
                                   : job->outFile.isEmpty() ? tr("Showing the denoised picture (experimental)") : tr("Denoised picture shown and saved: %1").arg(job->outFile),10000);
+      if(denoiseAgain && denoiseRunning==0)
+        {
+          denoiseAgain=false;
+          if(current && showingDenoised) startReceivedDenoise();
+        }
     });
   connect(t,&QThread::finished,t,&QObject::deleteLater);
   t->start();

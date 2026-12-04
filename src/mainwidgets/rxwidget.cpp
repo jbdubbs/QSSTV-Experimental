@@ -18,6 +18,7 @@
 #include "ui_rxwidget.h"
 #include "uimode.h"
 #include "noisereduce.h"
+#include "extviewer.h"
 #include <QHBoxLayout>
 
 
@@ -92,7 +93,7 @@ void rxWidget::init()
   connect(ui->noiseBlankerCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
   connect(ui->avgPhaseCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
   for(QCheckBox *cb:{ui->nrSmoothingCheckBox,ui->nrEdgeSharpenCheckBox,ui->nrLineFillCheckBox,ui->nrFlatCleanCheckBox,ui->nrTintFixCheckBox})
-    connect(cb,SIGNAL(clicked()),SLOT(slotGetParams()));
+    connect(cb,SIGNAL(clicked()),SLOT(slotDenoiseStepChanged()));
   // Quality Enhance (exp): the arrow opens the experimental options (noise blanker, averaged phase, the steps of Denoise);
   // a flat button (no pressed look when open), the boxes in it as close together as the rows around it
   ui->qualityToolButton->setStyleSheet("QToolButton{border:none;background:transparent;}");
@@ -295,6 +296,19 @@ void rxWidget::slotGetParams()
 {
   getParams();
   scheduleSettingsSave();
+}
+
+/**
+  One of the image boxes under Quality Enhance (exp) (Smoothing, Edge Sharpen, Line Fill, Flat Clean, Tint Fix): the chain uses the new steps
+  from now on, and a picture shown denoised is denoised again at once, on the Receive tab (from the picture as received; its _clean copy is saved
+  again) and in any viewer window with its Denoise box checked. The audio boxes (Noise Blanker, Av. Phase) only act on what is received next.
+*/
+void rxWidget::slotDenoiseStepChanged()
+{
+  getParams();
+  scheduleSettingsSave();
+  if(getImageViewerPtr()) getImageViewerPtr()->redenoise();
+  extViewer::stepsChangedAll();
 }
 
 void rxWidget::scheduleSettingsSave()
