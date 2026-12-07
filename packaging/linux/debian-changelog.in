@@ -1,0 +1,6 @@
+qsstv-experimental (@CPACK_PACKAGE_VERSION@) unstable; urgency=low
+
+  * Native package of QSSTV-Experimental @CPACK_PACKAGE_VERSION@. What changed in each
+    release: https://github.com/jbdubbs/QSSTV-Experimental/releases
+
+ -- Jason Weisberger <jason@weisb.net>  @QSSTV_CHANGELOG_DATE@

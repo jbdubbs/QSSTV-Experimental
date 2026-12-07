@@ -572,10 +572,28 @@ endif()
 
 # Match the qmake build's rpath trick: find libhamlib.so at runtime without needing
 # LD_LIBRARY_PATH, whether it came from HAMLIB_ROOT or system pkg-config.
+# Native .deb/.rpm (packaging/linux/make-packages.sh): distributions ship Hamlib 4.x but this
+# program uses the Hamlib 5.0 API, so the packages carry their own shared libhamlib in a
+# private directory (installed below) and the program finds it through an absolute RPATH.
+option(QSSTV_NATIVE_PACKAGE "Build for a native .deb/.rpm: libhamlib.so from HAMLIB_ROOT goes to <libdir>/qsstv-experimental, plus Debian copyright and changelog files" OFF)
+include(GNUInstallDirs)
+set(QSSTV_PRIVATE_LIBDIR "${CMAKE_INSTALL_FULL_LIBDIR}/qsstv-experimental")
 if(QSSTV_HAMLIB_LIBDIR AND NOT ANDROID)
-  set_target_properties(qsstv PROPERTIES
-    BUILD_RPATH "${QSSTV_HAMLIB_LIBDIR}"
-    INSTALL_RPATH "${QSSTV_HAMLIB_LIBDIR}")
+  set_target_properties(qsstv PROPERTIES BUILD_RPATH "${QSSTV_HAMLIB_LIBDIR}")
+  if(QSSTV_NATIVE_PACKAGE)
+    set_target_properties(qsstv PROPERTIES INSTALL_RPATH "${QSSTV_PRIVATE_LIBDIR}")
+    # a position-independent executable, as distributions expect (Debian's compiler does it by default, Fedora's not)
+    include(CheckPIESupported)
+    check_pie_supported()
+    set_target_properties(qsstv PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  else()
+    # A Hamlib from the distribution sits in a directory the loader searches anyway; an RPATH
+    # to it is redundant and .deb/.rpm checks flag it. A source build elsewhere keeps it.
+    list(FIND CMAKE_C_IMPLICIT_LINK_DIRECTORIES "${QSSTV_HAMLIB_LIBDIR}" _hamlib_std)
+    if(_hamlib_std EQUAL -1)
+      set_target_properties(qsstv PROPERTIES INSTALL_RPATH "${QSSTV_HAMLIB_LIBDIR}")
+    endif()
+  endif()
 endif()
 
 # --- Install --------------------------------------------------------------------------
@@ -589,6 +607,14 @@ if(WIN32)
   install(TARGETS qsstv RUNTIME DESTINATION .)
 elseif(NOT ANDROID)   # an Android app is packaged by androiddeployqt from the build tree, not installed
   install(TARGETS qsstv RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} BUNDLE DESTINATION .)
+endif()
+if(QSSTV_NATIVE_PACKAGE)
+  if(NOT QSSTV_HAMLIB_LIBDIR OR NOT HAMLIB_ROOT)
+    message(FATAL_ERROR "QSSTV_NATIVE_PACKAGE needs -DHAMLIB_ROOT=<prefix of a shared Hamlib build>")
+  endif()
+  # only the versioned shared library and its soname link (not the development symlink, static archive, libhamlib++ or pkgconfig)
+  install(DIRECTORY "${QSSTV_HAMLIB_LIBDIR}/" DESTINATION "${CMAKE_INSTALL_LIBDIR}/qsstv-experimental"
+          FILES_MATCHING PATTERN "libhamlib.so.*" PATTERN "pkgconfig" EXCLUDE)
 endif()
 # License and attribution files ship with every binary distribution.
 set(QSSTV_LICENSE_FILES
@@ -783,6 +809,58 @@ if(WIN32)
   else()
     message(WARNING "makensis not found (Fedora: dnf install mingw64-nsis) -- CPack will only produce a ZIP, which is not a release artifact")
   endif()
+elseif(UNIX AND NOT APPLE AND NOT ANDROID)
+  # Native Linux packages: cpack -G DEB / cpack -G RPM, built by packaging/linux/make-packages.sh
+  # inside a container of the target distribution (the runtime dependencies come from the
+  # libraries the binary was linked against there). They install under /usr and use the
+  # distribution's own Qt and libraries, and a private Hamlib 5 (QSSTV_NATIVE_PACKAGE); the AppImage is the self-contained alternative.
+  if(QSSTV_NATIVE_PACKAGE)
+    # Debian policy: /usr/share/doc/<package>/copyright and changelog.gz
+    string(TIMESTAMP QSSTV_CHANGELOG_DATE "%a, %d %b %Y %H:%M:%S +0000" UTC)
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/../packaging/linux/debian-changelog.in" "${CMAKE_CURRENT_BINARY_DIR}/changelog" @ONLY)
+    execute_process(COMMAND gzip -9nc "${CMAKE_CURRENT_BINARY_DIR}/changelog" OUTPUT_FILE "${CMAKE_CURRENT_BINARY_DIR}/changelog.gz")
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/changelog.gz" DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/qsstv-experimental")
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/linux/debian-copyright" DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/qsstv-experimental" RENAME copyright)
+  endif()
+  set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+  set(CPACK_STRIP_FILES ON)
+  set(CPACK_PACKAGE_CONTACT "Jason Weisberger <jason@weisb.net>")
+  set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/jbdubbs/QSSTV-Experimental")
+  set(CPACK_PACKAGE_DESCRIPTION "QSSTV-Experimental sends and receives amateur radio slow-scan television\n(analog SSTV) and digital SSTV (HamDRM), with rig control through Hamlib, a\ntemplate editor, a gallery and sound card calibration. It is built upon QSSTV\n9.5.11 by Johan Maes, ON4QZ.")
+  # Package-manager names differ between distributions, so make-packages.sh passes the extra
+  # ones (Qt plugins that are loaded at run time, so the linked libraries do not show them).
+  set(QSSTV_DEB_DEPENDS "" CACHE STRING "Extra Depends of the .deb (comma separated)")
+  set(QSSTV_DEB_RECOMMENDS "" CACHE STRING "Recommends of the .deb (comma separated)")
+  set(QSSTV_RPM_REQUIRES "" CACHE STRING "Extra Requires of the .rpm (comma separated)")
+  set(QSSTV_RPM_RECOMMENDS "" CACHE STRING "Recommends of the .rpm (space separated)")
+  set(CPACK_DEBIAN_PACKAGE_NAME "qsstv-experimental")
+  set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+  set(CPACK_DEBIAN_PACKAGE_SECTION "hamradio")
+  set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+  if(QSSTV_NATIVE_PACKAGE)
+    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS_PRIVATE_DIRS "${QSSTV_PRIVATE_LIBDIR}")
+  endif()
+  set(CPACK_DEBIAN_PACKAGE_DEPENDS "${QSSTV_DEB_DEPENDS}")
+  set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "${QSSTV_DEB_RECOMMENDS}")
+  set(CPACK_RPM_PACKAGE_NAME "qsstv-experimental")
+  set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
+  set(CPACK_RPM_PACKAGE_DESCRIPTION "${CPACK_PACKAGE_DESCRIPTION}")
+  set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later")
+  set(CPACK_RPM_PACKAGE_GROUP "Applications/Communications")
+  set(CPACK_RPM_PACKAGE_URL "${CPACK_PACKAGE_HOMEPAGE_URL}")
+  set(CPACK_RPM_PACKAGE_AUTOREQ ON)
+  set(CPACK_RPM_PACKAGE_REQUIRES "${QSSTV_RPM_REQUIRES}")
+  set(_rpm_spec "")
+  if(QSSTV_RPM_RECOMMENDS)   # CPack has no variable for weak dependencies; rpm 4.12+ reads them from the spec
+    string(APPEND _rpm_spec "Recommends: ${QSSTV_RPM_RECOMMENDS}\n")
+  endif()
+  if(QSSTV_NATIVE_PACKAGE)    # the private libhamlib is neither required from nor offered to the rest of the system
+    string(APPEND _rpm_spec "%global __requires_exclude ^libhamlib[.]so.*\n%global __provides_exclude_from ^${QSSTV_PRIVATE_LIBDIR}/.*\n")
+  endif()
+  set(CPACK_RPM_SPEC_MORE_DEFINE "${_rpm_spec}")
+  # /usr/share/... and the like belong to the filesystem and other packages, not to this one
+  set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
+      "/usr/share/applications;/usr/share/metainfo;/usr/share/icons;/usr/share/icons/hicolor;/usr/share/doc")
 endif()
 include(CPack)
 

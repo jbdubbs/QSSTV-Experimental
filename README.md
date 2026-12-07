@@ -29,6 +29,7 @@ Sam Saccone. This program is based in part on QSSTV and, like it, is released un
 
 - **Windows** (64-bit, 10 1809 or later, or 11)
 - **Linux AppImage** (x86_64/arm64 - Ubuntu 24.04, Fedora 40 or similar and later; needs glibc 2.39 or newer)
+- **Linux .deb and .rpm** (x86_64/arm64 - Debian 13, Ubuntu 26.04 LTS, Fedora 41 and later; they use the distribution's own Qt 6, so older releases such as Ubuntu 24.04 use the AppImage)
 - **macOS** (macOS 15 or later, Intel or Apple Silicon; tested by several users and working. Bug reports are welcome)
 - **Android** (10 or later)
 

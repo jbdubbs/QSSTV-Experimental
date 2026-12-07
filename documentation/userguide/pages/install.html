@@ -13,7 +13,7 @@
 
 <h1>Install and first run</h1>
 <div class="page-toc"><strong>On this page</strong><ul>
-<li><a href="#appimage">Linux AppImage</a></li><li><a href="#windows">Windows</a></li>
+<li><a href="#appimage">Linux AppImage</a></li><li><a href="#packages">Linux .deb and .rpm</a></li><li><a href="#windows">Windows</a></li>
 <li><a href="#source">Building from source</a></li><li><a href="#first">First run checklist</a></li></ul></div>
 
 <p>Pre-built releases are on the <a href="https://github.com/jbdubbs/QSSTV-Experimental/releases">Releases page</a>. Most people should use one of those.</p>
@@ -32,6 +32,24 @@ x86-64 and arm64 (aarch64). It needs a distribution with glibc 2.39 or newer, su
 <div class="note"><p><strong>No FUSE?</strong> Recent distributions (Ubuntu 24.04 and later, Fedora) may not provide FUSE 2 by
 default. Run the AppImage with <code class="wrap"><span class="nb">APPIMAGE_EXTRACT_AND_RUN=1</span> <span class="nb">./QSSTV-Experimental-*.AppImage</span></code> or with the option
 <code class="wrap"><span class="nb">--appimage-extract-and-run</span></code>.</p></div>
+
+<h2 id="packages">Linux .deb and .rpm</h2>
+<p>The <code>.deb</code> (Debian, Ubuntu) and <code>.rpm</code> (Fedora) packages install the program like any other application: the package manager
+fetches Qt 6 and the other libraries from your distribution, and updates them with the rest of the system. They are built for x86-64 and arm64 (aarch64) and tested on
+Debian 13, Ubuntu 25.10 and 26.04 LTS, and Fedora 41 to 44 (and should work on later releases). They need a distribution that ships Qt 6.5 or newer; Ubuntu 24.04
+and Debian 12 ship Qt 6.4, so use the AppImage there.</p>
+<p>Debian or Ubuntu (this also installs the libraries it needs):</p>
+<pre><code>sudo apt install ./qsstv-experimental_&lt;version&gt;_amd64.deb</code></pre>
+<p>Fedora:</p>
+<pre><code>sudo dnf install ./qsstv-experimental-&lt;version&gt;-1.x86_64.rpm</code></pre>
+<p>Then start <em>QSSTV-Experimental</em> from the application menu, or run <code>qsstv-experimental</code>. The package also installs the User's Guide
+and the licenses under <code>/usr/share/doc/qsstv</code>. To remove it: <code>sudo apt remove qsstv-experimental</code> or <code>sudo dnf remove qsstv-experimental</code>;
+your settings in your home folder are kept. The package carries its own copy of Hamlib (in <code>/usr/lib/qsstv-experimental</code>, or <code>lib64</code>) because
+the program needs a newer Hamlib than the distributions ship; it does not touch a Hamlib you have installed.</p>
+<p>The package asks for, but does not strictly require, the Qt image-format plugins that read WebP, AVIF and HEIC pictures
+(<code>qt6-image-formats-plugins</code>, <code>kimageformat6-plugins</code> and <code>libheif-plugin-libde265</code> on Debian and Ubuntu;
+<code>qt6-qtimageformats</code> and <code>kf6-kimageformats</code> on Fedora). Fedora's stock libheif cannot decode HEIC: that needs <code>libheif-freeworld</code>
+from RPM Fusion.</p>
 
 <h2 id="windows">Windows</h2>
 <p>Requires 64-bit Windows 10 version 1809 or later. Download the <code>-win64.exe</code> installer from the Releases page and run it.

@@ -59,6 +59,33 @@ Flatpak requires the desktop file, icon and metainfo launchable to be named afte
 the default keeps the short `qsstv-experimental.*` names and `share/doc/qsstv` that the AppImage and native installs use. Under Flatpak the app also
 takes its Wayland app ID from `$FLATPAK_ID`.
 
+## Linux .deb and .rpm
+
+`packaging/linux/make-packages.sh <image>` builds a native package inside a container of the target distribution, against
+that distribution's own Qt, FFTW, OpenJPEG, libavif and libheif, so apt/dnf resolves the dependencies from the distribution's
+repositories. It needs podman and a Hamlib checkout at `../hamlib-upstream-sstv`: the program uses the Hamlib 5.0 API
+(`hamlib/port.h`), which no distribution ships yet, so the package carries its own shared `libhamlib` in
+`/usr/lib*/qsstv-experimental/` (found through the program's RPATH; nothing else on the system sees it).
+
+```
+packaging/linux/make-packages.sh debian:13           # packages-out/qsstv-experimental_10.2_amd64.deb
+packaging/linux/make-packages.sh fedora:41           # packages-out/qsstv-experimental-10.2-1.x86_64.rpm
+ARCH=aarch64 packaging/linux/make-packages.sh debian:13     # arm64, under QEMU (slow)
+packaging/linux/test-packages.sh packages-out/qsstv-experimental_10.2_amd64.deb debian:13 ubuntu:25.10 ubuntu:26.04
+packaging/linux/test-packages.sh packages-out/qsstv-experimental-10.2-1.x86_64.rpm fedora:41 fedora:42 fedora:43 fedora:44
+```
+
+Build on the oldest release of each family and test on all the newer ones: the packages are built once on Debian 13 and
+Fedora 41. `test-packages.sh` starts from a stock image for each release and installs the package the way a user would
+(`apt-get install ./pkg.deb`, `dnf install ./pkg.rpm`), checks the installed files and libraries, runs a PD120 and a DRM
+encode-and-decode round trip headless, validates the desktop and AppStream files, starts the window under Xvfb, runs
+lintian or rpmlint (reported, not enforced), and removes the package again.
+
+`packaging/linux/probe.sh [image...]` answers "can this release carry a package?": it installs the build dependencies and
+runs the CMake configure step. Qt 6.5 or newer is the limit: Ubuntu 24.04 and Debian 12 ship Qt 6.4 (and Qt 6.4's PulseAudio
+backend misbehaves), so the AppImage is their package. The CMake switch behind it is `-DQSSTV_NATIVE_PACKAGE=ON` (needs
+`-DHAMLIB_ROOT=` of a shared Hamlib build), then `cpack -G DEB` or `cpack -G RPM`.
+
 ## Linux AppImage
 
 `packaging/appimage/build.sh` builds the self-contained AppImage inside an Ubuntu 24.04 container (glibc 2.39

@@ -1,0 +1,19 @@
+QSSTV-Experimental
+https://github.com/jbdubbs/QSSTV-Experimental
+
+Copyright (C) Johan Maes, ON4QZ, and the QSSTV and QSSTV-Experimental contributors.
+
+QSSTV-Experimental is built upon QSSTV 9.5.11 by Johan Maes, ON4QZ, and is
+free software: you can redistribute it and/or modify it under the terms of
+the GNU General Public License version 3 as published by the Free Software
+Foundation. On Debian systems the full text is in
+/usr/share/common-licenses/GPL-3, and in /usr/share/doc/qsstv/COPYING.
+
+Parts of the program come from other authors under their own licenses; the
+copyright holders and licenses are listed in
+/usr/share/doc/qsstv/THIRD_PARTY_LICENSES.md.
+
+The private copy of Hamlib in /usr/lib/*/qsstv-experimental is released under
+the GNU Lesser General Public License version 2.1 or later
+(/usr/share/common-licenses/LGPL-2.1); its source is at
+https://github.com/Hamlib/Hamlib.
