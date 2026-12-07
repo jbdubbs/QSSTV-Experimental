@@ -93,6 +93,7 @@ private:
   QString binaryFilename;
   sstvTx *sstvTxPtr;
   drmTx *drmTxPtr;
+  int lastDrmTxTime=0;   //!< what calcTxTime() last worked out, given back while a DRM transmission runs (#229)
 };
 
 #endif // TXFUNCTIONS_H

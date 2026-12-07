@@ -316,6 +316,14 @@ int txFunctions::calcTxTime(bool binary, int overhead)
     }
   else
     {
+  // Asking for the time sets up the transmitter again (initDRMImage -> drmTransmitter::init). While a DRM transmission runs,
+  // that is the generator of the transmission itself, and the transmission ends a frame or so later with the closing text
+  // still sent: a position from the GPS, a place lookup or a box that lost the focus asks for the time (#229).
+  if (txState==TXSENDDRM)
+    {
+      addToLog(QString("calcTxTime during a DRM transmission: keeping %1").arg(lastDrmTxTime), LOGTXFUNC);
+      return lastDrmTxTime;
+    }
   if (binary)
     {
       ok=drmTxPtr->initDRMImage(true, binaryFilename);
@@ -325,6 +333,7 @@ int txFunctions::calcTxTime(bool binary, int overhead)
       ok=drmTxPtr->initDRMImage(false, "");
     }
   if (ok) txTime = drmTxPtr->calcTxTime(overhead);
+  lastDrmTxTime=txTime;
   addToLog(QString("ok=%1, time=%2").arg(ok).arg(txTime), LOGTXFUNC);
 }
   return txTime;
