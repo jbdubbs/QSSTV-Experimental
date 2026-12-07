@@ -273,6 +273,14 @@ void dispatcher::customEvent( QEvent * e )
       txWidgetPtr->slotStop();
       // drmTx::start() leaves "Sending <file>" up with no timeout; clear it now that the transmission is over
       if(statusBarPtr->currentMessage().startsWith("Sending ")) statusBarPtr->clearMessage();
+      // the sound output lost part of the audio (a device that stopped or stalled, a buffer that ran dry): the transmission went out
+      // incomplete, and nothing else would tell the operator (#229)
+      if(soundBase::txFileName.isEmpty() && !soundIOPtr->txAborted && soundIOPtr->txLostSeconds()>0.05)
+        {
+          const QString lost=QString("Audio output problem: about %1 s of the transmission was not sent. The picture is incomplete; send it again.").arg(soundIOPtr->txLostSeconds(),0,'f',1);
+          addToLog(QString("%1 (lost %2 frames, dropped %3 frames, %4 underruns, played %5 frames)").arg(lost).arg(soundIOPtr->txFramesLost.load()).arg(soundIOPtr->txFramesDropped.load()).arg(soundIOPtr->txUnderruns.load()).arg(soundIOPtr->txFramesPlayed.load()),LOGDISPATCH);
+          statusBarPtr->showMessage(lost,30000);
+        }
 //      startRX();
       break;
 

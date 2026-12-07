@@ -37,6 +37,9 @@ protected:
   void closeDevices();
   void waitPlaybackEnd();
 private:
+  void restartSink();           // stop()/start() on the sink's own thread; refreshes playbackDevicePtr
+  bool recoverSink(const char *why); // during a transmission: restart a stopped or stalled sink, a few times per transmission (#229)
+  int sinkRestarts=0;
   QAudioSource *audioSourcePtr;
   QAudioSink *audioSinkPtr;
   qint64 rxFilled=0;            // bytes of the current RX block already read into tempRXBuffer

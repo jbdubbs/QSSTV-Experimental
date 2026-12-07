@@ -43,6 +43,17 @@ public:
   static double fileGainDb;          //!< file source only (test harness): gain applied to the recording
   static double fileNoiseDbfs;       //!< file source only: white noise added, RMS in dB full scale; >=0 = none
   static volatile bool txFileDone;   // set by txFunctions::waitEnd() once the TX thread has queued its last sample
+  //! Audio of the running transmission that never reached the sound output (#229): frames the sound device refused (write() failed),
+  //! frames the transmitter could not queue because playback had already ended, and playbacks that ended on an empty buffer before
+  //! the transmitter said it was done. Reset by startPlayback(); read when the transmission is over.
+  std::atomic<quint64> txFramesLost{0};
+  std::atomic<quint64> txFramesDropped{0};
+  std::atomic<quint64> txFramesPlayed{0};
+  std::atomic<unsigned> txUnderruns{0};
+  std::atomic<bool> txAborted{false};   //!< the user stopped the transmission (idleTX()): nothing lost to report
+  //! What never reached the speaker. Once playback has ended, frames still queued are lost too (an empty ring ended it for good, or the
+  //! device failed and the ring was emptied faster than the transmitter filled it).
+  double txLostSeconds() {return double(txFramesLost.load()+txFramesDropped.load()+(isPlaying()?0:txBuffer.count()))/BASESAMPLERATE;}
   //! Command line --listen: when the live capture is stopped, the RX thread still saves a picture in progress (as it
   //! does at the end of a decoded file).
   static volatile bool finishPictureOnStop;

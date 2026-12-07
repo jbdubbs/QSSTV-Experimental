@@ -117,6 +117,12 @@ void soundBase::run()
         case PBRUNNING:
           if (play()==0)
             {
+              if(txFileName.isEmpty() && !txFileDone)
+                {
+                  // the buffer ran dry before the transmitter said it was done: what it still sends is not played (#229)
+                  txUnderruns++;
+                  addToLog(QString("playback ended on an empty buffer after %1 s of audio, the transmission was not finished").arg(txFramesPlayed.load()/double(BASESAMPLERATE),0,'f',1),LOGSOUND);
+                }
               addToLog(QString("playback stopped: delay=%1").arg(delay),LOGSOUND);
               waitPlaybackEnd();
               msleep(delay);
@@ -296,6 +302,7 @@ void soundBase::stopListen()
 
 void soundBase::idleTX()
 {
+  txAborted=true;   // stopped by the user: the frames left over are not a fault (#229)
   abortPlaybackRequested=true;   // before the state: the sound thread drops what is queued for the speaker before anything else is done
   waveOut.closeFile();
   waveIn.closeFile();
@@ -459,8 +466,17 @@ int soundBase::play()
   addToLog(QString("frames written: %1").arg(framesWritten),LOGSOUND);
   if(framesWritten<0)
     {
-      addToLog("Sound write error",LOGSOUND);
+      // the frames are gone from the ring and the device did not take them: the rest of the transmission is not heard (#229)
+      if(txFramesLost.fetch_add(numFrames)==0)
+        {
+          addToLog(QString("Sound write error after %1 s of audio: %2").arg(txFramesPlayed.load()/double(BASESAMPLERATE),0,'f',1).arg(lastErrorStr),LOGSOUND);
+        }
+      else
+        {
+          addToLog("Sound write error",LOGSOUND);
+        }
     }
+  else txFramesPlayed+=numFrames;
   return numFrames;
 }
 
@@ -474,6 +490,11 @@ bool soundBase::startPlayback()
     }
   storedFrames=0;
   txFileDone=false;
+  txAborted=false;
+  txFramesLost=0;
+  txFramesDropped=0;
+  txFramesPlayed=0;
+  txUnderruns=0;
   soundIOPtr->txBuffer.reset();
   if(!txFileName.isEmpty())
     {

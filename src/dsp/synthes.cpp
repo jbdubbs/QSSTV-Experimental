@@ -174,10 +174,12 @@ SOUNDFRAME synthesizer::filter(double sample)
 void synthesizer::write(double sample)
 {
   quint32 smp=filter(sample);
-  while((!soundIOPtr->txBuffer.put(smp)) && (soundIOPtr->isPlaying()) && !abortTone)
+  bool queued;
+  while((!(queued=soundIOPtr->txBuffer.put(smp))) && (soundIOPtr->isPlaying()) && !abortTone)
     {
       usleep(2000);
     }
+  if(!queued && !abortTone) soundIOPtr->txFramesDropped++;   // playback had already ended: this sample is never heard (#229)
 }
 
 
@@ -209,10 +211,16 @@ void synthesizer::writeBuffer(quint32 *buffer, int len)
     {
       int n=((len-pos)>chunk)?chunk:(len-pos);
       int waits=0;
-      while((!soundIOPtr->txBuffer.put(buffer+pos,n)) && (soundIOPtr->isPlaying()))
+      bool queued;
+      while((!(queued=soundIOPtr->txBuffer.put(buffer+pos,n))) && (soundIOPtr->isPlaying()))
         {
           usleep(2000);
           if(++waits==2500) addToLog(QString("writeBuffer: blocked 5s, %1 frames pending, buffer count %2").arg(len-pos).arg(soundIOPtr->txBuffer.count()),LOGSYNTHES);
+        }
+      if(!queued)
+        {
+          // playback has ended (the device failed, the buffer ran dry, or the user pressed Stop): these frames are never heard (#229)
+          if(soundIOPtr->txFramesDropped.fetch_add(n)==0) addToLog("writeBuffer: playback is no longer running, the audio is dropped",LOGSYNTHES);
         }
       pos+=n;
     }

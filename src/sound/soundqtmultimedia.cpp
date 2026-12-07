@@ -236,11 +236,20 @@ int soundQtMultimedia::write(uint numFrames)
   stallTimer.start();
   while(remaining>0)
     {
-      if(stopThread || audioSinkPtr->state()==QAudio::StoppedState) return -1;
+      if(stopThread) return -1;
+      if(audioSinkPtr->state()==QAudio::StoppedState)
+        {
+          // a device that stopped under a running transmission (USB sound card hiccup, Windows audio service): start it again and go on
+          // with this block rather than throw the rest of the transmission away (#229)
+          if(!recoverSink("the audio output stopped")) return -1;
+          stallTimer.restart();
+          continue;
+        }
       qint64 written=playbackDevicePtr->write(p,remaining);
       if(written<0)
         {
           errorHandler("Audio playback error",audioErrorString(audioSinkPtr->error()));
+          if(recoverSink("the audio output reported an error")) {stallTimer.restart(); continue;}
           return -1;
         }
       if(written==0)
@@ -248,6 +257,7 @@ int soundQtMultimedia::write(uint numFrames)
           if(stallTimer.elapsed()>2000)
             {
               errorHandler("Audio playback error","Audio output stalled");
+              if(recoverSink("the audio output stalled")) {stallTimer.restart(); continue;}
               return -1;
             }
           msleep(1);
@@ -276,7 +286,13 @@ void soundQtMultimedia::flushPlayback()
   // --encode: the sink belongs to the main thread and nothing is played; stop()/start() from this worker thread
   // makes Qt's macOS audio backend touch QSocketNotifiers cross-thread and crash (issue #98)
   if(!txFileName.isEmpty()) return;
-  // Otherwise the sink still belongs to the thread that created it (the GUI thread) while this runs on the sound
+  sinkRestarts=0;
+  restartSink();
+}
+
+void soundQtMultimedia::restartSink()
+{
+  // The sink still belongs to the thread that created it (the GUI thread) while this runs on the sound
   // worker thread. Qt's PulseAudio backend then enables/disables its QSocketNotifiers cross-thread, leaves one
   // invalid, and the GUI event loop spins warning about it forever -- a frozen app on every send (issue #113).
   // So run the restart on the sink's own thread and wait for it; stopSoundThread() keeps pumping events meanwhile.
@@ -287,6 +303,16 @@ void soundQtMultimedia::flushPlayback()
     };
   if(QThread::currentThread()==thread()) restart();
   else if(!stopThread) QMetaObject::invokeMethod(this,restart,Qt::BlockingQueuedConnection);
+}
+
+bool soundQtMultimedia::recoverSink(const char *why)
+{
+  // only while a transmission is running and the user has not stopped it; a few tries, so a dead device still ends the transmission
+  if(!txFileName.isEmpty() || stopThread || playbackState!=PBRUNNING || abortPlaybackRequested || sinkRestarts>=3 || !audioSinkPtr) return false;
+  sinkRestarts++;
+  addToLog(QString("%1 after %2 s of audio: restarting it (%3 of 3)").arg(why).arg(txFramesPlayed.load()/double(BASESAMPLERATE),0,'f',1).arg(sinkRestarts),LOGSOUND);
+  restartSink();
+  return playbackDevicePtr!=nullptr && audioSinkPtr->state()!=QAudio::StoppedState;
 }
 
 void soundQtMultimedia::closeDevices()
