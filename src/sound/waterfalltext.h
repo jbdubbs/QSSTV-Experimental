@@ -7,6 +7,10 @@
 #include <QImage>
 
 
+// Peak amplitude of the classic engine's TX tones (24578 = -2.5 dBFS, MMSSTV's level, see synthes.cpp); the waterfall text is
+// scaled to the same peak so a VOX interface hears it as it hears the tones (#232).
+#define TXSINEPEAK 24578.
+
 class imageViewer;
 class wfFilter;
 
@@ -32,6 +36,8 @@ private:
   DSPFLOAT *audioBuf;
   fftw_plan plan;
   void setupImage(QString txt);
+  void renderLine(int l);
+  void prepare();
   QString convert(QString txt);
   int imageWidth;
   int width;
@@ -44,6 +50,7 @@ private:
   double *phr;
   double *phi;
   double amplitude;
+  double peakScale;
   macroExpansion mexp;
 };
 

@@ -12,7 +12,7 @@
 #include <QPainter>
 #include <QDebug>
 
-//#define FREQ_AMPLITUDE 16E3
+// Level of one frequency bin before the scaling in prepare(); the sent level is set by TXSINEPEAK, not by this.
 #define FREQ_AMPLITUDE 6E3
 #define FREQ_OFFSET 300.0
 #define FREQ_MAX 2600.
@@ -25,6 +25,7 @@ waterfallText::waterfallText()
   dataBuffer=NULL;
   txFilter=NULL;
   phr=phi=NULL;
+  peakScale=1.;
 }
 
 waterfallText::~waterfallText()
@@ -90,10 +91,56 @@ void waterfallText::setText(QString txt)
 }
 
 
-DSPFLOAT * waterfallText::nextLine()
+// Inverse FFT of image line l into outFiltered (unscaled)
+void waterfallText::renderLine(int l)
 {
   QRgb *cPtr;
   int i,freqIndex;
+  cPtr=(QRgb *)image.scanLine(l);
+  for(i=0;i<fftLength;i++)
+  {
+    dataBuffer[i][0]=0.0;
+    dataBuffer[i][1]=0.0;
+  }
+  for(i=0;i<imageWidth;i++)
+  {
+    freqIndex=i+startFreqIndex;
+    if((cPtr[i]&0xffffff)!=0)
+    {
+      dataBuffer[freqIndex][0]= phr[i];
+      dataBuffer[freqIndex][1]= phi[i];
+    }
+  }
+  fftw_execute(plan);
+  for(i=0;i<fftLength;i++)
+  {
+    outFiltered[i]=(DSPFLOAT) out[i][0];
+  }
+}
+
+// The chirped text spreads its energy in time, so its peak is far below a tone's and depends on the text (about 10 dB
+// under the tones, which VOX interfaces did not hear, #232). Find the peak of the whole text and scale it to the tone
+// peak, keeping the lines' relative levels.
+void waterfallText::prepare()
+{
+  int l,i;
+  double mx=0.;
+  for(l=0;l<image.height();l++)
+  {
+    renderLine(l);
+    for(i=0;i<fftLength;i++)
+    {
+      if(fabs((double)outFiltered[i])>mx) mx=fabs((double)outFiltered[i]);
+    }
+  }
+  peakScale=(mx>0.)?TXSINEPEAK/mx:1.;
+  line=image.height();
+  dLine=0;
+}
+
+DSPFLOAT * waterfallText::nextLine()
+{
+  int i;
 
   if(dLine%3==0)
   {
@@ -104,27 +151,8 @@ DSPFLOAT * waterfallText::nextLine()
     }
 
     addToLog(QString("sendingline %1").arg(line),LOGSYNTHES);
-    cPtr=(QRgb *)image.scanLine(line);
-    for(i=0;i<fftLength;i++)
-    {
-      dataBuffer[i][0]=0.0;
-      dataBuffer[i][1]=0.0;
-    }
-
-    for(i=0;i<imageWidth;i++)
-    {
-      freqIndex=i+startFreqIndex;
-      if((cPtr[i]&0xffffff)!=0)
-      {
-        dataBuffer[freqIndex][0]= phr[i];
-        dataBuffer[freqIndex][1]= phi[i];
-      }
-    }
-    fftw_execute(plan);
-    for(i=0;i<fftLength;i++)
-    {
-      outFiltered[i]=(DSPFLOAT) out[i][0];
-    }
+    renderLine(line);
+    for(i=0;i<fftLength;i++) outFiltered[i]*=(DSPFLOAT)peakScale;
   }
   dLine++;
   return outFiltered;
@@ -157,7 +185,7 @@ void waterfallText::setupImage(QString txt)
   else p.setFont(QFont(wfFont,wfFontSize,QFont::Light));
   p.drawText(QRectF(0,0,width,height),Qt::AlignCenter,txt);
   p.end();
-  line=image.height();
+  prepare();
 }
 
 

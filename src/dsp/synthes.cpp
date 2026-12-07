@@ -33,10 +33,9 @@
 //  This value is added to the old index  of the sine table.
 */
 
-// Peak amplitude of the classic engine's TX tones. Upstream QSSTV used 8000 (-12 dBFS);
+// Peak amplitude of the classic engine's TX tones (TXSINEPEAK, waterfalltext.h). Upstream QSSTV used 8000 (-12 dBFS);
 // 24578 (-2.5 dBFS) matches MMSSTV's output level, so QSSTV-Experimental and MMSSTV
 // transmit at the same level and the OS playback volume has enough range.
-#define TXSINEPEAK 24578.
 
 synthesizer *synthesPtr;
 
