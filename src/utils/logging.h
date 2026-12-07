@@ -13,7 +13,8 @@
 #include <QElapsedTimer>
 
 
-#ifndef QT_NO_DEBUG
+// QSSTV_FORCE_LOGGING (-D at configure time): the log (Options > Log Settings) in an otherwise normal Release build, for test builds
+#if !defined(QT_NO_DEBUG) || defined(QSSTV_FORCE_LOGGING)
 #define ENABLELOGGING
 #define ENABLEAUX
 #endif
