@@ -30,6 +30,7 @@
 #include "xmlinterface.h"
 #include <QSettings>
 #include <QMessageBox>
+#include <QLineEdit>
 
 
 rigConfig::rigConfig(QWidget *parent) : baseConfig(parent),  ui(new Ui::rigConfig)
@@ -37,6 +38,11 @@ rigConfig::rigConfig(QWidget *parent) : baseConfig(parent),  ui(new Ui::rigConfi
   ui->setupUi(this);
   connect(ui->enableCATCheckBox,SIGNAL(clicked()),SLOT(slotEnableCAT()));
   connect(ui->enablePTTCheckBox,SIGNAL(clicked()),SLOT(slotEnablePTT()));
+  // a port chosen or typed after both boxes were ticked is checked too
+  connect(ui->serialPortComboBox,SIGNAL(activated(int)),SLOT(slotPortChanged()));
+  connect(ui->pttSerialPortComboBox,SIGNAL(activated(int)),SLOT(slotPortChanged()));
+  if(ui->serialPortComboBox->lineEdit()) connect(ui->serialPortComboBox->lineEdit(),SIGNAL(editingFinished()),SLOT(slotPortChanged()));
+  if(ui->pttSerialPortComboBox->lineEdit()) connect(ui->pttSerialPortComboBox->lineEdit(),SIGNAL(editingFinished()),SLOT(slotPortChanged()));
   connect(ui->enableXMLRPCCheckBox,SIGNAL(clicked()),SLOT(slotEnableXMLRPC()));
   connect(ui->enableCM108CheckBox,SIGNAL(clicked()),SLOT(slotEnableCM108()));
   connect(ui->cm108RescanToolButton,SIGNAL(clicked()),SLOT(slotRescanCM108()));
@@ -291,6 +297,19 @@ void rigConfig::slotEnablePTT()
       ui->enableCM108CheckBox->setChecked(false);   // one PTT interface of its own at a time
     }
   getParams();
+}
+
+// the CAT connection and the serial PTT cannot share a port, whichever of the two was changed last
+void rigConfig::slotPortChanged()
+{
+  if(ui->enableCATCheckBox->isChecked() && ui->enablePTTCheckBox->isChecked() &&
+     samePort(ui->pttSerialPortComboBox->currentText().trimmed(),ui->serialPortComboBox->currentText().trimmed()))
+    {
+      ui->enablePTTCheckBox->setChecked(false);
+      QMessageBox::critical(this,"Configuration error",
+                            "The PTT serialport must be different from the CAT serial port if both are enabled");
+      getParams();
+    }
 }
 
 void rigConfig::slotEnableCM108()

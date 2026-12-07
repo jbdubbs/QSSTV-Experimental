@@ -1282,7 +1282,9 @@ int main(int argc, char **argv)
           boxes = 0;
           rigControllerPtr->activatePTT(true);
           QTest::qWait(300);
-          check(boxes == 0 && pttProblem().isEmpty(), "a link to a device that is there opens it without a message");
+          // a pty has no RTS/DTR lines: it opens, and the keying then says the lines were refused (not "cannot be opened")
+          const QString pttOpened = pttProblem();
+          check(boxes == 0 && !pttOpened.contains("cannot be opened"), "a link to a device that is there is opened (no modal box, not 'cannot be opened')");
           rigControllerPtr->activatePTT(false);
           cp->enableSerialPTT = false;
           cp->activeRTS = false;

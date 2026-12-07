@@ -28,6 +28,7 @@
 #include "dispatcher.h"
 #include "dispatch/filedecoder.h"
 #include "supportfunctions.h"
+#include "serialports.h"
 #include "uimode.h"
 
 
@@ -72,7 +73,7 @@ rigControl::rigControl(int radioIndex)
 rigControl::~rigControl()
 {
   closeRig();
-  delete pttLines; // closes the port too, if still open
+  releaseSerialPTT();
   releaseCM108();
 }
 
@@ -112,7 +113,12 @@ bool rigControl::init()
       if(lines->open(why))
         {
           pttLines=lines;
-          setSerialPTTLines(false);
+          pttOpenPort=catParams.pttSerialPort;
+          if(!setSerialPTTLines(false,why))
+            {
+              addToLog(QString("PTT serial port %1: %2").arg(catParams.pttSerialPort,why),LOGALL);
+              releaseSerialPTT();
+            }
         }
       else
         {
@@ -494,13 +500,32 @@ bool model_Sort(const rig_caps *caps1,const rig_caps *caps2)
 // active-low (nactiveDTR/nactiveRTS) for PTT keying -- rigConfig::checkPTT() keeps each
 // pair mutually exclusive in the UI, so at most one of the two is ever set per line.
 // A line whose pair is both unset is left untouched, matching the pre-QSerialPort code.
-void rigControl::setSerialPTTLines(bool b)
+// False when the port refused a line or is not open any more (\a why says it): the lines are only as good as the port,
+// which can be unplugged, in use by something else or a port that has no such lines.
+bool rigControl::setSerialPTTLines(bool b,QString &why)
 {
-  if(catParams.activeDTR) pttLines->setDtr(b);
-  else if(catParams.nactiveDTR) pttLines->setDtr(!b);
+  if(pttLines==nullptr)
+    {
+      why="the port is not open";
+      return false;
+    }
+  bool ok=true;
+  if(catParams.activeDTR) ok=pttLines->setDtr(b);
+  else if(catParams.nactiveDTR) ok=pttLines->setDtr(!b);
 
-  if(catParams.activeRTS) pttLines->setRts(b);
-  else if(catParams.nactiveRTS) pttLines->setRts(!b);
+  if(ok)
+    {
+      if(catParams.activeRTS) ok=pttLines->setRts(b);
+      else if(catParams.nactiveRTS) ok=pttLines->setRts(!b);
+    }
+  if(!ok) why=pttLines->lastError();
+  return ok;
+}
+
+void rigControl::releaseSerialPTT()
+{
+  delete pttLines;   // closes the port too, if still open
+  pttLines=nullptr;
 }
 
 // A CM108 is keyed by a GPIO pin: the pin goes low and the device is let go of, so a program that ends or a changed setting never
@@ -548,16 +573,30 @@ void rigControl::activatePTT(bool b)
         {
           problem="Serial PTT is switched on, but no serial port is chosen.";
         }
+      else if(catParams.enableCAT && samePort(catParams.serialPort,catParams.pttSerialPort))
+        {
+          // the CAT connection holds that port; a second handle on it would fight with the radio connection
+          releaseSerialPTT();
+          problem=QString("The PTT serial port %1 is the port of the CAT connection, which already uses it. Choose another "
+                          "port for PTT, or switch Serial PTT off.").arg(catParams.pttSerialPort);
+        }
       else
         {
+          QString why;
+          if(pttLines && (!pttLines->isOpen() || pttOpenPort!=catParams.pttSerialPort)) releaseSerialPTT();   // gone, or another port now
           if(pttLines==nullptr)
             {
               serialLines *lines=serialLines::create(catParams.pttSerialPort);
-              QString why;
               if(lines->open(why))
                 {
                   pttLines=lines;
-                  setSerialPTTLines(false); // idle (PTT-off) state as soon as the port is opened
+                  pttOpenPort=catParams.pttSerialPort;
+                  if(!setSerialPTTLines(false,why)) // idle (PTT-off) state as soon as the port is opened
+                    {
+                      const QString advice=lines->advice();
+                      releaseSerialPTT();   // deletes lines
+                      problem=QString("The PTT serial port %1 did not accept the RTS/DTR lines (%2). %3").arg(catParams.pttSerialPort,why,advice);
+                    }
                 }
               else
                 {
@@ -565,7 +604,13 @@ void rigControl::activatePTT(bool b)
                   delete lines;
                 }
             }
-          if(pttLines) setSerialPTTLines(b);
+          if(pttLines && !setSerialPTTLines(b,why))
+            {
+              // an unplugged or refusing port is found again, or not, by the next transmission
+              const QString advice=pttLines->advice();
+              releaseSerialPTT();
+              problem=QString("The PTT serial port %1 did not accept the RTS/DTR lines (%2). %3").arg(catParams.pttSerialPort,why,advice);
+            }
         }
     }
   else if(catParams.enableCM108PTT)
@@ -621,6 +666,7 @@ void rigControl::activatePTT(bool b)
   else
     {
       addToLog("dispatcher: PTT deactivated",LOGDISPATCH);
+      if(!problem.isEmpty()) addToLog("dispatcher: PTT release problem: "+problem,LOGALL);   // quiet in the window, see above
     }
 }
 

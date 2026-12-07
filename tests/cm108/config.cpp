@@ -86,6 +86,45 @@ int main(int argc, char **argv)
   cfg->getParams();
   check(cp->enableCM108PTT && !cp->enableSerialPTT && !cp->enableXMLRPC, "and the parameters follow");
 
+  printf("\n== the CAT port and the serial PTT port: not the same one, whichever is changed last (#228)\n");
+  QCheckBox *cat = cfg->findChild<QCheckBox *>("enableCATCheckBox");
+  QComboBox *catPort = cfg->findChild<QComboBox *>("serialPortComboBox");
+  QComboBox *pttPort = cfg->findChild<QComboBox *>("pttSerialPortComboBox");
+  check(cat && catPort && pttPort, "(the widgets)");
+  if (!(cat && catPort && pttPort)) return 2;
+  int boxes = 0;
+  auto answerBox = [&boxes] {   // the modal box of the dialog: counted and closed
+    QWidget *w = QApplication::activeModalWidget();
+    if (w) { boxes++; w->close(); }
+  };
+  QTimer poll;
+  poll.setInterval(20);
+  QObject::connect(&poll, &QTimer::timeout, answerBox);
+  poll.start();
+  cat->setChecked(true);
+  serial->setChecked(true);
+  catPort->setEditText("/dev/qsstv-cat-port");
+  pttPort->setEditText("/dev/qsstv-ptt-port");
+  QMetaObject::invokeMethod(cfg, "slotPortChanged");
+  QTest::qWait(100);
+  check(boxes == 0 && serial->isChecked(), "two different ports: nothing to say");
+  pttPort->setEditText("/dev/qsstv-cat-port");
+  QMetaObject::invokeMethod(cfg, "slotPortChanged");
+  QTest::qWait(100);
+  check(boxes == 1 && !serial->isChecked(), "the PTT port changed to the CAT port: a box says so and serial PTT goes off");
+  serial->setChecked(true);
+  pttPort->setEditText("/dev/qsstv-ptt-port");
+  catPort->setEditText("/dev/qsstv-ptt-port");
+  QMetaObject::invokeMethod(cfg, "slotPortChanged");
+  QTest::qWait(100);
+  check(boxes == 2 && !serial->isChecked(), "the CAT port changed to the PTT port: the same");
+  cat->setChecked(false);
+  serial->setChecked(true);
+  QMetaObject::invokeMethod(cfg, "slotPortChanged");
+  QTest::qWait(100);
+  check(boxes == 2 && serial->isChecked(), "with CAT off the same port is allowed (nothing else holds it)");
+  poll.stop();
+
   printf("\n%d passed, %d failed\n", passed, failed);
   _exit(failed ? 1 : 0);
 }

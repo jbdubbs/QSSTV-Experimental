@@ -14,6 +14,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
+#include <fcntl.h>
+#include <stdlib.h>
 #define private public
 #include "sstvrx.h"
 #undef private
@@ -231,6 +233,55 @@ int main(int argc, char **argv)
   check(boxWith("PTT problem", "no serial port is chosen"), "serial PTT with no port chosen: a box says so");
   key(false);
   check(boxes().isEmpty(), "(and the release is quiet)");
+
+  // the serial PTT port is the port of the CAT connection: it is not opened (the radio connection holds it), a box says so
+  cp->enableSerialPTT = true;
+  cp->enableCAT = true;
+  cp->serialPort = "/dev/qsstv-shared-port";
+  cp->pttSerialPort = "/dev/qsstv-shared-port";
+  key(true);
+  check(boxWith("PTT problem", "port of the CAT connection") && boxWith("PTT problem", "qsstv-shared-port"),
+        "serial PTT on the port of the CAT connection: a box says so, nothing is opened");
+  key(false);
+  check(boxes().isEmpty(), "(and the release is quiet)");
+  cp->enableCAT = false;
+
+  // a pseudo terminal as the PTT port: whatever it accepts, keying up and down never crashes and the next one works again
+  {
+    int master = posix_openpt(O_RDWR | O_NOCTTY);
+    check(master >= 0 && grantpt(master) == 0 && unlockpt(master) == 0, "a pseudo terminal for the PTT port");
+    cp->pttSerialPort = QString::fromLocal8Bit(ptsname(master));
+    cp->activeRTS = true;
+    cp->activeDTR = false;
+    cp->nactiveRTS = cp->nactiveDTR = false;
+    key(true);
+    const bool firstOk = boxes().isEmpty();
+    printf("  .. pty keyed up: %s\n", firstOk ? "accepted" : qPrintable(boxes().first()->text()));
+    check(firstOk || boxWith("PTT problem", "did not accept") || boxWith("PTT problem", "cannot be opened"),
+          "a pty as PTT port: keyed, or a box that says what the port refused");
+    key(false);
+    key(true);
+    check(boxes().isEmpty() == firstOk, "keying again gives the same answer (a refusing port is opened again, not kept)");
+    // the other end goes away while the port is open (a USB adapter unplugged): no crash, a box or quiet, then a new port works
+    ::close(master);
+    QTest::qWait(100);
+    key(false);
+    key(true);
+    QTest::qWait(50);
+    key(false);
+    check(true, "the other end of the port went away while it was open: no crash");
+    master = posix_openpt(O_RDWR | O_NOCTTY);
+    grantpt(master);
+    unlockpt(master);
+    cp->pttSerialPort = QString::fromLocal8Bit(ptsname(master));   // another port in the settings: opened again
+    key(true);
+    check(boxes().isEmpty() == firstOk, "another port in the settings is opened again and answers like the first");
+    key(false);
+    ::close(master);
+  }
+  closeBoxes();
+  cp->pttSerialPort.clear();
+  cp->enableSerialPTT = false;
 
   cp->enableSerialPTT = false;
   cp->enableCAT = true;

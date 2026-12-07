@@ -28,6 +28,7 @@ public:
 public slots:
   void slotEnableCAT();
   void slotEnablePTT();
+  void slotPortChanged();
   void slotEnableCM108();
   void slotRescanCM108();
   void slotEnableXMLRPC();

@@ -88,7 +88,9 @@ private:
   serialLines *pttLines;   // the RTS and DTR of the serial PTT port, opened when it is first keyed
   QString catUsbKey;        // Android: the USB adapter whose CAT bridge Hamlib is talking through (usbportname.h), or empty
   int bridgePtt=0;          // Android: RTS or DTR of that adapter keys the radio (Hamlib has no serial port to set them on): 0 none, 1 RTS, 2 DTR
-  void setSerialPTTLines(bool b);
+  QString pttOpenPort;      // the port pttLines was opened on: another one in the settings opens it again
+  bool setSerialPTTLines(bool b,QString &why);
+  void releaseSerialPTT();
   cm108Ptt *cm108=nullptr;   // the CM108 GPIO PTT, opened when it is first keyed
   QString cm108OpenDevice;   // what it was opened with: another device or pin in the settings opens it again
   int cm108OpenGpio=0;
