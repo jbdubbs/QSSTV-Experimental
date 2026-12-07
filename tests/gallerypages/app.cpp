@@ -22,7 +22,8 @@ static void check(bool ok, const QString &what)
   _exit(failed ? 1 : 0);
 }
 
-static void settle() { for (int i = 0; i < 5; i++) { QApplication::processEvents(); QThread::msleep(5); } }
+// (deleteLater() is only run by the event loop, or by this explicit flush)
+static void settle() { for (int i = 0; i < 5; i++) { QApplication::processEvents(); QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); QThread::msleep(5); } }
 
 // the label, in window coordinates
 static QRect rectOf(QWidget *w, QWidget *top) { return QRect(w->mapTo(top, QPoint(0, 0)), w->size()); }
@@ -76,6 +77,36 @@ static void runCase(const QString &dir, int files, int cols, int rows)
   check(label->text().trimmed() == QString("Page 1 of %1").arg(pages) && label->width() == w0, "back on page 1 with the same width");
 }
 
+// Issue #227: init() runs again whenever a picture is saved or the Gallery size changes. The old label, buttons and thumbnails must
+// go away: a stale "Page N of M" under the new one looks like bold text with extra digits.
+static void runReinit(const QString &dir)
+{
+  QDir().mkpath(dir);
+  QImage img(16, 16, QImage::Format_RGB32);
+  for (int i = 0; i < 40; i++) { img.fill(QColor(i * 9 % 256, 80, 160)); img.save(QString("%1/pic%2.png").arg(dir).arg(i, 3, 10, QChar('0'))); }
+  QWidget top;
+  imageMatrix *m = new imageMatrix(&top);
+  printf("== re-init\n");
+  int rows = 2, cols = 2;
+  for (int n = 0; n < 4; n++)
+    {
+      if (n == 3) { rows = 3; cols = 2; }   // a Gallery size change
+      m->init(rows, cols, dir, imageViewer::RXIMG);
+      top.resize(511, 300);
+      top.show();
+      settle();
+    }
+  int pageLabels = 0;
+  foreach (QLabel *l, top.findChildren<QLabel *>()) if (l->text().startsWith("Page")) pageLabels++;
+  const int viewers = top.findChildren<imageViewer *>().size();
+  check(pageLabels == 1, QString("one page label after 4 init() calls (found %1)").arg(pageLabels));
+  check(top.findChildren<QToolButton *>("prevPushButton").size() == 1 && top.findChildren<QToolButton *>("nextPushButton").size() == 1
+        && top.findChildren<QToolButton *>("beginPushButton").size() == 1 && top.findChildren<QToolButton *>("endPushButton").size() == 1,
+        "one of each nav button");
+  check(viewers == rows * cols, QString("%1 thumbnails (found %2)").arg(rows * cols).arg(viewers));
+  check(top.findChildren<QLabel *>().size() == 1 + rows * cols, "no other labels left over");
+}
+
 int main(int argc, char **argv)
 {
   setvbuf(stdout, nullptr, _IOLBF, 0);
@@ -89,5 +120,6 @@ int main(int argc, char **argv)
   QApplication app(argc, argv);
   runCase(scratch + "/gal12", 12, 1, 1);    // 12 pages: 9 -> 10, "of 12"
   runCase(scratch + "/gal120", 120, 1, 1);  // 120 pages: 9 -> 10 and 99 -> 100
+  runReinit(scratch + "/galre");
   finish();
 }

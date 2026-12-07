@@ -31,10 +31,37 @@ imageMatrix::~imageMatrix()
 // if( horizontalLayout!=NULL) delete horizontalLayout;
 }
 
+// deleting a layout deletes its items but not the widgets in them: those would stay on the parent, frozen where they were, under the
+// new ones (a second "Page N of M" drawn over the first, #227). Hide and delete them, then the layout.
+static void deleteLayoutAndWidgets(QLayout *layout)
+{
+  while(QLayoutItem *item=layout->takeAt(0))
+    {
+      if(QLayout *l=item->layout())
+        {
+          deleteLayoutAndWidgets(l);   // a sub-layout is its own item: deleting it is enough
+          continue;
+        }
+      if(QWidget *w=item->widget())
+        {
+          w->hide();
+          w->deleteLater();
+        }
+      delete item;
+    }
+  delete layout;
+}
+
 void imageMatrix::setupLayout()
 {
   anchorViewer=NULL;
-  if(verticalLayout!=NULL) delete verticalLayout;
+  if(verticalLayout!=NULL)
+    {
+      deleteLayoutAndWidgets(verticalLayout);
+      verticalLayout=NULL;
+      horizontalLayout=NULL;
+      gridLayout=NULL;
+    }
   verticalLayout = new QVBoxLayout(parentPtr);
   verticalLayout->setObjectName(QString::fromUtf8("vt1"));
   verticalLayout->setSpacing(2);
