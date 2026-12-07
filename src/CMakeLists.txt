@@ -781,7 +781,9 @@ if(WIN32)
     # 64-bit installer into Program Files (CPack's template elevates via UAC and installs for all
     # users); the wizard lets the user pick another folder.
     set(CPACK_NSIS_INSTALL_ROOT "$PROGRAMFILES64")
-    set(CPACK_NSIS_DEFINES "Target amd64-unicode")
+    # InstallDirRegKey: an upgrade proposes the folder the previous install was put in (the
+    # installer writes it to this key, but CPack's template never reads it back; #231).
+    set(CPACK_NSIS_DEFINES "Target amd64-unicode\n  InstallDirRegKey HKLM 'Software\\\\QSSTV-Experimental\\\\QSSTV-Experimental' ''")
     set(CPACK_NSIS_MUI_ICON "${_ico_native}")
     set(CPACK_NSIS_MUI_UNIICON "${_ico_native}")
     set(CPACK_NSIS_INSTALLED_ICON_NAME "qsstv-experimental.exe")
