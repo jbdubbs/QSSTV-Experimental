@@ -16,6 +16,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QLabel>
 #include <QDir>
 #include <QFileInfo>
 #include <QJSEngine>
@@ -315,9 +316,9 @@ static QComboBox *box(const char *name)
   return txWidgetPtr ? txWidgetPtr->findChild<QComboBox *>(QString::fromLatin1(name)) : nullptr;
 }
 
-static QSlider *sizeSlider()
+static QSlider *qualitySlider()
 {
-  return txWidgetPtr ? txWidgetPtr->findChild<QSlider *>(QStringLiteral("sizeSlider")) : nullptr;
+  return txWidgetPtr ? txWidgetPtr->findChild<QSlider *>(QStringLiteral("qualitySlider")) : nullptr;
 }
 
 QStringList TxController::drmProfiles() const
@@ -342,14 +343,39 @@ void TxController::setDrmProfile(int index)
   poll();
 }
 
-int TxController::drmSize() const {QSlider *s=sizeSlider(); return s ? s->value() : 0;}
-int TxController::drmSizeMin() const {QSlider *s=sizeSlider(); return s ? s->minimum() : 0;}
-int TxController::drmSizeMax() const {QSlider *s=sizeSlider(); return s ? s->maximum() : 0;}
+int TxController::drmQuality() const {QSlider *s=qualitySlider(); return s ? s->value() : 0;}
+int TxController::drmQualityMax() const {return DRMQUALITYSTEPS;}
 
-void TxController::setDrmSize(int bytes)
+void TxController::setDrmQuality(int step)
 {
-  if(QSlider *s=sizeSlider()) s->setValue(qBound(s->minimum(),bytes,s->maximum()));   // the page re-encodes in the background
+  if(QSlider *s=qualitySlider()) s->setValue(qBound(s->minimum(),step,s->maximum()));   // the page re-encodes in the background
   poll();
+}
+
+QStringList TxController::drmScales() const
+{
+  QStringList l;
+  for(int i=0;i<drmScaleCount();i++) l<<QString::fromLatin1(drmScaleLabel(i));
+  return l;
+}
+
+int TxController::drmScale() const {QComboBox *b=box("scaleComboBox"); return b ? b->currentIndex() : 0;}
+bool TxController::drmScaleEnabled() const {QComboBox *b=box("scaleComboBox"); return b && b->isEnabled();}
+
+void TxController::setDrmScale(int index)
+{
+  if(QComboBox *b=box("scaleComboBox"))
+    {
+      b->setCurrentIndex(qBound(0,index,b->count()-1));
+      emit b->activated(b->currentIndex());   // what a click in the list does: the page encodes the picture again
+    }
+  poll();
+}
+
+QString TxController::drmSizeText() const
+{
+  QLabel *l=txWidgetPtr ? txWidgetPtr->findChild<QLabel *>(QStringLiteral("sizeKbLabel")) : nullptr;
+  return l ? l->text() : QString();
 }
 
 QString TxController::drmSummary() const
@@ -806,7 +832,7 @@ void TxController::poll()
       m_cachedMode=int(sstvModeIndexTx);
       emit modeChanged();
     }
-  QString sig=QString("%1|%2|%3|%4|%5").arg(drmProfile()).arg(drmSize()).arg(drmSizeMax()).arg(drmSummary()).arg(txWidgetPtr->txSeconds());
+  QString sig=QString("%1|%2|%3|%4|%5|%6|%7").arg(drmProfile()).arg(drmQuality()).arg(drmScale()).arg(drmScaleEnabled()).arg(drmSummary()).arg(txWidgetPtr->txSeconds()).arg(drmSizeText());
   for(const QVariant &o:drmOptions()) sig+="|"+QString::number(o.toMap().value("index").toInt());
   if(sig!=m_drmSignature)
     {

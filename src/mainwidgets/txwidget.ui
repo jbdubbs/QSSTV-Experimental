@@ -377,28 +377,40 @@
      <item>
       <layout class="QHBoxLayout" name="horizontalLayout_6">
        <item>
+        <widget class="QComboBox" name="scaleComboBox">
+         <property name="toolTip">
+          <string>Picture resolution (DRM)</string>
+         </property>
+         <item>
+          <property name="text">
+           <string>Auto</string>
+          </property>
+         </item>
+        </widget>
+       </item>
+       <item>
         <widget class="QLabel" name="sizeLabel">
          <property name="text">
-          <string>Size</string>
+          <string>Quality</string>
          </property>
         </widget>
        </item>
        <item>
-        <widget class="QSlider" name="sizeSlider">
+        <widget class="QSlider" name="qualitySlider">
          <property name="toolTip">
-          <string>Compressed picture size (DRM)</string>
+          <string>Picture quality (DRM)</string>
          </property>
          <property name="minimum">
           <number>1</number>
          </property>
          <property name="maximum">
-          <number>100000</number>
+          <number>20</number>
          </property>
          <property name="pageStep">
-          <number>10</number>
+          <number>4</number>
          </property>
          <property name="sliderPosition">
-          <number>20</number>
+          <number>10</number>
          </property>
          <property name="tracking">
           <bool>true</bool>
@@ -447,7 +459,7 @@
           <number>1</number>
          </property>
          <property name="text">
-          <string/>
+          <string>0KB</string>
          </property>
         </widget>
        </item>
@@ -463,7 +475,7 @@
           </size>
          </property>
          <property name="text">
-          <string>TextLabel</string>
+          <string>0 s</string>
          </property>
         </widget>
        </item>

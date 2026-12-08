@@ -197,28 +197,66 @@ Column {
         }
         Item {
             width: parent.width
-            height: sizeCol.implicitHeight
+            height: scaleLabel.implicitHeight + 4
+            Text { id: scaleLabel; x: 24; text: qsTr("Resolution"); color: Theme.surfaceOn; font.pixelSize: Theme.sp(16) }
+            Text {
+                anchors.right: parent.right; anchors.rightMargin: 24
+                visible: !TxController.drmScaleEnabled
+                text: qsTr("Set by the template or grid")
+                color: Theme.surfaceVariantOn; font.pixelSize: Theme.sp(14)
+            }
+        }
+        ChipScroller {
+            id: scaleChips
+            objectName: "scaleChips"
+            width: parent.width
+            enabled: TxController.drmScaleEnabled
+            opacity: enabled ? 1 : 0.4
+            Repeater {
+                model: TxController.drmScales
+                delegate: Chip {
+                    id: scaleChip
+                    required property int index
+                    required property string modelData
+                    anchors.verticalCenter: parent.verticalCenter
+                    readonly property bool selected: TxController.drmScale === index
+                    text: modelData
+                    icon: selected ? Icons.check : ""
+                    tone: selected ? "selected" : "plain"
+                    onClicked: TxController.drmScale = index
+                    onSelectedChanged: if (selected) Qt.callLater(scaleChips.reveal, scaleChip)
+                    Component.onCompleted: if (selected) Qt.callLater(scaleChips.reveal, scaleChip)
+                }
+            }
+        }
+        Item {
+            width: parent.width
+            height: qualityCol.implicitHeight
             Column {
-                id: sizeCol
+                id: qualityCol
                 x: 24
                 width: parent.width - 48
                 Item {
-                    width: parent.width; height: sizeLabel.implicitHeight + 4
-                    Text { id: sizeLabel; text: qsTr("Picture size"); color: Theme.surfaceOn; font.pixelSize: Theme.sp(16) }
+                    width: parent.width; height: qualityLabel.implicitHeight + 4
+                    Text { id: qualityLabel; text: qsTr("Quality"); color: Theme.surfaceOn; font.pixelSize: Theme.sp(16) }
                     Text {
                         anchors.right: parent.right
-                        text: qsTr("%1 bytes").arg(sizeSlider.pressed ? Math.round(sizeSlider.value) : TxController.drmSize)
+                        text: TxController.drmSizeText !== ""
+                              ? qsTr("%1 of %2  ·  %3").arg(qualitySlider.pressed ? Math.round(qualitySlider.value) : TxController.drmQuality).arg(TxController.drmQualityMax).arg(TxController.drmSizeText)
+                              : qsTr("%1 of %2").arg(qualitySlider.pressed ? Math.round(qualitySlider.value) : TxController.drmQuality).arg(TxController.drmQualityMax)
                         color: Theme.surfaceVariantOn; font.pixelSize: Theme.sp(14)
                     }
                 }
                 ThemedSlider {
-                    id: sizeSlider
+                    id: qualitySlider
+                    objectName: "qualitySlider"
                     width: parent.width
-                    from: TxController.drmSizeMin; to: Math.max(TxController.drmSizeMax, TxController.drmSizeMin + 1)
-                    stepSize: 100
-                    value: TxController.drmSize
-                    onPressedChanged: if (!pressed) TxController.drmSize = Math.round(value)   // the picture is encoded again once, when the finger lets go
-                    Accessible.name: qsTr("Picture size in bytes")
+                    from: 1; to: TxController.drmQualityMax
+                    stepSize: 1
+                    snapMode: Slider.SnapAlways
+                    value: TxController.drmQuality
+                    onPressedChanged: if (!pressed) TxController.drmQuality = Math.round(value)   // the picture is encoded again once, when the finger lets go
+                    Accessible.name: qsTr("Picture quality, 1 to %1").arg(TxController.drmQualityMax)
                 }
             }
         }

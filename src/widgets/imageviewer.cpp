@@ -1267,17 +1267,12 @@ bool imageViewer::copyToBuffer(QByteArray *ba)
   QImage cvimg;
   int fileSize=0;   // stays 0 when the encode gives nothing
   finishPendingEncode();   // a slider-driven background encode must land before its data is read
-  cvimg=displayedImage.convertToFormat(QImage::Format_RGB32);
-#if (QT_VERSION < QT_VERSION_CHECK(5,10,0))
-  int compressionRatio=round(cvimg.byteCount()/compressSize);
-#else
-  int compressionRatio=round(cvimg.sizeInBytes()/compressSize);
-#endif
   if(displayedImage.isNull())
     {
       return false;
     }
   cvimg=displayedImage.convertToFormat(QImage::Format_RGB32);
+  int compressionRatio;
 #if (QT_VERSION < QT_VERSION_CHECK(5,10,0))
   compressionRatio=cvimg.byteCount()/compressSize;
 #else
@@ -1297,9 +1292,28 @@ bool imageViewer::copyToBuffer(QByteArray *ba)
 }
 
 
+bool imageViewer::avifWanted() const
+{
+  return drmEncoding==ENCAVIF && avifWriteSupported();
+}
+
+uint  imageViewer:: setQuality(int step,int scaleDivisor,bool usesCompression)
+{
+  qualityMode=true;
+  qualityStep=drmClampStep(step);
+  scaleDiv=qMax(0,scaleDivisor);
+  return renderForCompression(usesCompression);
+}
+
 uint  imageViewer:: setSize(int tcompressSize, bool usesCompression)
 {
   compressSize=tcompressSize; //always set it
+  qualityMode=false;
+  return renderForCompression(usesCompression);
+}
+
+uint imageViewer::renderForCompression(bool usesCompression)
+{
   if(!usesCompression)
     {
       applyTemplate();
@@ -1732,37 +1746,46 @@ int imageViewer::applyTemplate()
     {
       useCompression=false;
     }
-#if (QT_VERSION < QT_VERSION_CHECK(5,10,0))
-  compRatio=((sourceImage.convertToFormat(QImage::Format_RGB32).byteCount()*3)/4)/compressSize; // first estimate without template
-#else
-  compRatio=((sourceImage.convertToFormat(QImage::Format_RGB32).sizeInBytes()*3)/4)/compressSize; // first estimate without template
-#endif
-  if (tWidth==0 && tHeight==0 && useCompression && (sourceImage.width()>1000 || sourceImage.height()>1000))
+  if(!qualityMode)
     {
-      // if this is going DRM, and its not already a small image
-      // and the size slider is set for smaller sizes
-      // we can pre-scale the image to smaller dimensions to
-      // improve the compression speed
-      // Changing the ratio makes the slider work consistently
-      // About every 50 is where the compression ratio stops
-      // making much difference to the size. It's also the point where
-      // you are losing significant detail due to compression anyway.
-      addToLog(QString("CompressionRatio=%1").arg(compRatio),LOGIMAG);
-      if (compRatio > 150) {
-
-          tWidth =sourceImage.width() / 4;
-          tHeight=sourceImage.height() / 4;
-          //          compRatio = ((compRatio - 151) * 3) + 45;
+#if (QT_VERSION < QT_VERSION_CHECK(5,10,0))
+      compRatio=((sourceImage.convertToFormat(QImage::Format_RGB32).byteCount()*3)/4)/compressSize; // first estimate without template
+#else
+      compRatio=((sourceImage.convertToFormat(QImage::Format_RGB32).sizeInBytes()*3)/4)/compressSize; // first estimate without template
+#endif
+    }
+  else compRatio=0;
+  if (tWidth==0 && tHeight==0 && useCompression)
+    {
+      // No template or grid fixes the size: the picture may be made smaller before it is compressed (faster, and at a
+      // low quality a smaller picture with fewer artifacts beats a large soft one).
+      // The resolution box says by how much. Auto Resolution (quality mode) fits the picture to about 640x480 pixels, which is
+      // what a DRM picture usually is and what goes out in a few minutes; the byte target mode decides from the compression ratio
+      // that the size asks for: about every 50 is where the ratio stops making much difference to the size, and where detail is
+      // lost to the compression anyway.
+      int div=1;
+      if(qualityMode)
+        {
+          if(scaleDiv>0) div=scaleDiv;
+          else
+            {
+              const QSize fit=drmAutoSize(sourceImage.size());
+              if(fit!=sourceImage.size())
+                {
+                  tWidth=fit.width();
+                  tHeight=fit.height();
+                }
+            }
         }
-      else if (compRatio > 100) {
-          tWidth =sourceImage.width() / 3;
-          tHeight=sourceImage.height() / 3;
-          //          compRatio -= 73;
+      else if(sourceImage.width()>1000 || sourceImage.height()>1000)
+        {
+          addToLog(QString("CompressionRatio=%1").arg(compRatio),LOGIMAG);
+          div=drmAutoDivisor(compRatio);
         }
-      else if (compRatio > 50) {
-          tWidth =sourceImage.width() / 2;
-          tHeight=sourceImage.height() / 2;
-          //          compRatio -= 38;
+      if(div>1)
+        {
+          tWidth =qMax(1,sourceImage.width() / div);
+          tHeight=qMax(1,sourceImage.height() / div);
         }
     }
 
@@ -1784,6 +1807,9 @@ int imageViewer::applyTemplate()
 #else
       byteCount=(resultImage.convertToFormat(QImage::Format_RGB32).sizeInBytes()*3)/4;
 #endif
+      // the Quality slider: the step is a number of bits per pixel, so what the picture is compressed to follows from the pixels it has now
+      // (after the resolution box); JPEG2000 aims for that as a ratio, AVIF searches the quality that fits
+      if(qualityMode) compressSize=drmBudgetBytes(qualityStep,resultImage.width()*resultImage.height());
       compRatio=byteCount/compressSize;
 
 
@@ -1803,7 +1829,8 @@ int imageViewer::applyTemplate()
       //      qDebug() << "byteCount image" << byteCount
       //               << "compRatio"  << compRatio << "filesize" << fileSize  << "ratio"   << (float)byteCount/(float)fileSize;
 
-      return finishCompression(framedSingle,compRatio,fileSize);
+      this->fileSize=finishCompression(framedSingle,compRatio,fileSize);   // what getFileSize() shows: callers such as setParam() (a dropped picture, a template) do not look at the return value
+      return this->fileSize;
     }
   else
     {
@@ -1821,7 +1848,9 @@ int imageViewer::applyTemplate()
 int imageViewer::finishCompression(bool framedSingle,int compRatio,int fileSize)
 {
   bool useOriginal=false;
-  if (!useTemplate && !imageFileName.isEmpty() && !framedSingle && !gridActive())
+  // The picture file itself goes out when it is smaller than the compressed picture (byte target mode: the repeater, --encode). With the
+  // Quality slider and the resolution box what they say is what is sent: a photo of several MB would otherwise go out as it is.
+  if (!qualityMode && !useTemplate && !imageFileName.isEmpty() && !framedSingle && !gridActive())
     {
       QFile original(imageFileName);
       if (original.open(QIODevice::ReadOnly) && (original.size() < fileSize))

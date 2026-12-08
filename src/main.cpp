@@ -439,7 +439,7 @@ int main( int argc, char ** argv )
   QCommandLineOption drmProtOpt("drm-prot","With --encode --drm: protection high or low.","level");
   QCommandLineOption drmIlvOpt("drm-interleave","With --encode --drm: short or long.","type");
   QCommandLineOption drmRsOpt("drm-rs","With --encode --drm: Reed-Solomon 0 (none) to 4.","n");
-  QCommandLineOption drmSizeOpt("drm-size","With --encode --drm: compress the picture to about this many bytes (default: the size slider setting, 5000).","bytes");
+  QCommandLineOption drmSizeOpt("drm-size","With --encode --drm: compress the picture to about this many bytes (default: the Quality and Resolution settings of the Transmit tab).","bytes");
   QCommandLineOption drmEncOpt("drm-encoding","With --encode --drm: picture codec jpeg2000 or avif (default: your TX setting).","codec");
   QCommandLineOption denoiseOpt("denoise","Headless: reduce the noise of the picture <image> (repeatable) and save the result as <name>_clean.<ext> next to it, or in --out-dir; the picture itself is not changed. "
                                 "Exit code 0: done; 2: a picture could not be read or written.","image");

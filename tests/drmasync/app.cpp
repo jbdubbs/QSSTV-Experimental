@@ -112,9 +112,9 @@ int main(int argc, char **argv)
   imageViewer *tx = txw->getImageViewerPtr();
   QComboBox *encoding = txw->findChild<QComboBox *>("drmEncodingComboBox");
   QTabWidget *txTabs = txw->findChild<QTabWidget *>("settingsTableWidget");
-  QSlider *sizeSlider = txw->findChild<QSlider *>("sizeSlider");
-  check(encoding && txTabs && sizeSlider, "the Transmit tab has the codec box, the mode tabs and the size slider");
-  if (!(encoding && txTabs && sizeSlider)) finish();
+  QSlider *qualitySlider = txw->findChild<QSlider *>("qualitySlider");
+  check(encoding && txTabs && qualitySlider, "the Transmit tab has the codec box, the mode tabs and the quality slider");
+  if (!(encoding && txTabs && qualitySlider)) finish();
   const bool avif = avifWriteSupported();
   if (!avif) printf("  (this build has no libavif: only the JPEG2000 steps run)\n");
 
@@ -133,6 +133,7 @@ int main(int argc, char **argv)
     big.save(file);
   }
   txTabs->setCurrentIndex(TRXDRM);
+  pick(txw->findChild<QComboBox *>("scaleComboBox"), 1);   // 1/1: Auto Resolution would make the 1280x960 picture 640x480, and the encode too quick to be a test
   QSignalSpy ready(tx, &imageViewer::compressionReady);
   Watchdog dog;
   qint64 callMs = 0;
@@ -152,7 +153,10 @@ int main(int argc, char **argv)
     return ended && !tx->encodePending();
   };
   const int kSlow = 250;   // ms: a switch that returns this fast did not wait for an encode
-  const int kSize = 90000;   // big enough that the 1280x960 picture is not scaled down before the encode: a real encode
+  // Quality steps at full size (the resolution box is on 1/1): the 1280x960 picture is a real encode; the data is about the bytes the step asks for (bits per pixel times pixels)
+  const int kStep = 10;
+  const auto expectBytes = [](int step) {return drmBudgetBytes(step, 1280 * 960);};
+  const int kSize = expectBytes(kStep);
 
   printf("== a big picture in DRM mode\n");
   tx->openImage(file, false, true, false, false);   // like File > Open: the viewer tells the TX tab
@@ -168,7 +172,7 @@ int main(int argc, char **argv)
       const bool ended = settled();
       check(ended && tx->compressedExt == "avif" && avifSniff(tx->compressedImageData), QString("AVIF is encoded (%1 bytes)").arg(tx->compressedImageData.size()));
     }
-  sizeSlider->setValue(kSize);
+  qualitySlider->setValue(kStep);
   settled();
   ready.clear();
   dog.reset();
@@ -180,7 +184,7 @@ int main(int argc, char **argv)
   check(dog.maxGap < kSlow, QString("the event loop was never blocked for long (%1 ms)").arg(dog.maxGap));
   ba = tx->compressedImageData;
   check(tx->compressedExt == "jp2" && isJp2(ba), QString("the data is JPEG2000 (%1 bytes)").arg(ba.size()));
-  check(ba.size() > kSize / 2 && ba.size() < kSize * 3 / 2, QString("and near the %1 bytes asked for (%2)").arg(kSize).arg(ba.size()));
+  check(ba.size() > kSize / 2 && ba.size() < kSize * 3 / 2, QString("and near the %1 bytes of step %2 (%3)").arg(kSize).arg(kStep).arg(ba.size()));
   check(!tx->displayedImage.isNull(), "the picture shows the decoded result");
 
   printf("\n== the codec box switched back and forth quickly\n");
@@ -202,29 +206,29 @@ int main(int argc, char **argv)
     check(waitFor([&]() {return leftovers(tmp).isEmpty();}, 30000), QString("no temp file is left behind (%1)").arg(leftovers(tmp).join(" ")));
   }
 
-  printf("\n== the size slider with JPEG2000\n");
+  printf("\n== the quality slider with JPEG2000\n");
   {
     qint64 worst = 0;
     ready.clear();
-    for (int v : {50000, 60000, 70000, 80000, 100000})
+    for (int v : {11, 12, 13, 14, 15})
       {
         QElapsedTimer t;
         t.start();
-        sizeSlider->setValue(v);
+        qualitySlider->setValue(v);
         worst = qMax(worst, t.elapsed());
         QTest::qWait(30);
       }
     check(worst < kSlow, QString("no slider move waited for an encode (worst %1 ms)").arg(worst));
     check(settled(), "the encodes settle");
     ba = tx->compressedImageData;
-    check(tx->compressedExt == "jp2" && isJp2(ba) && ba.size() > 60000 && ba.size() < 150000,
-          QString("the last size wins: 100000 asked, %1 bytes").arg(ba.size()));
+    check(tx->compressedExt == "jp2" && isJp2(ba) && ba.size() > expectBytes(15) / 2 && ba.size() < expectBytes(15) * 3 / 2,
+          QString("the last step wins: step 15 is about %1 bytes, got %2").arg(expectBytes(15)).arg(ba.size()));
     check(waitFor([&]() {return leftovers(tmp).isEmpty();}, 30000), QString("no temp file is left behind (%1)").arg(leftovers(tmp).join(" ")));
   }
 
   printf("\n== the data is asked for while an encode runs (Start does this)\n");
   {
-    sizeSlider->setValue(kSize);
+    qualitySlider->setValue(kStep);
     settled();
     if (avif)
       {

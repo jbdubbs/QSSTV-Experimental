@@ -150,7 +150,8 @@ int main(int argc, char **argv)
   const bool nrBoxes = nrSmooth && nrSharpen && nrFill && nrFlat && nrTint;
   QToolButton *quality = rxw->findChild<QToolButton *>("qualityToolButton");   // Quality Enhance (exp): the panel that holds the boxes above
   QWidget *qualityPanel = rxw->findChild<QWidget *>("qualityWidget");
-  QSlider *sizeSlider = txw->findChild<QSlider *>("sizeSlider");
+  QSlider *qualitySlider = txw->findChild<QSlider *>("qualitySlider");
+  QComboBox *scaleBox = txw->findChild<QComboBox *>("scaleComboBox");
   QComboBox *interleave = txBox("drmTxInterleaveComboBox"), *protection = txBox("drmTxProtectionComboBox");
   QComboBox *robMode = txBox("drmTxModeComboBox"), *reedSolomon = txBox("drmTxReedSolomonComboBox"), *templates = txBox("templatesComboBox");
 
@@ -168,7 +169,7 @@ int main(int argc, char **argv)
   check(rxMode && sensitivity && rxFormat && autoSave && autoSlant && cleanCopy && complete, "the Receive tab has the boxes");
   check(interleave && protection && robMode && reedSolomon && templates, "the DRM tab has the other option boxes and the template box");
   if (!(mode && framing && drmFraming && grid && drmGrid && profile && qam && bandwidth && encoding && vox && cw && hybrid && useTemplate && txTabs
-        && toCall && op && rsv && lat && lon && place && cx && cy && cz && rxMode && sensitivity && rxFormat && autoSave && autoSlant && cleanCopy && complete && sizeSlider
+        && toCall && op && rsv && lat && lon && place && cx && cy && cz && rxMode && sensitivity && rxFormat && autoSave && autoSlant && cleanCopy && complete && qualitySlider && scaleBox
         && interleave && protection && robMode && reedSolomon && templates))
     finish();
   check(profile->count() >= 2 && qam->count() >= 3 && bandwidth->count() >= 3 && sensitivity->count() == 4, "(the boxes have the items the test uses)");
@@ -206,8 +207,8 @@ int main(int argc, char **argv)
       pick(reedSolomon, rsPick);
       check(templateIdx >= 0, "(the template box lists the seeded templates)");
       pick(templates, templateIdx);
-      sizeSlider->setMaximum(60000);   // the range follows the picture; there is none here
-      sizeSlider->setValue(12000);
+      qualitySlider->setValue(15);
+      pick(scaleBox, 3);   // 1/3
       // what belongs to one QSO
       toCall->setText("N0CALL");
       op->setText("Pat");
@@ -265,8 +266,8 @@ int main(int argc, char **argv)
       check(qs.value("TX/drmInterLeaver").toInt() == ilPick && qs.value("TX/drmProtection").toInt() == prPick
             && qs.value("TX/drmRobMode").toInt() == rmPick && qs.value("TX/drmReedSolomon").toInt() == rsPick, "the DRM interleaver, protection, mode and Reed-Solomon");
       check(qs.value("TX/templateName").toString() == "c", QString("the template, by its name (%1)").arg(qs.value("TX/templateName").toString()));
-      check(qs.value("TX/drmImageEncoding").toInt() == encodingPick && qs.value("TX/compressedSize").toInt() == 12000,
-            QString("the DRM encoding and size (%1 / %2, %3 / 12000)").arg(qs.value("TX/drmImageEncoding").toInt()).arg(encodingPick).arg(qs.value("TX/compressedSize").toInt()));
+      check(qs.value("TX/drmImageEncoding").toInt() == encodingPick && qs.value("TX/drmQuality").toInt() == 15 && qs.value("TX/drmScale").toInt() == 3,
+            QString("the DRM encoding, quality and resolution (%1 / %2, %3 / 15, %4 / 3)").arg(qs.value("TX/drmImageEncoding").toInt()).arg(encodingPick).arg(qs.value("TX/drmQuality").toInt()).arg(qs.value("TX/drmScale").toInt()));
       check(qs.value("TX/useVOX").toBool() && qs.value("TX/useCW").toBool() && qs.value("TX/useHybrid").toBool() && qs.value("TX/useTemplate").toBool(), "VOX, CW, Hybrid and Template");
       check(qs.value("MAIN/transmissionModeIndex").toInt() == TRXDRM, "the SSTV / DRM tab");
       check(qs.value("RX/sensitivity").toInt() == 3 && !qs.value("RX/autoSave").toBool() && qs.value("RX/autoSlantAdjust").toBool(), "the receiver: sensitivity, auto save, auto slant");
@@ -299,11 +300,11 @@ int main(int argc, char **argv)
         QString("the DRM interleaver, protection, mode and Reed-Solomon (%1 %2 %3 %4)").arg(interleave->currentIndex()).arg(protection->currentIndex()).arg(robMode->currentIndex()).arg(reedSolomon->currentIndex()));
   check(qam->currentIndex() == qamPick && bandwidth->currentIndex() == bwPick,
         QString("the DRM options are not replaced by profile 0 (QAM item %1, bandwidth item %2)").arg(qam->currentIndex()).arg(bandwidth->currentIndex()));
-  // the picture at startup is a blank placeholder: with JPEG2000 it cannot hold 12000 bytes, so the slider is held down for now
-  check(encoding->currentIndex() == encodingPick && txw->sizeWanted == 12000,
-        QString("the DRM encoding and the size that was chosen (%1, %2 / 12000)").arg(encoding->currentIndex()).arg(txw->sizeWanted));
+  // the quality and the resolution do not depend on the picture: the slider and the box show them at once
+  check(encoding->currentIndex() == encodingPick && txw->qualityStep == 15 && qualitySlider->value() == 15 && scaleBox->currentIndex() == 3,
+        QString("the DRM encoding, quality and resolution (%1, %2 / 15, slider %3, box %4 / 3)").arg(encoding->currentIndex()).arg(txw->qualityStep).arg(qualitySlider->value()).arg(scaleBox->currentIndex()));
   {
-    QImage big(640, 480, QImage::Format_RGB32);   // noise: it does not compress below the largest size
+    QImage big(640, 480, QImage::Format_RGB32);   // noise: a real encode
     quint32 r = 12345;
     for (int y = 0; y < big.height(); y++)
       for (int x = 0; x < big.width(); x++) {r = r * 1664525u + 1013904223u; big.setPixel(x, y, 0xff000000u | (r >> 8));}
@@ -312,8 +313,8 @@ int main(int argc, char **argv)
     big.save(bigFile);
     tx->openImage(bigFile, false, true, false, false);   // like File > Open: the viewer tells the TX tab
     QTest::qWait(3000);
-    check(txw->compressedSize == 12000 && sizeSlider->value() == 12000,
-          QString("and a picture that is large enough shows it again (%1, slider %2)").arg(txw->compressedSize).arg(sizeSlider->value()));
+    check(txw->qualityStep == 15 && qualitySlider->value() == 15 && scaleBox->currentIndex() == 3,
+          QString("and a picture does not change them (%1, slider %2, box %3)").arg(txw->qualityStep).arg(qualitySlider->value()).arg(scaleBox->currentIndex()));
   }
   check(toCall->text().isEmpty() && op->text().isEmpty() && rsv->text().isEmpty(), "To, Op and RSV are empty");
   check(lat->text().isEmpty() && lon->text().isEmpty() && place->text().isEmpty(), "Lat, Long and Place are empty");

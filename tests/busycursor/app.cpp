@@ -1,8 +1,8 @@
 // The wait cursor and startup (issue #195), in the REAL application objects, offscreen:
 //   app <scratch-dir>
-//   - starting the program (mainWindow::init, which sets up the Transmit tab and its size slider) does not ask for a wait cursor:
+//   - starting the program (mainWindow::init, which sets up the Transmit tab and its quality slider) does not ask for a wait cursor:
 //     on macOS Qt's wait cursor crashed there, once for every launch (txWidget::slotSizeApply)
-//   - after that, moving the DRM size slider re-encodes the picture and still shows the wait cursor (where the platform has one),
+//   - after that, moving the DRM quality slider re-encodes the picture and still shows the wait cursor (where the platform has one),
 //     and gives it back
 // Built and run by tests/busycursor/app.sh against an existing build-cmake tree (it links the application's object files).
 #include <QtTest>
@@ -63,10 +63,10 @@ int main(int argc, char **argv)
   check(busyCursor::timesSet() == 0, "starting the program asked for no wait cursor");
   check(QGuiApplication::overrideCursor() == nullptr, "and none is left on the screen");
 
-  QSlider *slider = txWidgetPtr->findChild<QSlider *>("sizeSlider");
-  check(slider != nullptr, "the size slider exists");
+  QSlider *slider = txWidgetPtr->findChild<QSlider *>("qualitySlider");
+  check(slider != nullptr, "the quality slider exists");
   if (!slider) finish();
-  txWidgetPtr->changeTransmissionMode(TRXDRM);   // the slider is the DRM picture size
+  txWidgetPtr->changeTransmissionMode(TRXDRM);   // the slider is the DRM picture quality
   QTest::qWait(100);
   const int before = busyCursor::timesSet();
   int target = slider->value() + 7;

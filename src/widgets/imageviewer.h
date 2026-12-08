@@ -27,6 +27,7 @@
 #include <QThread>
 #include <atomic>
 #include <memory>
+#include "drmquality.h"
 #include <QSettings>
 #include <QEvent>
 #include <QMovie>
@@ -100,7 +101,12 @@ public:
   void setEncoding(int enc) {drmEncoding=enc;}   // DRM picture codec; the caller re-applies the size afterwards
   int encoding() const {return drmEncoding;}
   //  int calcSize(int &sizeRatio);
-  uint setSize(int tcommpressSize,bool usesCompression);
+  uint setSize(int tcommpressSize,bool usesCompression);   // byte target: the repeater and --encode (JPEG2000 ratio from it, AVIF quality searched)
+  // The DRM Quality slider and the resolution box (#219): step 1..20 (utils/drmquality) and the divisor of the picture size (0 = Auto).
+  // The size follows from them. The newest of setSize() and setQuality() decides how the picture is compressed.
+  uint setQuality(int step,int scaleDivisor,bool usesCompression);
+  bool qualityModeOn() const {return qualityMode;}
+  bool resolutionFixed() const {return gridActive() || templateInUse();}   // a template or a grid sets the picture size: the resolution box has no say
   void setAsyncEncode(bool on) {asyncEncode=on;}   // setSize() runs the DRM encode (AVIF or JPEG2000) in a worker thread; compressionReady() follows
   bool encodePending() const {return encodeJob!=nullptr;}
   enum fitModeType {FITSTRETCH,FITCROP,FITFIT,FITFREE};
@@ -294,7 +300,12 @@ private:
   QPixmap withGridOverlay(const QPixmap &pm);
 
   //  double psizeRatio;
-  int compressSize;   // target size of compressed image
+  int compressSize=5000;   // target size of compressed image (the byte target; in quality mode worked out from the step and the pixels of each render)
+  bool qualityMode=false;   // compress by quality step and resolution (setQuality()) instead of a byte target
+  int qualityStep=DRMQUALITYDEFAULT;
+  int scaleDiv=0;   // 0 = Auto
+  uint renderForCompression(bool usesCompression);   // setSize() and setQuality(): render (and for DRM compress) with the settings now held
+  bool avifWanted() const;   // AVIF is the codec asked for and this build can write it
   int drmEncoding=ENCJPEG2000;
   QString compressedExt="jp2";   // extension of compressedImageData's codec
   QByteArray encodeCompressed(const QImage &rgb,QImage &decoded,int &size,int ratio);

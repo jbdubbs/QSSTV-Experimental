@@ -185,8 +185,13 @@ txWidget::txWidget(QWidget *parent) :  QWidget(parent), ui(new Ui::txWidget)
   connect(&beaconCap,&beaconCapture::failed,this,&txWidget::slotBeaconFailed);
   connect(&beaconCap,&beaconCapture::recovered,this,&txWidget::slotBeaconRecovered);
   connect(ui->binaryToolButton,SIGNAL(clicked()),this,SLOT(slotBinary()));
-  connect(ui->sizeSlider,SIGNAL(valueChanged(int)),SLOT(slotSize(int)));
-  connect(ui->sizeSlider,SIGNAL(sliderReleased()),SLOT(slotSizeReleased()));
+  ui->scaleComboBox->clear();
+  for(int i=0;i<drmScaleCount();i++) ui->scaleComboBox->addItem(i==DRMSCALEAUTO ? tr("Auto Resolution") : QString::fromLatin1(drmScaleLabel(i)));   // the box has no label of its own
+  ui->qualitySlider->setRange(1,DRMQUALITYSTEPS);
+  ui->qualitySlider->setValue(qualityStep);
+  connect(ui->qualitySlider,SIGNAL(valueChanged(int)),SLOT(slotQuality(int)));
+  connect(ui->qualitySlider,SIGNAL(sliderReleased()),SLOT(slotSizeReleased()));
+  connect(ui->scaleComboBox,SIGNAL(activated(int)),SLOT(slotScale(int)));
   sizeApplyTimer.setSingleShot(true);
   sizeApplyTimer.setInterval(100);
   connect(&sizeApplyTimer,SIGNAL(timeout()),SLOT(slotSizeApply()));
@@ -201,7 +206,6 @@ txWidget::txWidget(QWidget *parent) :  QWidget(parent), ui(new Ui::txWidget)
   connect(&notifyTimer,SIGNAL(timeout()),SLOT(slotNotifyTimeout()));
   connect(&ff,SIGNAL(listingDone(bool)),SLOT(slotListingDone(bool)));
   connect(&repeaterTxDelayTimer,SIGNAL(timeout()),SLOT(slotRepaterDelay()));
-  maxSize=0;
   notifyTimer.setSingleShot(true);
   notifyTimer.setInterval(NOTIFYCHECKINTERVAL);
   repeaterTxDelayTimer.setSingleShot(true);
@@ -210,7 +214,7 @@ txWidget::txWidget(QWidget *parent) :  QWidget(parent), ui(new Ui::txWidget)
   // workaround for performance issue on MacOS 12.x
   // idea courtesy
   // https://stackoverflow.com/questions/69890284/qslider-in-qt-misbehaves-in-new-macos-monterey-v12-0-1-any-workaround
-  ui->sizeSlider->setStyleSheet("\
+  ui->qualitySlider->setStyleSheet("\
                       QSlider::groove:horizontal {\
                           height: 8px; /* the groove expands to the size of the slider by default. by giving it a height, it has a fixed size */ \
                           background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #B1B1B1, stop:1 #c4c4c4);\
@@ -288,8 +292,8 @@ void txWidget::readSettings()
   useCW=qSettings.value("useCW",false).toBool();
   useVOX=qSettings.value("useVOX",false).toBool();
   useHybrid=qSettings.value("useHybrid",false).toBool();
-  compressedSize=qSettings.value("compressedSize",5000).toUInt();
-  sizeWanted=compressedSize;
+  qualityStep=drmClampStep(qSettings.value("drmQuality",DRMQUALITYDEFAULT).toInt());
+  scaleIndex=qBound(0,qSettings.value("drmScale",DRMSCALEAUTO).toInt(),drmScaleCount()-1);
   gridLayout=qSettings.value("gridLayout",0).toInt();
   framing=qBound(0,qSettings.value("framing",0).toInt(),3);
   drmProfileIndex=qSettings.value("drmProfile",0).toInt();
@@ -336,7 +340,8 @@ void txWidget::saveSettings()
   qSettings.setValue("drmQAM",drmParams.qam);
   qSettings.setValue("drmRobMode",drmParams.robMode);
   qSettings.setValue("drmReedSolomon",drmParams.reedSolomon);
-  qSettings.setValue("compressedSize",sizeWanted);   // not the size held down by the picture that is loaded now
+  qSettings.setValue("drmQuality",qualityStep);
+  qSettings.setValue("drmScale",scaleIndex);
   qSettings.setValue("drmImageEncoding",imageViewerPtr->encoding());
   qSettings.setValue("gridLayout",gridLayout);
   qSettings.setValue("framing",framing);
@@ -400,7 +405,8 @@ void txWidget::slotGetParams()
   getValue(imageViewerPtr->comment2,ui->yPlainTextEdit);
   getValue(imageViewerPtr->comment3,ui->zPlainTextEdit);
   slotGetTXParams();
-  getValue(compressedSize,ui->sizeSlider);
+  getValue(qualityStep,ui->qualitySlider);
+  getIndex(scaleIndex,ui->scaleComboBox);
   ui->uploadToolButton->setEnabled(useHybrid && (transmissionModeIndex!=TRXSSTV));
   if(txFunctionsPtr->getTXState()==txFunctions::TXIDLE)
     {
@@ -442,9 +448,12 @@ void txWidget::setParams()
   setIndex(drmParams.robMode,ui->drmTxModeComboBox);
   setIndex(drmParams.reedSolomon,ui->drmTxReedSolomonComboBox);
   ui->drmEncodingComboBox->setCurrentIndex(imageViewerPtr->encoding());
-  if(compressedSize<MINDRMSIZE) compressedSize=MINDRMSIZE;
-  if(compressedSize>MAXDRMSIZE) compressedSize=MAXDRMSIZE;
-  setValue(compressedSize,ui->sizeSlider);
+  {
+    QSignalBlocker qualityBlocker(ui->qualitySlider);
+    QSignalBlocker scaleBlocker(ui->scaleComboBox);
+    setValue(qualityStep,ui->qualitySlider);
+    setIndex(scaleIndex,ui->scaleComboBox);
+  }
   ui->uploadToolButton->setEnabled(useHybrid && (transmissionModeIndex!=TRXSSTV));
   ui->sstvGridComboBox->setCurrentIndex(qBound(0,gridLayout,3));
   ui->drmGridComboBox->setCurrentIndex(qBound(0,gridLayout,3));
@@ -641,10 +650,14 @@ bool txWidget::sendDrmTestImage(const drmTxParams &params,const QImage &image,ui
   useTemplate=false;
   copyProfile(params);
   if(encoding>=0) imageViewerPtr->setEncoding(encoding);
-  if(jp2Bytes>0) compressedSize=qBound((uint)MINDRMSIZE,jp2Bytes,(uint)MAXDRMSIZE);
-  // the viewer's compression target is only set by the size slider; without a window it is uninitialised and the
-  // jp2 encode of the picture then divides by garbage
-  imageViewerPtr->setSize(compressedSize,true);
+  // the viewer's compression is only set from here; without a window it has nothing and the jp2 encode of the picture
+  // divides by garbage. A size in bytes (--encode --drm-size) is a byte target, else the quality and resolution shown are used.
+  if(jp2Bytes>0)
+    {
+      byteTargetSize=qBound((uint)MINDRMSIZE,jp2Bytes,(uint)MAXDRMSIZE);
+      byteTarget=true;
+    }
+  applyCompression();
   imageViewerPtr->openImage(image);
   doTx=TXNORMAL;
   prepareTx();
@@ -939,13 +952,24 @@ void txWidget::enableButtons(bool enable)
   ui->templateCheckBox->setEnabled(enable);
   ui->templatesComboBox->setEnabled(enable);
   ui->refreshPushButton->setEnabled(enable);
-  // the size slider re-encodes the picture being transmitted: lock it during TX (DRM mode only)
+  // the quality slider and the resolution box re-encode the picture being transmitted: lock them during TX (DRM mode only)
   bool drmSize=enable && (transmissionModeIndex==TRXDRM);
   if(!drmSize) sizeApplyTimer.stop();
-  ui->sizeSlider->setEnabled(drmSize);
-  ui->sizeLabel->setEnabled(drmSize);
+  qualityLocked=!drmSize;
+  updateQualityControls();
   ui->sizeKbLabel->setEnabled(drmSize);
   ui->sizeDurationLabel->setEnabled(drmSize);
+}
+
+// The Quality slider and the resolution box follow the mode and the transmission; the box has nothing to say when a template or a grid
+// fixes the picture size.
+void txWidget::updateQualityControls()
+{
+  ui->qualitySlider->setEnabled(!qualityLocked);
+  ui->sizeLabel->setEnabled(!qualityLocked);
+  const bool fixed=imageViewerPtr->resolutionFixed();
+  ui->scaleComboBox->setEnabled(!qualityLocked && !fixed);
+  ui->scaleComboBox->setToolTip(fixed ? tr("A template or a grid sets the size") : tr("Picture resolution (DRM)"));
 }
 
 
@@ -1147,6 +1171,7 @@ void txWidget::applyTemplate()
       ui->uploadToolButton->setEnabled(useHybrid && (transmissionModeIndex!=TRXSSTV));
     }
 
+  updateQualityControls();   // a template can fix the size
   updateTxTime();
 
 }
@@ -1154,7 +1179,14 @@ void txWidget::applyTemplate()
 void txWidget::updateTxTime()
 {
   int sizeKb,seconds,minutes;
-  if(!imageViewerPtr->hasValidImage()) return;
+  if(!imageViewerPtr->hasValidImage())
+    {
+      // nothing loaded: nothing to send
+      lastTxSeconds=0;
+      ui->sizeKbLabel->setText("0KB");
+      ui->sizeDurationLabel->setText("0 s");
+      return;
+    }
   // The time follows from the compressed data, and asking for it (calcTxTime -> initDRMImage -> copyToBuffer) waits for a
   // background encode: that froze the GUI until the encode was done (#164). slotCompressionReady() calls this again.
   if(imageViewerPtr->encodePending()) return;
@@ -1344,8 +1376,8 @@ void txWidget::setSettingsTab()
         ui->hybridCheckBox->setEnabled(true);
         ui->uploadToolButton->setEnabled(useHybrid && (transmissionModeIndex!=TRXSSTV));
         ui->binaryToolButton->setEnabled(true);
-        ui->sizeLabel->setEnabled(true);
-        ui->sizeSlider->setEnabled(true);
+        qualityLocked=false;
+        updateQualityControls();
         ui->sizeKbLabel->setEnabled(true);
         ui->sizeDurationLabel->setEnabled(true);
         mainWindowPtr->setSSTVDRMPushButton(true);
@@ -1355,8 +1387,8 @@ void txWidget::setSettingsTab()
         ui->hybridCheckBox->setEnabled(false);
         ui->uploadToolButton->setEnabled(false);
         ui->binaryToolButton->setEnabled(false);
-        ui->sizeLabel->setEnabled(false);
-        ui->sizeSlider->setEnabled(false);
+        qualityLocked=true;
+        updateQualityControls();
         ui->sizeKbLabel->setEnabled(false);
         ui->sizeDurationLabel->setEnabled(false);
         ui->sizeDurationLabel->setText("-");
@@ -1367,22 +1399,52 @@ void txWidget::setSettingsTab()
 }
 
 
-void txWidget::slotSize(int fsize)
+// the Quality slider moved (also called with the value read back from the settings)
+void txWidget::slotQuality(int step)
 {
-  QString t;
-  if((sizeChanged) || (compressedSize!=(uint)fsize))
+  step=drmClampStep(step);
+  if(sizeChanged || qualityStep!=step || byteTarget)
     {
       sizeChanged=true;
-      compressedSize=fsize;
-      if(!sizeFromRange) sizeWanted=fsize;
+      byteTarget=false;
+      qualityStep=step;
       scheduleSettingsSave();
-      if(ui->sizeSlider->isSliderDown())
+      if(ui->qualitySlider->isSliderDown())
         {
           // live update while dragging; coalesce the expensive re-encode
           if(!sizeApplyTimer.isActive()) sizeApplyTimer.start();
         }
       else slotSizeApply();
     }
+}
+
+// another entry of the resolution box
+void txWidget::slotScale(int index)
+{
+  index=qBound(0,index,drmScaleCount()-1);
+  if(scaleIndex==index && !byteTarget) return;
+  scaleIndex=index;
+  byteTarget=false;
+  sizeChanged=true;
+  scheduleSettingsSave();
+  slotSizeApply();
+}
+
+// the repeater sends by a size in bytes (Configuration > Repeater), whatever the slider says; the next move of the slider or the next picture ends it
+void txWidget::useByteTarget(uint bytes)
+{
+  byteTargetSize=qBound((uint)MINDRMSIZE,bytes,(uint)MAXDRMSIZE);
+  byteTarget=true;
+  sizeChanged=true;
+  slotSizeApply();
+}
+
+// compress (DRM) or just render the picture with what the controls say, in this thread
+void txWidget::applyCompression()
+{
+  const bool drm=(transmissionModeIndex==TRXDRM);
+  if(byteTarget) imageViewerPtr->setSize(byteTargetSize,drm);
+  else imageViewerPtr->setQuality(qualityStep,drmScaleDivisor(scaleIndex),drm);
 }
 
 void txWidget::slotCompressionReady()
@@ -1401,11 +1463,11 @@ void txWidget::slotSizeApply()
 {
   if(txFunctionsPtr->txBusy()) return;   // never re-encode the picture while it is being transmitted
 
-  bool dragging=ui->sizeSlider->isSliderDown();
+  bool dragging=ui->qualitySlider->isSliderDown();
   busyCursor busy(!dragging && settingsReady);   // not while init() sets the controls up: nothing to wait for, and the window is not in use yet (#195)
   sizeChanged=false;
   imageViewerPtr->setAsyncEncode(true);   // the encode (AVIF or JPEG2000) runs in the background; compressionReady() shows the result
-  imageViewerPtr->setSize(compressedSize,transmissionModeIndex==TRXDRM);
+  applyCompression();
   imageViewerPtr->setAsyncEncode(false);
   if(!imageViewerPtr->encodePending())
     {
@@ -1505,34 +1567,12 @@ void txWidget::setProfileNames()
 
 void txWidget::slotImageChanged()
 {
-  uint temp;
   if(transmissionModeIndex==TRXDRM)
     {
-      // a near-lossless encode just to find the slider range would block the GUI for seconds (AVIF) or a good part of
-      // one (JPEG2000, issue #164): use the raw RGB size. A size above what the codec needs gives the same picture.
-      maxSize=imageViewerPtr->diplayedImageBytecount()*3/4;
-      if(maxSize>MAXDRMSIZE) maxSize=MAXDRMSIZE;
-      // the range follows the picture and would move the slider with it: that is not a choice of the user. The size
-      // that was chosen comes back as far as this picture allows (a blank placeholder at startup, or a small picture,
-      // must not lower it); slotSize() below does the one update
-      const bool wasFromRange=sizeFromRange;
-      sizeFromRange=true;
-      {
-        QSignalBlocker sliderBlocker(ui->sizeSlider);
-        ui->sizeSlider->setMaximum(maxSize);
-        ui->sizeSlider->setMinimum(MINDRMSIZE);
-        temp=qBound((uint)MINDRMSIZE,sizeWanted,(uint)MAXDRMSIZE);
-        if(temp>maxSize) temp=qMax(maxSize,(uint)MINDRMSIZE);
-        ui->sizeSlider->setValue(temp);
-      }
-      compressedSize=0;
-      slotSize(temp);
-      sizeFromRange=wasFromRange;
+      byteTarget=false;   // a new picture: the slider and the resolution box decide again (the repeater asks for its size after the picture is set)
     }
-  else
-    {
-      slotSizeApply();
-    }
+  slotSizeApply();
+  updateQualityControls();   // a template or a grid was switched on or off
   ui->uploadToolButton->setEnabled(useHybrid && (transmissionModeIndex!=TRXSSTV));
   updateTxTime();
 }
@@ -1642,7 +1682,7 @@ void txWidget::slotRepaterDelay()
   //
   // imPtr points to image to send
   doTx=TXNORMAL;
-  slotSize(repeaterImageSize*1000);
+  useByteTarget(repeaterImageSize*1000);
   prepareTx();
 }
 
@@ -1688,7 +1728,7 @@ void txWidget::slotRepeaterTimer()
       repeaterIdleImage=true;
       doTx=TXNORMAL;
       addToLog("repeater send idle image",LOGTXMAIN);
-      slotSize(repeaterImageSize*1000);
+      useByteTarget(repeaterImageSize*1000);
       prepareTx();
     }
   repeaterIndex++;

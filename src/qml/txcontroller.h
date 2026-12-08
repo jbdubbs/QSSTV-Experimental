@@ -59,9 +59,12 @@ class TxController : public QObject
   // digital (DRM)
   Q_PROPERTY(QStringList drmProfiles READ drmProfiles NOTIFY drmChanged)         //!< the saved DRM settings (Configuration > DRM), three at most
   Q_PROPERTY(int drmProfile READ drmProfile WRITE setDrmProfile NOTIFY drmChanged)
-  Q_PROPERTY(int drmSize READ drmSize WRITE setDrmSize NOTIFY drmChanged)        //!< the compressed picture, in bytes
-  Q_PROPERTY(int drmSizeMin READ drmSizeMin NOTIFY drmChanged)
-  Q_PROPERTY(int drmSizeMax READ drmSizeMax NOTIFY drmChanged)
+  Q_PROPERTY(int drmQuality READ drmQuality WRITE setDrmQuality NOTIFY drmChanged)   //!< the Quality slider, 1..drmQualityMax (#219)
+  Q_PROPERTY(int drmQualityMax READ drmQualityMax CONSTANT)
+  Q_PROPERTY(QStringList drmScales READ drmScales CONSTANT)                          //!< the resolution box: Auto, 1/1, 1/2 ...
+  Q_PROPERTY(int drmScale READ drmScale WRITE setDrmScale NOTIFY drmChanged)
+  Q_PROPERTY(bool drmScaleEnabled READ drmScaleEnabled NOTIFY drmChanged)            //!< off while a template or a grid sets the picture size
+  Q_PROPERTY(QString drmSizeText READ drmSizeText NOTIFY drmChanged)                 //!< "24KB": the compressed picture, as the page shows it
   Q_PROPERTY(QString drmSummary READ drmSummary NOTIFY drmChanged)               //!< "Mode B, 16-QAM, 2.3 kHz"
   Q_PROPERTY(int drmRevision READ drmRevision NOTIFY drmChanged)                 //!< changes whenever something of the digital settings does
 
@@ -114,10 +117,14 @@ public:
   QStringList drmProfiles() const;
   int drmProfile() const;
   void setDrmProfile(int index);
-  int drmSize() const;
-  void setDrmSize(int bytes);
-  int drmSizeMin() const;
-  int drmSizeMax() const;
+  int drmQuality() const;
+  void setDrmQuality(int step);
+  int drmQualityMax() const;
+  QStringList drmScales() const;
+  int drmScale() const;
+  void setDrmScale(int index);
+  bool drmScaleEnabled() const;
+  QString drmSizeText() const;
   QString drmSummary() const;
   int drmRevision() const {return m_drmRevision;}
   //! the choices of the digital settings: [{key, title, items:[text], index}] read from the page's own boxes

@@ -162,7 +162,8 @@ public slots:
   void slotGpsTrackingState(int state,const QString &reason);
   void slotPlaceReady(bool ok,const QString &place,const QString &reason);
   void slotPositionEdited();
-  void slotSize(int fsize);
+  void slotQuality(int step);
+  void slotScale(int index);
   void slotSizeApply();
   void slotSizeReleased();
   void slotCompressionReady();
@@ -290,10 +291,14 @@ private:
 
   imageViewer *imageViewerPtr;
   int lastTxSeconds=0;
-  uint maxSize;
-  uint compressedSize;
-  uint sizeWanted=5000;          // the size the user chose (saved as TX/compressedSize): the slider shows it, held down by the picture
-  bool sizeFromRange=false;      // the size is being moved by the range of the slider (a new picture), not by the user
+  bool qualityLocked=true;             // the Quality slider and the resolution box are off (not DRM, or a transmission is running)
+  void updateQualityControls();
+  void useByteTarget(uint bytes);
+  void applyCompression();
+  int qualityStep=DRMQUALITYDEFAULT;   // the DRM Quality slider, 1..20 (saved as TX/drmQuality)
+  int scaleIndex=DRMSCALEAUTO;         // the resolution box: Auto, 1/1, 1/2 ... (saved as TX/drmScale)
+  bool byteTarget=false;               // the repeater sends by a size in bytes; the next move of the slider or the next picture ends it
+  uint byteTargetSize=5000;
   bool sizeChanged;
   QTimer sizeApplyTimer;
   etxMode doTx;

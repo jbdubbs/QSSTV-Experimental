@@ -334,6 +334,7 @@ set(QSSTV_SOURCES
     utils/fftcalc.cpp
     utils/jp2io.cpp
     utils/avifenc.cpp
+    utils/drmquality.cpp
     utils/color.cpp
     widgets/testpatternselection.cpp
     utils/filewatcher.cpp

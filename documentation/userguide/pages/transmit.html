@@ -110,7 +110,7 @@ Like the position, the place is not remembered: the box is empty when you start 
 
 <h2 id="sstv">SSTV settings</h2>
 <p>The choices on the Transmit tab (mode, framing, grid, template, VOX, CW, Hybrid, the DRM options and the GPS button) are saved as soon as you change them and are there at the next start, even
-if the program was not closed properly. The template is remembered by its name, so adding or removing other templates does not change it. The DRM size you chose is kept too: a small picture holds the slider down only while it is loaded. What belongs to one picture or QSO is not remembered: <em>To</em>, <em>Op</em>, <em>RSV</em>, <em>Lat</em>, <em>Long</em>, <em>Place</em> and the three comment boxes.</p>
+if the program was not closed properly. The template is remembered by its name, so adding or removing other templates does not change it. The DRM Quality and Resolution you chose are kept too. What belongs to one picture or QSO is not remembered: <em>To</em>, <em>Op</em>, <em>RSV</em>, <em>Lat</em>, <em>Long</em>, <em>Place</em> and the three comment boxes.</p>
 <dl>
 <dt>Mode</dt><dd>The transmit mode. All modes are in <a href="sstv-modes.html">SSTV modes</a>.</dd>
 <dt>Framing</dt><dd>How the picture is fitted to the mode's picture size: <strong>Stretch</strong>, <strong>Crop</strong>,
@@ -146,8 +146,14 @@ cell. The same Framing and Grid controls exist on the DRM tab.</p>
 <dt>Use Template and the template list</dt><dd>Lays the picture into a template (made with the <a href="template-editor.html">template editor</a>: press <span class="ui">Edit...</span> next to the list,
  or its arrow for a new template), for example with a callsign banner. The <strong>To</strong>, <strong>Op</strong> and <strong>RSV</strong> boxes and the three large text boxes (x, y, z)
  are values for the template; <strong>Refresh</strong> applies them to the picture. The <strong>Lat</strong>, <strong>Long</strong> and <strong>Place</strong> boxes hold the station position and its city and state, see <a href="#gps">GPS position</a>.</dd>
-<dt>Size slider and size box</dt><dd>Under the picture: the size and the estimated transmit time. With DRM the slider sets the compressed picture size, and the preview
- updates while you drag it.</dd>
+<dt>Resolution, Quality, size and time</dt><dd>Under the picture. With DRM, <strong>Quality</strong> is a slider of 20 steps from the lowest picture quality to the
+ highest, and <strong>Resolution</strong> (the box to its left) makes the picture smaller before it is compressed: <em>Auto Resolution</em>, <em>1/1</em> (full size), 1/2, 1/3, 1/4, 1/6 or 1/8
+ of the width and height. The two are independent: a lower resolution gives a smaller file at the same quality. The box beside the slider shows the resulting
+ size and the estimated transmit time, and the preview shows what will be sent, updating while you drag. <em>Auto Resolution</em> leaves a picture of up to about
+ 640x480 pixels alone and shrinks a larger one (keeping its shape) to that many pixels, which is what a DRM picture usually is; choose <em>1/1</em> to keep the full size.
+ The steps of the Quality slider go up in size by about 15 % each, so most of them are in the range that goes out in under two minutes (a 640x480 picture takes about
+ 15 seconds plus 5 seconds for every kilobyte); the top steps are for a long transmission.
+ A template or a grid sets the picture size itself, and then the Resolution box is grayed out.</dd>
 </dl>
 <p>When <span class="ui">Save TX images in TX SSTV or TX DRM directory</span> is ticked in
 <a href="configuration.html#directories">Configuration &gt; Directories</a>, every picture you transmit is also stored in that directory and appears

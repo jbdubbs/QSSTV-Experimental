@@ -28,8 +28,8 @@ settings tab on the Receive and Transmit pages; DRM is the <strong>DRM</strong> 
 <li>On the <span class="ui">Transmit</span> tab choose the <strong>DRM</strong> settings tab.</li>
 <li>Load a picture (<a href="transmit.html">Transmitting</a>) and optionally set Framing and Grid.</li>
 <li>Pick a <strong>Profile</strong> or set Mode, QAM, BW, Interleave, Protection and Rs by hand.</li>
-<li>Use the <strong>size slider</strong> to choose how much the picture is compressed. The box beside it shows the size in KB and the transmit time.
- Smaller means a faster but lower-quality picture.</li>
+<li>Use the <strong>Quality</strong> slider to choose how much the picture is compressed, and the <strong>Resolution</strong> box to make it smaller before that.
+ The box beside the slider shows the size in KB and the transmit time. A lower quality or resolution means a faster but less detailed picture.</li>
 <li>Press Start transmit.</li>
 </ol>
 <figure><img src="../images/tx-drm.png" alt="The Transmit tab with the DRM settings: mode, QAM, bandwidth, interleave, protection, profile, Reed-Solomon and picture encoding" loading="lazy"><figcaption>Transmit tab, DRM settings.</figcaption></figure>
@@ -49,7 +49,7 @@ settings tab on the Receive and Transmit pages; DRM is the <strong>DRM</strong> 
 <p>A good starting point is the default profile. If the other station reports errors, move to a more robust setting (lower QAM, higher protection,
 Long interleave, or a higher Rs).</p>
 <div class="note"><p>Large pictures at 4-QAM can take many minutes. The command line option <code>--drm-size</code> (see
-<a href="command-line.html">command line</a>) and the size slider control the picture size.</p></div>
+<a href="command-line.html">command line</a>) and the Quality slider and Resolution box control the picture size.</p></div>
 
 <h2 id="wide">Wide bandwidth (4.8 kHz)</h2>
 <p>The <strong>4.8 kHz</strong> setting uses about twice as many carriers as 2.8 kHz and sends a picture roughly 1.5 to 2 times faster
@@ -67,14 +67,16 @@ existing profiles and transmissions are unchanged.</li>
 </ul>
 
 <h2 id="encoding">Image encoding</h2>
-<p>The <strong>Encoding</strong> setting chooses how the picture is compressed. The size slider works the same way for both: it is the number of bytes the picture is
-compressed to, and the preview shows exactly what will be sent.</p>
+<p>The <strong>Encoding</strong> setting chooses how the picture is compressed. The Quality slider works the same way for both: its 20 steps go up in size by about 15 % each, from 0.1 to 1.5 bits per
+pixel, and the preview shows exactly what will be sent. The picture is compressed to that many bytes (bits per pixel times the pixels it has after the Resolution box): JPEG2000 by its compression
+ratio, AVIF by trying qualities until the highest one that fits is found. So a step takes about the same time with either, and with any picture. AVIF looks better in the same number of bytes,
+and a plain picture may come out under the budget.</p>
 <ul>
 <li><strong>JPEG2000</strong> (default) gives a progressive picture: the receiver shows a preview that sharpens while the data arrives, and a partly received
 picture can still be viewed.</li>
 <li><strong>AVIF</strong> often looks cleaner than JPEG2000 at small sizes (up to roughly 20 kB), with fewer blotchy artifacts, but the gain shrinks at larger sizes
 and fine texture can look slightly smoothed. AVIF is all or nothing: there is no preview while receiving and a damaged picture cannot be shown, so consider
-Reed-Solomon (Rs) with it. Encoding takes a fraction of a second per slider change.</li>
+Reed-Solomon (Rs) with it. Encoding takes a second or two per slider change.</li>
 </ul>
 <p>The receiver needs no setting: it recognizes the format from the received data. The program reads and writes AVIF itself, so no AVIF image plugin is needed to view
 a received picture or to send one. If AVIF cannot be written on your
