@@ -21,6 +21,8 @@
 #undef protected
 #include "appglobal.h"
 #include "directoriesconfig.h"
+#include "imagematrix.h"
+#include "gallerywidget.h"
 #include "dispatcher.h"
 #include "mainwindow.h"
 #include "txfunctions.h"
@@ -210,12 +212,58 @@ int main(int argc, char **argv)
   delete md;
   v->setGrid(1, 1);
 
-  printf("\n== a file that is no picture under a picture name\n");
+  printf("\n== a broken file with a picture name, and a file that is no picture\n");
+  const QString before = v->getFilename();
+  check(!before.isEmpty() && v->hasValidImage(), "a picture is on the tab");
   md = urlsOf({bad});
-  check(dragEnter(v, md, QPoint(50, 50)), "it is taken for a picture (the suffix says so)");
+  check(dragEnter(v, md, QPoint(50, 50)), "the drag is accepted (the suffix says picture)");
   dropAt(v, md, QPoint(60, 60));
   QTest::qWait(300);
-  check(true, "no crash");
+  check(v->hasValidImage() && v->getFilename() == before, "the load fails and the TX picture is as it was");
+  bool loaderBox = false;
+  for (QWidget *w : QApplication::topLevelWidgets()) if (QMessageBox *m = qobject_cast<QMessageBox *>(w)) if (m->isVisible() && m->windowTitle() == "Image Loader" && m->text().contains("broken.png")) { loaderBox = true; m->close(); }
+  check(loaderBox, "a box says the file could not be loaded");
+  delete md;
+  check(!isPictureFile(txt) && isPictureFile(bad) && !pictureReadable(bad) && pictureReadable(red), "isPictureFile / pictureReadable tell the two apart");
+
+  printf("\n== the TX Stock page\n");
+  imageMatrix *stock = galleryWidgetPtr->findChild<imageMatrix *>("txStockMatrix");
+  check(stock != nullptr, "the TX Stock page exists");
+  if (!stock) finish();
+  stock->init(2, 3, txStockImagesPath, imageViewer::TXSTOCKTHUMB);   // as the gallery builds it
+  QWidget *page = stock->parentWidget();   // the thumbnails are laid out on the page the matrix sits on
+  auto stockFiles = [&] { return QDir(txStockImagesPath).entryList(QDir::Files, QDir::Name); };
+  for (const QString &f : stockFiles()) QFile::remove(txStockImagesPath + "/" + f);
+  auto enterStock = [&](const QMimeData *m) { QDragEnterEvent e(QPoint(20, 20), Qt::CopyAction, m, Qt::LeftButton, Qt::NoModifier); e.ignore(); QCoreApplication::sendEvent(page, &e); return e.isAccepted(); };
+  auto dropStock = [&](const QMimeData *m) { enterStock(m); QDropEvent e(QPointF(20, 20), Qt::CopyAction, m, Qt::LeftButton, Qt::NoModifier); e.ignore(); QCoreApplication::sendEvent(page, &e); return e.isAccepted(); };
+  check(page->acceptDrops(), "the page accepts drops");
+  bool thumbsAccept = false;
+  for (imageViewer *t : page->findChildren<imageViewer *>()) thumbsAccept |= t->acceptDrops();
+    check(!page->findChildren<imageViewer *>().isEmpty() && !thumbsAccept, "its thumbnails do not (the drop goes up to the page)");
+  md = urlsOf({txt});
+  check(!enterStock(md), "a text file is refused");
+  delete md; md = urlsOf({"https://example.org/a.png"});
+  check(!enterStock(md), "a web address is refused");
+  delete md; md = urlsOf({red, jpg, txt, bad});
+  check(dropStock(md), "pictures with a text file and a broken one: taken");
+  check(stockFiles() == QStringList({"red.png", "yellow.jpg"}), "the two good pictures are copied into the stock folder: " + stockFiles().join(","));
+  check(QFile::exists(red) && QFile::exists(jpg), "the originals stay where they were");
+  bool box = false;
+  for (QWidget *w : QApplication::topLevelWidgets()) if (QMessageBox *m = qobject_cast<QMessageBox *>(w)) if (m->isVisible() && m->windowTitle() == "TX Stock" && m->text().contains("broken.png")) { box = true; m->close(); }
+  check(box, "a box names the file that is not a picture");
+  check(!stockFiles().contains("broken.png") && !stockFiles().contains("notes.txt"), "and those two are not copied");
+  check(statusBarPtr->currentMessage().contains("added to TX Stock"), "the status bar says what was added");
+  check(stock->getFileList().size() == 2, "the page lists them");
+  delete md; md = urlsOf({red});
+  dropStock(md);
+  check(stockFiles().contains("red-1.png") && stockFiles().size() == 3, "the same name again: a numbered copy, nothing overwritten");
+  delete md; md = urlsOf({txStockImagesPath + "/red.png"});
+  dropStock(md);
+  check(stockFiles().size() == 3, "a file that is in the stock folder already is not copied again");
+  delete md; md = new QMimeData;
+  md->setImageData(data);
+  dropStock(md);
+  check(stockFiles().size() == 4 && !QDir(txStockImagesPath).entryList({"clipboard-*.png"}).isEmpty(), "picture data without a file is stored too");
   delete md;
 
   finish();

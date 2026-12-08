@@ -290,6 +290,8 @@ bool  imageViewer::processImageDisplay(bool success,bool showMessage,bool fromCa
           stmb= new displayMBoxEvent("Image Loader",QString("Unable to load image:\n%1").arg(tempFilename));
           QApplication::postEvent( dispatcherPtr, stmb );  // Qt will delete it when done
         }
+      // the TX picture stays as it was when a file cannot be loaded (a bad file dropped or chosen by mistake must not lose it)
+      if(ttype==TXIMG && validImage) return false;
       validImage=false;
       imageFileName="";
       return false;
@@ -365,7 +367,7 @@ bool  imageViewer::processImageDisplay(bool success,bool showMessage,bool fromCa
 void imageViewer::slotJp2ImageDone(bool success,bool fromCache)
 {
   cacheHit=false; // force creation of cache file
-  processImageDisplay(success,false,fromCache);
+  processImageDisplay(success,!fromCache && ttype==TXIMG,fromCache);   // a TX picture that cannot be decoded says so, as a file of another format does
   threadIm->exit(0);
 }
 
@@ -2290,32 +2292,8 @@ void imageViewer::slotPaste()
 
 // --- pictures dragged onto the TX picture (#230) ------------------------------------------------------------------
 // A file manager (Nautilus, Dolphin, Explorer, Finder) offers the files as local URLs; a browser or a viewer may offer the picture itself.
-// Remote URLs are not fetched. A file is taken when its suffix is a picture type or when the picture reader recognizes its content.
-static bool isPictureFile(const QString &path)
-{
-  const QFileInfo fi(path);
-  if(!fi.isFile()) return false;
-  static const QStringList suffixes=[]
-    {
-      QStringList l=commonImageFormats();
-      l<<"jp2"<<"j2k";
-      foreach(QByteArray fmt,QImageReader::supportedImageFormats()) l<<QString::fromLatin1(fmt).toLower();
-      return l;
-    }();
-  if(suffixes.contains(fi.suffix().toLower())) return true;
-  return !QImageReader::imageFormat(path).isEmpty();
-}
-
-static QStringList droppedPictureFiles(const QMimeData *md)
-{
-  QStringList files;
-  if(!md || !md->hasUrls()) return files;
-  foreach(QUrl u,md->urls())
-    {
-      if(u.isLocalFile() && isPictureFile(u.toLocalFile())) files<<u.toLocalFile();
-    }
-  return files;
-}
+// Remote URLs are not fetched. A file is taken when its suffix is a picture type or when the picture reader recognizes its content
+// (isPictureFile, droppedPictureFiles in supportfunctions).
 
 void imageViewer::dragEnterEvent(QDragEnterEvent *e)
 {

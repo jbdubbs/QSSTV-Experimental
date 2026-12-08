@@ -125,6 +125,7 @@ public:
   void endFreeGesture();   // the picture with the final framing, in full size (a digital one is encoded again)
   QImage freePreview(int maxSide);   // a single digital picture as the framing now is: from a smaller copy, the template over it, not encoded
   bool adjustFree(double scale,const QPointF &focus,const QPointF &shift);   // the three in one step
+  static QString saveToStock(const QImage &im);   // a picture without a file (pasted, dropped): written to the TX stock folder, returns its path (empty: not saved)
   int getFileSize(){return fileSize;}
   QString toCall;
   QString toOperator;
@@ -286,7 +287,6 @@ private:
   bool gridActive() const {return (ttype==TXIMG) && (gridCols*gridRows>1);}
   int segmentAt(const QPoint &pos);
   QRect pictureRect();   // where the picture is inside the widget (the same rectangle mapToImage() works from)
-  QString saveToStock(const QImage &im);   // a picture without a file (pasted, dropped): written to the TX stock folder, returns its path (empty: not saved)
   int dropCell=-1;   // TXIMG: while a drag is over it, the grid cell (0 without a grid) that a drop fills, else -1
   void selectSegment(int seg);
   void captureSegment(const QImage &im,const QString &fn);

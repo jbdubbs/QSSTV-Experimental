@@ -28,6 +28,9 @@
 #include <QImageReader>
 #include <QImageWriter>
 #include <QFile>
+#include <QFileInfo>
+#include <QMimeData>
+#include <QUrl>
 #include <QSet>
 #include <QToolButton>
 #include <QApplication>
@@ -357,6 +360,42 @@ unsigned long timingAnalyser::result()
 QString pictureNameFilter()
 {
   return imageNameFilter("*.templ *.qtempl *.jp2 *.j2k");
+}
+
+bool isPictureFile(const QString &path)
+{
+  const QFileInfo fi(path);
+  if(!fi.isFile()) return false;
+  static const QStringList suffixes=[]
+    {
+      QStringList l=commonImageFormats();
+      l<<"jp2"<<"j2k";
+      foreach(QByteArray fmt,QImageReader::supportedImageFormats()) l<<QString::fromLatin1(fmt).toLower();
+      return l;
+    }();
+  if(suffixes.contains(fi.suffix().toLower())) return true;
+  return !QImageReader::imageFormat(path).isEmpty();
+}
+
+bool pictureReadable(const QString &path)
+{
+  if(QImageReader(path).canRead()) return true;
+  jp2IO jp2;
+  if(jp2.check(path)) return true;
+  QFile f(path);
+  if(!f.open(QIODevice::ReadOnly)) return false;
+  return avifSniff(f.read(16));
+}
+
+QStringList droppedPictureFiles(const QMimeData *md)
+{
+  QStringList files;
+  if(!md || !md->hasUrls()) return files;
+  foreach(QUrl u,md->urls())
+    {
+      if(u.isLocalFile() && isPictureFile(u.toLocalFile())) files<<u.toLocalFile();
+    }
+  return files;
 }
 
 /*!

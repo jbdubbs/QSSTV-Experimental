@@ -17,6 +17,7 @@
 #include <QElapsedTimer>
 
 class QToolButton;
+class QMimeData;
 
 
 /** \file */
@@ -88,6 +89,12 @@ QString imageNameFilter(const QString &extra=QString());
 bool loadImageAutoRotate(QImage &im, const QString &fileName);
 bool loadImageAutoRotate(QImage &im, QIODevice *device);
 QString pictureNameFilter();
+/** a local file that looks like a picture: the suffix of a readable format (or jp2/j2k), or content the picture reader recognizes (#230) */
+bool isPictureFile(const QString &path);
+/** the file can be opened as a picture: a format Qt reads (judged by its content), JPEG 2000 or AVIF. A file cut short or damaged inside still passes, the load itself tells */
+bool pictureReadable(const QString &path);
+/** the local files of a drag or paste that look like pictures (isPictureFile), in order; web addresses are left out */
+QStringList droppedPictureFiles(const QMimeData *md);
 
 bool trash(QString filename,bool forceDelete);
 /** a warning box that stays until it is closed and holds nothing up (non-modal); the same text is shown once; GUI thread only */

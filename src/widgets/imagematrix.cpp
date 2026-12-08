@@ -7,6 +7,12 @@
 #include <QDebug>
 #include <iostream>
 #include <QMessageBox>
+#include <QMimeData>
+#include <QDragEnterEvent>
+#include <QStatusBar>
+#include "appglobal.h"
+#include "gallerywidget.h"
+#include "directoriesconfig.h"
 #include "txwidget.h"
 #include "utils/supportfunctions.h"
 
@@ -131,6 +137,12 @@ void imageMatrix::init(int numRows, int numColumns, QString dir,imageViewer::thu
   columns=numColumns;
   dirPath=dir;
   matrixType=tt;
+  if(tt==imageViewer::TXSTOCKTHUMB && parentPtr)
+    {
+      // pictures dragged from a file manager or the desktop (#230): the page the thumbnails are on takes them (the thumbnails do not, so a drop on one goes up to the page)
+      parentPtr->setAcceptDrops(true);
+      parentPtr->installEventFilter(this);
+    }
   imageViewer *imv;
   setupLayout();
   for(i=0;i<rows;i++)
@@ -333,6 +345,92 @@ void imageMatrix::displayFiles()
             }
         }
     }
+}
+
+// --- pictures dragged onto the TX Stock page (#230) ---------------------------------------------------------------
+bool imageMatrix::eventFilter(QObject *obj,QEvent *e)
+{
+  if(obj==parentPtr)
+    {
+      switch(e->type())
+        {
+        case QEvent::DragEnter: dragEnterEvent(static_cast<QDragEnterEvent *>(e)); return true;
+        case QEvent::DragMove: dragMoveEvent(static_cast<QDragMoveEvent *>(e)); return true;
+        case QEvent::DragLeave: dragLeaveEvent(static_cast<QDragLeaveEvent *>(e)); return true;
+        case QEvent::Drop: dropEvent(static_cast<QDropEvent *>(e)); return true;
+        default: break;
+        }
+    }
+  return QWidget::eventFilter(obj,e);
+}
+
+static bool dropHasPictures(const QMimeData *md)
+{
+  return md && (!droppedPictureFiles(md).isEmpty() || (!md->hasUrls() && md->hasImage()));
+}
+
+void imageMatrix::dragEnterEvent(QDragEnterEvent *e)
+{
+  if(matrixType!=imageViewer::TXSTOCKTHUMB || !dropHasPictures(e->mimeData())) {e->ignore(); return;}
+  e->acceptProposedAction();
+  if(statusBarPtr) statusBarPtr->showMessage(tr("Drop to add the pictures to TX Stock"));
+}
+
+void imageMatrix::dragMoveEvent(QDragMoveEvent *e)
+{
+  if(matrixType==imageViewer::TXSTOCKTHUMB && dropHasPictures(e->mimeData())) e->acceptProposedAction();
+  else e->ignore();
+}
+
+void imageMatrix::dragLeaveEvent(QDragLeaveEvent *e)
+{
+  if(statusBarPtr) statusBarPtr->clearMessage();
+  QWidget::dragLeaveEvent(e);
+}
+
+void imageMatrix::dropEvent(QDropEvent *e)
+{
+  if(statusBarPtr) statusBarPtr->clearMessage();
+  if(matrixType!=imageViewer::TXSTOCKTHUMB || !dropHasPictures(e->mimeData())) {e->ignore(); return;}
+  e->acceptProposedAction();
+  addDroppedPictures(e->mimeData());
+}
+
+int imageMatrix::addDroppedPictures(const QMimeData *md)
+{
+  int added=0;
+  QStringList unreadable;
+  const QDir stock(txStockImagesPath);
+  stock.mkpath(".");
+  const QStringList files=droppedPictureFiles(md);
+  foreach(QString file,files)
+    {
+      const QFileInfo src(file);
+      if(!pictureReadable(file)) {unreadable<<src.fileName(); continue;}
+      if(src.absoluteDir()==stock) continue;   // it is in the stock folder already
+      QString dst=stock.filePath(src.fileName());
+      for(int i=1;QFile::exists(dst);i++)
+        {
+          dst=stock.filePath(QString("%1-%2.%3").arg(src.completeBaseName()).arg(i).arg(src.suffix()));
+        }
+      if(QFile::copy(file,dst)) added++;
+      else {addToLog(QString("Unable to copy %1 to %2").arg(file).arg(dst),LOGIMAG); unreadable<<src.fileName();}
+    }
+  if(files.isEmpty() && md && !md->hasUrls() && md->hasImage())
+    {
+      if(!imageViewer::saveToStock(qvariant_cast<QImage>(md->imageData())).isEmpty()) added++;
+    }
+  if(added>0)
+    {
+      changed();   // the new files are the newest: the first page shows them
+      if(galleryWidgetPtr) galleryWidgetPtr->txStockImageChanged();
+      if(statusBarPtr) statusBarPtr->showMessage(tr("%n picture(s) added to TX Stock","",added),10000);
+    }
+  if(!unreadable.isEmpty())
+    {
+      showProblem(tr("TX Stock"),tr("These files could not be added, they are not pictures the program can open:\n%1").arg(unreadable.join("\n")));
+    }
+  return added;
 }
 
 void imageMatrix::changed()

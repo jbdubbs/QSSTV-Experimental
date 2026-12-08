@@ -12,6 +12,8 @@
 
 
 
+class QMimeData;
+
 class imageMatrix : public QWidget
 {
   Q_OBJECT
@@ -23,7 +25,17 @@ public:
   void changed();
   QFileInfoList getFileList(){return fileList;}
   QString getLastFile();
+  //! TX Stock only (#230): the files that were dropped on the page are copied into the stock folder; returns how many pictures were added (those unreadable are reported)
+  int addDroppedPictures(const QMimeData *md);
   void setSortFlag(QDir::SortFlags sf) {sortFlags=sf;}
+
+protected:
+  //! the thumbnails are laid out on the page this widget sits on (setupLayout), so the drops arrive there: they are passed on to the handlers below
+  bool eventFilter(QObject *obj,QEvent *e);
+  void dragEnterEvent(QDragEnterEvent *e);
+  void dragMoveEvent(QDragMoveEvent *e);
+  void dragLeaveEvent(QDragLeaveEvent *e);
+  void dropEvent(QDropEvent *e);
 
 private:
   void getList();
