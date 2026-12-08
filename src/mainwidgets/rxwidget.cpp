@@ -18,7 +18,9 @@
 #include "ui_rxwidget.h"
 #include "uimode.h"
 #include "noisereduce.h"
-#include "extviewer.h"
+#ifndef Q_OS_ANDROID
+#include "extviewer.h"   // the viewer windows are not built on Android (#215)
+#endif
 #include <QHBoxLayout>
 
 
@@ -308,7 +310,9 @@ void rxWidget::slotDenoiseStepChanged()
   getParams();
   scheduleSettingsSave();
   if(getImageViewerPtr()) getImageViewerPtr()->redenoise();
+#ifndef Q_OS_ANDROID
   extViewer::stepsChangedAll();
+#endif
 }
 
 void rxWidget::scheduleSettingsSave()
