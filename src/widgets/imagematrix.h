@@ -25,8 +25,11 @@ public:
   void changed();
   QFileInfoList getFileList(){return fileList;}
   QString getLastFile();
-  //! TX Stock only (#230): the files that were dropped on the page are copied into the stock folder; returns how many pictures were added (those unreadable are reported)
-  int addDroppedPictures(const QMimeData *md);
+  //! TX Stock and Templates only (#230): the files that were dropped on the page are added to its folder; returns how many were added (the ones that cannot be used are reported).
+  //! TX Stock takes pictures (copied), Templates takes .qtempl and .templ (copied) and MMSSTV .mtm files (converted to .qtempl)
+  int addDropped(const QMimeData *md);
+  bool takesDrops() const {return matrixType==imageViewer::TXSTOCKTHUMB || matrixType==imageViewer::TEMPLATETHUMB;}
+  bool dropIsUsable(const QMimeData *md) const;   //!< the drag carries something this page can add
   void setSortFlag(QDir::SortFlags sf) {sortFlags=sf;}
 
 protected:

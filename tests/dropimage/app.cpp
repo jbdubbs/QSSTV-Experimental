@@ -3,8 +3,8 @@
 //   - a drag of picture files (or of picture data with no file) is accepted, one of text files or a remote URL is refused
 //   - a drop on a single picture makes it the TX picture, as the Open button does
 //   - on a grid the file lands in the cell under the pointer, more files fill the cells after it, what does not fit is left out
+//   - the TX Stock page copies dropped pictures; the Templates page copies .qtempl/.templ and converts MMSSTV .mtm (needs the MMSSTV sources, QSSTV_MMSSTV_DIR)
 //   - a running transmission refuses the drop (status bar line), the picture stays
-//   - a file that is not a picture under a picture name: a message, no crash
 // Built and run by tests/dropimage/app.sh against an existing build-cmake tree (it links the application's object files).
 #include <QtTest>
 #include <QtWidgets>
@@ -23,6 +23,8 @@
 #include "directoriesconfig.h"
 #include "imagematrix.h"
 #include "gallerywidget.h"
+#include "mmsstvimport.h"
+#include "templatedoc.h"
 #include "dispatcher.h"
 #include "mainwindow.h"
 #include "txfunctions.h"
@@ -76,6 +78,13 @@ static QPoint cellCentre(imageViewer *v, int col, int row)
 {
   const QRect r = v->pictureRect();
   return QPoint(r.left() + (2 * col + 1) * r.width() / (2 * v->gridColumns()), r.top() + (2 * row + 1) * r.height() / (2 * v->gridRowCount()));
+}
+
+static bool thumbsDoNotAccept(QWidget *page)
+{
+  bool any = false;
+  for (imageViewer *t : page->findChildren<imageViewer *>()) any |= t->acceptDrops();
+  return !page->findChildren<imageViewer *>().isEmpty() && !any;
 }
 
 int main(int argc, char **argv)
@@ -264,6 +273,71 @@ int main(int argc, char **argv)
   md->setImageData(data);
   dropStock(md);
   check(stockFiles().size() == 4 && !QDir(txStockImagesPath).entryList({"clipboard-*.png"}).isEmpty(), "picture data without a file is stored too");
+  delete md;
+
+  printf("\n== the Templates page\n");
+  imageMatrix *tmpl = galleryWidgetPtr->findChild<imageMatrix *>("templateMatrix");
+  check(tmpl != nullptr, "the Templates page exists");
+  if (!tmpl) finish();
+  tmpl->init(2, 3, templatesPath, imageViewer::TEMPLATETHUMB);
+  QWidget *tpage = tmpl->parentWidget();
+  auto tFiles = [&] { return QDir(templatesPath).entryList(QDir::Files, QDir::Name); };
+  for (const QString &f : tFiles()) QFile::remove(templatesPath + "/" + f);
+  auto enterT = [&](const QMimeData *m) { QDragEnterEvent e(QPoint(20, 20), Qt::CopyAction, m, Qt::LeftButton, Qt::NoModifier); e.ignore(); QCoreApplication::sendEvent(tpage, &e); return e.isAccepted(); };
+  auto dropT = [&](const QMimeData *m) { enterT(m); QDropEvent e(QPointF(20, 20), Qt::CopyAction, m, Qt::LeftButton, Qt::NoModifier); e.ignore(); QCoreApplication::sendEvent(tpage, &e); return e.isAccepted(); };
+  auto closeBoxes = [&](const QString &title, const QString &needle) {
+    bool found = false;
+    for (QWidget *w : QApplication::topLevelWidgets()) if (QMessageBox *m = qobject_cast<QMessageBox *>(w)) if (m->isVisible() && m->windowTitle() == title && m->text().contains(needle)) { found = true; m->close(); }
+    return found; };
+  // the files: a native template made from an MMSSTV one, the legacy fixture, the real MMSSTV templates
+  const QString mtmDir = qEnvironmentVariable("QSSTV_MMSSTV_DIR", "/home/jbdubbs/projects/mmsstv-open-source");   // def1.mtm and def5.mtm of the MMSSTV sources
+  const QString mtm1 = mtmDir + "/def1.mtm", mtm5 = mtmDir + "/def5.mtm";
+  const QString legacy = qEnvironmentVariable("QSSTV_TEMPL_FIXTURE", "/home/jbdubbs/projects/qsstv-experimental/tests/template/fixtures/synthetic.templ");
+  const bool haveSamples = QFile::exists(mtm1) && QFile::exists(mtm5) && QFile::exists(legacy);
+  check(haveSamples, "the MMSSTV and legacy sample templates are there");
+  if (!haveSamples) finish();
+  const tpl::LoadResult conv = Mmsstv::loadTemplate(mtm1);
+  const QString native = dir + "/mine.qtempl";
+  check(conv.ok && tpl::saveFile(native, conv.doc), "a native template to drop");
+  const QString badT = dir + "/broken.qtempl";
+  { QFile f(badT); if (f.open(QIODevice::WriteOnly)) f.write("not a template"); }
+  const QString oldT = dir + "/old.templ";
+  QFile::copy(legacy, oldT);
+  check(thumbsDoNotAccept(tpage), "the thumbnails do not take drops (the drop goes up to the page)");
+  check(tpage->acceptDrops(), "the page accepts drops");
+  md = urlsOf({red});
+  check(!enterT(md), "a picture is refused on the Templates page");
+  delete md; md = urlsOf({txt});
+  check(!enterT(md), "so is a text file");
+  delete md; md = urlsOf({native, oldT, badT});
+  check(dropT(md), "native, legacy and a broken template: taken");
+  check(tFiles() == QStringList({"mine.qtempl", "old.templ"}), "the two good ones are copied: " + tFiles().join(","));
+  check(closeBoxes("Templates", "broken.qtempl"), "a box names the one that is no template");
+  check(statusBarPtr->currentMessage().contains("2 template"), "the status bar says how many were added");
+  check(tmpl->getFileList().size() == 2, "the page lists them");
+  delete md; md = urlsOf({native});
+  dropT(md);
+  check(tFiles().contains("mine_2.qtempl") && tFiles().size() == 3, "the same name again: mine_2.qtempl, nothing overwritten");
+  QFile::copy(native, dir + "/old.qtempl");   // a .qtempl with the base name of the legacy one
+  delete md; md = urlsOf({dir + "/old.qtempl"});
+  dropT(md);
+  check(tFiles().contains("old_2.qtempl") && !tFiles().contains("old.qtempl"), "a .qtempl whose name a .templ holds gets another name (the .templ would hide it)");
+  delete md; md = urlsOf({templatesPath + "/mine.qtempl"});
+  const int nBefore = tFiles().size();
+  dropT(md);
+  check(tFiles().size() == nBefore, "a template already in the folder is not copied again");
+  delete md; md = urlsOf({mtm1, mtm5});
+  check(dropT(md), "two MMSSTV templates: taken");
+  check(tFiles().contains("def1.qtempl") && tFiles().contains("def5.qtempl"), "they are converted to .qtempl: " + tFiles().join(","));
+  check(QFile::exists(mtm1) && QFile::exists(mtm5), "the .mtm originals are untouched");
+  check(!tFiles().filter(".mtm").size() && !QDir(templatesPath).entryList(QDir::Hidden | QDir::AllDirs | QDir::NoDotAndDotDot).filter("import").size(), "no .mtm copy and no staging folder is left behind");
+  check(closeBoxes("Templates", "MMSSTV"), "a box says they were converted and to check the layouts");
+  const tpl::LoadResult back = tpl::loadFile(templatesPath + "/def5.qtempl");
+  check(back.ok, "the converted template loads");
+  delete md; md = urlsOf({mtm1});
+  dropT(md);
+  check(tFiles().contains("def1_2.qtempl"), "an MMSSTV template again: def1_2.qtempl");
+  closeBoxes("Templates", "MMSSTV");
   delete md;
 
   finish();

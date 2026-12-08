@@ -95,6 +95,8 @@ bool isPictureFile(const QString &path);
 bool pictureReadable(const QString &path);
 /** the local files of a drag or paste that look like pictures (isPictureFile), in order; web addresses are left out */
 QStringList droppedPictureFiles(const QMimeData *md);
+/** the local files of a drag that are templates by their suffix: .qtempl, the legacy .templ and MMSSTV's .mtm (case does not matter) */
+QStringList droppedTemplateFiles(const QMimeData *md);
 
 bool trash(QString filename,bool forceDelete);
 /** a warning box that stays until it is closed and holds nothing up (non-modal); the same text is shown once; GUI thread only */

@@ -1,5 +1,6 @@
 #include "imagematrix.h"
 #include "templatedoc.h"
+#include "mmsstvimport.h"
 #include <QSet>
 #include "configparams.h"
 #include <QDir>
@@ -137,9 +138,9 @@ void imageMatrix::init(int numRows, int numColumns, QString dir,imageViewer::thu
   columns=numColumns;
   dirPath=dir;
   matrixType=tt;
-  if(tt==imageViewer::TXSTOCKTHUMB && parentPtr)
+  if((tt==imageViewer::TXSTOCKTHUMB || tt==imageViewer::TEMPLATETHUMB) && parentPtr)
     {
-      // pictures dragged from a file manager or the desktop (#230): the page the thumbnails are on takes them (the thumbnails do not, so a drop on one goes up to the page)
+      // pictures (TX Stock) or templates (Templates) dragged from a file manager or the desktop (#230): the page the thumbnails are on takes them (the thumbnails do not, so a drop on one goes up to the page)
       parentPtr->setAcceptDrops(true);
       parentPtr->installEventFilter(this);
     }
@@ -364,21 +365,27 @@ bool imageMatrix::eventFilter(QObject *obj,QEvent *e)
   return QWidget::eventFilter(obj,e);
 }
 
-static bool dropHasPictures(const QMimeData *md)
+bool imageMatrix::dropIsUsable(const QMimeData *md) const
 {
-  return md && (!droppedPictureFiles(md).isEmpty() || (!md->hasUrls() && md->hasImage()));
+  if(!md) return false;
+  if(matrixType==imageViewer::TEMPLATETHUMB) return !droppedTemplateFiles(md).isEmpty();
+  if(matrixType==imageViewer::TXSTOCKTHUMB) return !droppedPictureFiles(md).isEmpty() || (!md->hasUrls() && md->hasImage());
+  return false;
 }
 
 void imageMatrix::dragEnterEvent(QDragEnterEvent *e)
 {
-  if(matrixType!=imageViewer::TXSTOCKTHUMB || !dropHasPictures(e->mimeData())) {e->ignore(); return;}
+  if(!dropIsUsable(e->mimeData())) {e->ignore(); return;}
   e->acceptProposedAction();
-  if(statusBarPtr) statusBarPtr->showMessage(tr("Drop to add the pictures to TX Stock"));
+  if(statusBarPtr)
+    {
+      statusBarPtr->showMessage(matrixType==imageViewer::TEMPLATETHUMB ? tr("Drop to add the templates") : tr("Drop to add the pictures to TX Stock"));
+    }
 }
 
 void imageMatrix::dragMoveEvent(QDragMoveEvent *e)
 {
-  if(matrixType==imageViewer::TXSTOCKTHUMB && dropHasPictures(e->mimeData())) e->acceptProposedAction();
+  if(dropIsUsable(e->mimeData())) e->acceptProposedAction();
   else e->ignore();
 }
 
@@ -391,44 +398,112 @@ void imageMatrix::dragLeaveEvent(QDragLeaveEvent *e)
 void imageMatrix::dropEvent(QDropEvent *e)
 {
   if(statusBarPtr) statusBarPtr->clearMessage();
-  if(matrixType!=imageViewer::TXSTOCKTHUMB || !dropHasPictures(e->mimeData())) {e->ignore(); return;}
+  if(!dropIsUsable(e->mimeData())) {e->ignore(); return;}
   e->acceptProposedAction();
-  addDroppedPictures(e->mimeData());
+  addDropped(e->mimeData());
 }
 
-int imageMatrix::addDroppedPictures(const QMimeData *md)
+// a name for a template in dir: base, base_2, base_3 ... that neither a .qtempl nor a .templ holds (the gallery lists one of the two under a name,
+// the .qtempl, as importTemplates() does)
+static QString freeTemplateName(const QDir &dir,const QString &base,const QString &ext)
+{
+  for(int n=1;n<100000;n++)
+    {
+      const QString name=base+(n==1 ? QString() : QStringLiteral("_%1").arg(n));
+      bool taken=false;
+      foreach(QString e,QStringList({"qtempl","templ"}))
+        {
+          const QString f=dir.filePath(name+"."+e);
+          if(QFileInfo::exists(f) || QFileInfo(f).isSymLink()) taken=true;
+        }
+      if(!taken) return dir.filePath(name+"."+ext);
+    }
+  return QString();
+}
+
+int imageMatrix::addDropped(const QMimeData *md)
 {
   int added=0;
-  QStringList unreadable;
-  const QDir stock(txStockImagesPath);
-  stock.mkpath(".");
-  const QStringList files=droppedPictureFiles(md);
-  foreach(QString file,files)
+  QStringList problems;   // the files that could not be added, and what the conversion of MMSSTV templates warns about
+  if(matrixType==imageViewer::TXSTOCKTHUMB)
     {
-      const QFileInfo src(file);
-      if(!pictureReadable(file)) {unreadable<<src.fileName(); continue;}
-      if(src.absoluteDir()==stock) continue;   // it is in the stock folder already
-      QString dst=stock.filePath(src.fileName());
-      for(int i=1;QFile::exists(dst);i++)
+      const QDir stock(txStockImagesPath);
+      stock.mkpath(".");
+      const QStringList files=droppedPictureFiles(md);
+      foreach(QString file,files)
         {
-          dst=stock.filePath(QString("%1-%2.%3").arg(src.completeBaseName()).arg(i).arg(src.suffix()));
+          const QFileInfo src(file);
+          if(!pictureReadable(file)) {problems<<tr("%1: not a picture the program can open").arg(src.fileName()); continue;}
+          if(src.absoluteDir()==stock) continue;   // it is in the stock folder already
+          QString dst=stock.filePath(src.fileName());
+          for(int i=1;QFile::exists(dst);i++)
+            {
+              dst=stock.filePath(QString("%1-%2.%3").arg(src.completeBaseName()).arg(i).arg(src.suffix()));
+            }
+          if(QFile::copy(file,dst)) added++;
+          else {addToLog(QString("Unable to copy %1 to %2").arg(file).arg(dst),LOGIMAG); problems<<tr("%1: could not be copied").arg(src.fileName());}
         }
-      if(QFile::copy(file,dst)) added++;
-      else {addToLog(QString("Unable to copy %1 to %2").arg(file).arg(dst),LOGIMAG); unreadable<<src.fileName();}
+      if(files.isEmpty() && md && !md->hasUrls() && md->hasImage())
+        {
+          if(!imageViewer::saveToStock(qvariant_cast<QImage>(md->imageData())).isEmpty()) added++;
+        }
+      if(added>0)
+        {
+          changed();   // the new files are the newest: the first page shows them
+          if(galleryWidgetPtr) galleryWidgetPtr->txStockImageChanged();
+          if(statusBarPtr) statusBarPtr->showMessage(tr("%n picture(s) added to TX Stock","",added),10000);
+        }
+      if(!problems.isEmpty())
+        {
+          showProblem(tr("TX Stock"),tr("These files could not be added:\n%1").arg(problems.join("\n")));
+        }
     }
-  if(files.isEmpty() && md && !md->hasUrls() && md->hasImage())
+  else if(matrixType==imageViewer::TEMPLATETHUMB)
     {
-      if(!imageViewer::saveToStock(qvariant_cast<QImage>(md->imageData())).isEmpty()) added++;
-    }
-  if(added>0)
-    {
-      changed();   // the new files are the newest: the first page shows them
-      if(galleryWidgetPtr) galleryWidgetPtr->txStockImageChanged();
-      if(statusBarPtr) statusBarPtr->showMessage(tr("%n picture(s) added to TX Stock","",added),10000);
-    }
-  if(!unreadable.isEmpty())
-    {
-      showProblem(tr("TX Stock"),tr("These files could not be added, they are not pictures the program can open:\n%1").arg(unreadable.join("\n")));
+      const QDir dir(templatesPath);
+      dir.mkpath(".");
+      QStringList mmsstv;
+      foreach(QString file,droppedTemplateFiles(md))
+        {
+          const QFileInfo src(file);
+          if(src.suffix().compare("mtm",Qt::CaseInsensitive)==0) {mmsstv<<file; continue;}
+          if(src.absoluteDir()==dir) continue;   // it is in the templates folder already
+          const tpl::LoadResult lr=tpl::loadFile(file);   // the content decides, not the name
+          if(!lr.ok) {problems<<tr("%1: %2").arg(src.fileName(),lr.error); continue;}
+          const QString dst=freeTemplateName(dir,src.completeBaseName(),src.suffix().toLower());
+          if(!dst.isEmpty() && QFile::copy(file,dst)) added++;
+          else {addToLog(QString("Unable to copy %1 to %2").arg(file).arg(dst),LOGIMAG); problems<<tr("%1: could not be copied").arg(src.fileName());}
+        }
+      if(!mmsstv.isEmpty())
+        {
+          // MMSSTV templates are converted to the native format; the original stays where it is
+          int converted=0;
+          QStringList notes;
+          foreach(Mmsstv::ImportResult r,Mmsstv::importTemplates(mmsstv,templatesPath))
+            {
+              const QString name=QFileInfo(r.source).fileName();
+              if(r.target.isEmpty()) {problems<<tr("%1: %2").arg(name,r.error); continue;}
+              converted++;
+              foreach(QString w,r.warnings) notes<<tr("%1: %2").arg(name,w);
+            }
+          added+=converted;
+          if(converted>0)
+            {
+              problems<<tr("%n MMSSTV template(s) converted to .qtempl. A conversion can differ from MMSSTV: check the layouts (open them in the template editor, see Size preview) before transmitting.","",converted);
+              problems<<notes;
+            }
+        }
+      if(added>0)
+        {
+          if(galleryWidgetPtr) galleryWidgetPtr->changedMatrix(imageViewer::TEMPLATETHUMB);
+          if(txWidgetPtr) txWidgetPtr->setupTemplatesComboBox();
+          if(statusBarPtr) statusBarPtr->showMessage(tr("%n template(s) added","",added),10000);
+        }
+      // the box is for what needs a look: a file that failed, and what the conversion of an MMSSTV template changed
+      if(!problems.isEmpty())
+        {
+          showProblem(tr("Templates"),problems.join("\n"));
+        }
     }
   return added;
 }

@@ -387,6 +387,20 @@ bool pictureReadable(const QString &path)
   return avifSniff(f.read(16));
 }
 
+QStringList droppedTemplateFiles(const QMimeData *md)
+{
+  QStringList files;
+  if(!md || !md->hasUrls()) return files;
+  foreach(QUrl u,md->urls())
+    {
+      if(!u.isLocalFile()) continue;
+      const QFileInfo fi(u.toLocalFile());
+      const QString suffix=fi.suffix().toLower();
+      if(fi.isFile() && (suffix=="qtempl" || suffix=="templ" || suffix=="mtm")) files<<fi.filePath();
+    }
+  return files;
+}
+
 QStringList droppedPictureFiles(const QMimeData *md)
 {
   QStringList files;
