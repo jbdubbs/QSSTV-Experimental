@@ -54,8 +54,6 @@ class logFile
     bool reopen();
 
   private:
-    QString tmp;
-    QString tmp2;
     QFile *lf;
     QTextStream *ts;
     QFile *auxFile;
@@ -72,6 +70,7 @@ class logFile
     bool debugRef;
     bool timestamp;
     void add(QString message, short unsigned int posMask);
+    void writeLine(const QString &message, short unsigned int posMask, int count);
 };
 
 #endif

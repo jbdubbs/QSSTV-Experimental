@@ -42,12 +42,22 @@
 
 logFile::logFile() : maskBA(NUMDEBUGLEVELS,false)
 {
+  lf=nullptr;
+  ts=nullptr;
+  auxFile=nullptr;
+  auxTs=nullptr;
 #ifdef ENABLELOGGING
   lf=new QFile;
 #ifdef ENABLEAUX
   auxFile=new QFile;
 #endif
 #endif
+  // the defaults of readSettings(), which only runs after open()
+  enabled=false;
+  outputDebug=false;
+  deduplicate=true;
+  debugRef=false;
+  timestamp=false;
   logCount=0;
   savedLogEntry="";
   savedPosMask=0;
@@ -85,15 +95,21 @@ logFile::~logFile()
 void logFile::close()
 {
 #ifdef ENABLELOGGING
+  if(ts==nullptr) return; // not open, or closed already
   errorOut() << "closing logfile";
-  add("End of logfile",LOGALL);
+  add("End of logfile",LOGALL); // also writes the repeat count of the last message
   add("....,",LOGALL);
+  mutex.lock();
+  enabled=false;
   delete ts;
+  ts=nullptr;
   lf->close();
 #ifdef ENABLEAUX
   delete auxTs;
+  auxTs=nullptr;
   auxFile->close();
 #endif
+  mutex.unlock();
 #endif
 }
 
@@ -143,63 +159,58 @@ bool logFile::reopen()
 /*!
   \brief Writes to the logfile
 
-  The output is flushed after every access.Identical messages are only logged once. The count indicates the number of duplicate messages.
+  An entry is written, and flushed, the moment it arrives, so the file is complete when the program hangs or crashes (#233).
+  With deduplication on, an identical message that directly follows its twin is not written again: the number of repetitions
+  is written as one line when another message arrives (or the log is closed).
 */
 
 #ifdef ENABLELOGGING
-void logFile::add(QString message, short unsigned int posMask)
+// the caller holds the mutex
+void logFile::writeLine(const QString &message, short unsigned int posMask, int count)
 {
   QString tempStr,tempStr_qd;
+  QString elapsed=QString("%1 ").arg(timer.restart(),5);
+  QString clock=QTime::currentTime().toString("HH:mm:ss:zzz ");
+  if(posMask==LOGALL)
+    {
+      tempStr=QString("%1\t%2\tALL     \t%3\t%4\n").arg(clock).arg(elapsed).arg(count).arg(message);
+      if(timestamp) tempStr_qd=QString("%1 %2 ALL      %3 %4").arg(clock).arg(elapsed).arg(count).arg(message);
+      else  tempStr_qd=QString("ALL      %1 %2").arg(count).arg(message);
+    }
+  else
+    {
+      tempStr=QString("%1\t%2\t%3\t%4\t%5\n").arg(clock).arg(elapsed).arg(levelStr[posMask]).arg(count).arg(message);
+      if(timestamp) tempStr_qd=QString("%1 %2 %3 %4 %5").arg(clock).arg(elapsed).arg(levelStr[posMask]).arg(count).arg(message);
+      else tempStr_qd=QString("%1 %2 %3").arg(levelStr[posMask]).arg(count).arg(message);
+    }
+  *ts << tempStr;
+  ts->flush();
+  lf->flush();
+  if(outputDebug) qDebug() << tempStr_qd;
+}
+
+void logFile::add(QString message, short unsigned int posMask)
+{
   if(!(posMask==LOGALL)) // always show messages with DBALL
     {
       if (!maskBA[posMask]) return;
     }
   if (!enabled) return;
-  mutex.lock();
-  if(logCount==0)
+  QMutexLocker locker(&mutex);
+  if(ts==nullptr) return;
+  if(deduplicate && (logCount>0) && (message==savedLogEntry) && (posMask==savedPosMask))
     {
-      logCount=1;
-      savedLogEntry=message;
-      timer.restart();
-      tmp=QString("%1 ").arg(timer.elapsed(),5);
-      tmp2=QTime::currentTime().toString("HH:mm:ss:zzz ");
-      savedPosMask=posMask;
+      logCount++;
+      return;
     }
-  if ((message==savedLogEntry) &&(deduplicate)) logCount++;
-  else
+  if(logCount>1) // the previous message came again, the count is the number of repetitions
     {
-      if(!deduplicate)
-        {
-          savedLogEntry=message;
-          tmp=QString("%1 ").arg(timer.elapsed(),5);
-          tmp2 = QTime::currentTime().toString("HH:mm:ss:zzz ");
-          savedPosMask=posMask;
-        }
-      if(savedPosMask==LOGALL)
-        {
-          tempStr=QString("%1\t%2\tALL     \t%3\t%4\n").arg(tmp2).arg(tmp).arg(logCount).arg(savedLogEntry);
-          if(timestamp) tempStr_qd=QString("%1 %2 ALL      %3 %4").arg(tmp2).arg(tmp).arg(logCount).arg(savedLogEntry);
-          else  tempStr_qd=QString("ALL      %3 %4").arg(logCount).arg(savedLogEntry);
-        }
-      else
-        {
-          tempStr=QString("%1\t%2\t%3\t%4\t%5\n").arg(tmp2).arg(tmp).arg(levelStr[savedPosMask]).arg(logCount).arg(savedLogEntry);
-          if(timestamp) tempStr_qd=QString("%1 %2 %3 %4 %5").arg(tmp2).arg(tmp).arg(levelStr[savedPosMask]).arg(logCount).arg(savedLogEntry);
-          else tempStr_qd=QString("%3 %4 %5").arg(levelStr[savedPosMask]).arg(logCount).arg(savedLogEntry);
-      }
-      *ts << tempStr;
-      if(outputDebug) qDebug() << tempStr_qd;
-
-//      tmp=QString("%1 ").arg(timer.elapsed(),5);
-//      tmp2 = QTime::currentTime().toString("HH:mm:ss:zzz ");
-      timer.restart();;
-      savedLogEntry=message;
-      savedPosMask=posMask;
-      logCount=1;
+      writeLine("(previous message repeated)",savedPosMask,logCount-1);
     }
-  ts->flush();
-  lf->flush();
-  mutex.unlock();
+  writeLine(message,posMask,1);
+  savedLogEntry=message;
+  savedPosMask=posMask;
+  logCount=1;
 }
 #else
 void logFile::add(QString ,short unsigned int) {}
