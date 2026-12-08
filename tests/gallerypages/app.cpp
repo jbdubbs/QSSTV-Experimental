@@ -107,6 +107,50 @@ static void runReinit(const QString &dir)
   check(top.findChildren<QLabel *>().size() == 1 + rows * cols, "no other labels left over");
 }
 
+// Issue #234: a file removed from the folder (TX Stock / Templates are watched, the watcher calls changed()) must not send the
+// gallery back to page 1; a file added does (the newest are on the first page).
+static void runDeletePage(const QString &dir)
+{
+  QDir().mkpath(dir);
+  QImage img(16, 16, QImage::Format_RGB32);
+  for (int i = 0; i < 10; i++) { img.fill(QColor(i * 20 % 256, 80, 160)); img.save(QString("%1/pic%2.png").arg(dir).arg(i, 3, 10, QChar('0'))); }
+  QWidget top;
+  imageMatrix *m = new imageMatrix(&top);
+  m->init(1, 2, dir, imageViewer::RXIMG);   // 2 per page: 5 pages
+  top.resize(511, 300);
+  top.show();
+  settle();
+  printf("== delete keeps the page\n");
+  auto pageText = [&]() { QString t; foreach (QLabel *l, top.findChildren<QLabel *>()) if (l->text().startsWith("Page")) t = l->text().trimmed(); return t; };
+  QToolButton *next = top.findChild<QToolButton *>("nextPushButton");
+  QToolButton *end = top.findChild<QToolButton *>("endPushButton");
+  check(pageText() == "Page 1 of 5", "starts on page 1 of 5");
+  next->click(); next->click();
+  check(pageText() == "Page 3 of 5", "on page 3");
+  QFile::remove(dir + "/pic004.png");   // a file on page 3 goes
+  m->changed();
+  settle();
+  check(pageText() == "Page 3 of 5", "after a deletion (watcher path) still page 3 of 5: " + pageText());
+  QFile::remove(dir + "/pic005.png");   // 8 files left: 4 pages
+  m->changed();
+  settle();
+  check(pageText() == "Page 3 of 4", "page 3 of 4 after another deletion: " + pageText());
+  end->click();
+  check(pageText() == "Page 4 of 4", "on the last page");
+  QFile::remove(dir + "/pic008.png");
+  QFile::remove(dir + "/pic009.png");   // the last page empties
+  m->changed();
+  settle();
+  check(pageText() == "Page 3 of 3", "last page emptied: lands on the new last page: " + pageText());
+  m->changed();
+  settle();
+  check(pageText() == "Page 3 of 3", "an unchanged rescan stays on the page");
+  img.fill(Qt::red); img.save(dir + "/new.png");
+  m->changed();
+  settle();
+  check(pageText() == "Page 1 of 4", "a new file shows the first page: " + pageText());
+}
+
 int main(int argc, char **argv)
 {
   setvbuf(stdout, nullptr, _IOLBF, 0);
@@ -121,5 +165,6 @@ int main(int argc, char **argv)
   runCase(scratch + "/gal12", 12, 1, 1);    // 12 pages: 9 -> 10, "of 12"
   runCase(scratch + "/gal120", 120, 1, 1);  // 120 pages: 9 -> 10 and 99 -> 100
   runReinit(scratch + "/galre");
+  runDeletePage(scratch + "/galdel");
   finish();
 }

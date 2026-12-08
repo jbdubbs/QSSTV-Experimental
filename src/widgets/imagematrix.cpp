@@ -183,6 +183,8 @@ void imageMatrix::getList()
 {
     QDateTime listFileTime;
     QDirIterator::IteratorFlags flags = QDirIterator::NoIteratorFlags;
+    const int oldCount=fileList.count();
+    const int oldPage=currentPage;
 
     if(!fileList.isEmpty()) {
         fileList.erase(fileList.begin(), fileList.end());
@@ -219,7 +221,10 @@ void imageMatrix::getList()
     std::sort(fileList.begin(), fileList.end(), compareFile);
     numPages=ceil((double)fileList.count()/(double)(rows*columns));
     if(numPages==0) numPages=1;
-    slotBegin();
+    // new files are the newest and sit on the first page; after a deletion (or no change) the page the user was on stays (#234)
+    if(fileList.count()>oldCount) currentPage=0;
+    else currentPage=qBound(0,oldPage,numPages-1);
+    displayFiles();
 }
 
 QString imageMatrix::getLastFile()
