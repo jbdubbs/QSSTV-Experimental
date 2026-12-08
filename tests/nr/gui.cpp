@@ -4,7 +4,7 @@
 // 2. the viewer's "Clean up noise" writes <name>_clean.png in a worker thread, the picture itself is not changed, the event loop keeps running meanwhile
 // 3. "Denoise (exp)" of the Receive tab: a picture the receive tab saves (dispatcher::saveRxSSTVImage) comes with its _clean copy, which is also what the
 //    Receive tab's picture shows when it is ready; without the setting nothing of that; a new picture started meanwhile is not overwritten
-// 4. the viewer window's "Denoise (experimental)" check box shows a temporary denoised picture in the same window, writes no file, and the original is back unchecked
+// 4. the viewer window's "Denoise (settings on receive tab)" check box shows a temporary denoised picture in the same window, writes no file, and the original is back unchecked
 // Built and run by tests/nr/gui.sh against an existing build-cmake tree (it links the application's object files).
 #include <QtTest>
 #include <QtWidgets>
@@ -135,6 +135,7 @@ int main(int argc, char **argv)
   for (const QFileInfo &fi : QDir(dir).entryInfoList(QDir::Files)) if (!have.contains(fi.fileName())) fresh << fi.fileName();
   check(fresh.size() == 1 && !fresh.first().contains("_clean"), "off: a received picture is saved alone (" + fresh.join(",") + ")");
   autoCleanCopy = true;
+  rxWidgetPtr->findChild<QCheckBox *>("autoCleanCopyCheckBox")->setChecked(true);   // the steps under it only work while it is checked
   QTest::qWait(1100);   // the file name has the second in it
   have.clear();
   for (const QFileInfo &fi : QDir(dir).entryInfoList(QDir::Files)) have.insert(fi.fileName());
@@ -159,7 +160,7 @@ int main(int argc, char **argv)
     check(!cleanFile.isNull() && shown == cleanFile.convertToFormat(QImage::Format_RGB32), "and the Receive tab's picture is that denoised picture");
   }
 
-  printf("\n== the image boxes under Quality Enhance (exp) run the chain again on the picture shown\n");
+  printf("\n== the boxes under Denoise (Quality Enhance (exp)) run the chain again on the picture shown\n");
   {
     QCheckBox *smooth = rxWidgetPtr->findChild<QCheckBox *>("nrSmoothingCheckBox"), *sharpen = rxWidgetPtr->findChild<QCheckBox *>("nrEdgeSharpenCheckBox");
     QCheckBox *blanker = rxWidgetPtr->findChild<QCheckBox *>("noiseBlankerCheckBox");
@@ -224,11 +225,15 @@ int main(int argc, char **argv)
   check(v->displayedImage.pixelColor(160, 128) == QColor(10, 200, 10), "and the new picture is left alone");
 
   printf("\n== the wording\n");
-  check(rxWidgetPtr->findChild<QCheckBox *>("autoCleanCopyCheckBox")->text() == "Denoise (exp)", "the Receive tab: Denoise (exp)");
   {
+    // the boxes are in the Quality Enhance (exp) dialog, without the (exp) tag: the button on the Receive tab opens it
+    auto txt = [&](const char *n) {QCheckBox *c = rxWidgetPtr->findChild<QCheckBox *>(n); return c ? c->text() : QString("(missing)");};
+    check(txt("autoCleanCopyCheckBox") == "Denoise (image chain)" && txt("noiseBlankerCheckBox") == "Noise Blanker (audio chain)" && txt("avgPhaseCheckBox") == "Av. Phase (audio chain)",
+          "the dialog: Denoise (image chain), Noise Blanker (audio chain), Av. Phase (audio chain)");
+    check(txt("nrSmoothingCheckBox") == "Smoothing" && txt("nrEdgeSharpenCheckBox") == "Edge Sharpen" && txt("nrLineFillCheckBox") == "Line Fill"
+          && txt("nrFlatCleanCheckBox") == "Flat Clean" && txt("nrTintFixCheckBox") == "Tint Fix", "and the five steps, none with (exp)");
     QCheckBox *nb = rxWidgetPtr->findChild<QCheckBox *>("noiseBlankerCheckBox"), *ap = rxWidgetPtr->findChild<QCheckBox *>("avgPhaseCheckBox");
-    check(nb && nb->text() == "Noise Blanker (exp)" && nb->isChecked(), "the Receive tab: Noise Blanker (exp), on");
-    check(ap && ap->text() == "Av. Phase (exp)" && ap->isChecked(), "the Receive tab: Av. Phase (exp), on");
+    check(nb && nb->isChecked() && ap && ap->isChecked(), "Noise Blanker and Av. Phase are on");
   }
   check(v->denoiseAct->text() == "Denoise (&Exp)", "the menu: Denoise (Exp)");
 
@@ -239,22 +244,42 @@ int main(int argc, char **argv)
       rxWidgetPtr->hide();
     }
   {
-    // the order of the settings: Auto Slant, Autosave, Denoise (exp), Quality Enhance (exp) and its panel, Sensitivity, Mode, Default Image format
+    // the order of the settings: Auto Slant, Autosave, the Quality Enhance (exp) button, Sensitivity, Mode, Default Image format
     QGridLayout *gl = nullptr;   // the settings are in a grid layout somewhere below the tab: the one that holds the Autosave box
     QWidget *autoSaveBox = rxWidgetPtr->findChild<QWidget *>("autoSaveCheckBox");
     for (QGridLayout *l : rxWidgetPtr->findChildren<QGridLayout *>()) if (l->indexOf(autoSaveBox) >= 0) gl = l;
     auto rowOf = [&](const char *name) {QWidget *w = rxWidgetPtr->findChild<QWidget *>(name); int idx = gl ? gl->indexOf(w) : -1; int r = -1, c, rs, cs; if (idx >= 0) gl->getItemPosition(idx, &r, &c, &rs, &cs); return r;};
-    const int ra = rowOf("autoSlantAdjustCheckBox"), rb = rowOf("autoSaveCheckBox"), rc = rowOf("autoCleanCopyCheckBox"), rd = rowOf("sensitivityComboBox"), re = rowOf("sstvModeComboBox"), rf = rowOf("defaultImageFormatComboBox");
-    check(gl && ra < rb && rb + 1 == rc && rc < rd && rd < re && re < rf, QString("Denoise (exp) is just under Autosave (rows %1 %2 %3 %4 %5 %6)").arg(ra).arg(rb).arg(rc).arg(rd).arg(re).arg(rf));
-    // under it the Quality Enhance (exp) arrow and its panel: Noise Blanker, Av. Phase and the five steps of the chain, in that order
-    const int rq = rowOf("qualityToolButton"), rw = rowOf("qualityWidget");
-    check(rq == rc + 1 && rw == rc + 2 && rw < rd, QString("Quality Enhance (exp) and its panel are just under it (rows %1 %2)").arg(rq).arg(rw));
-    QWidget *panel = rxWidgetPtr->findChild<QWidget *>("qualityWidget");
+    const int ra = rowOf("autoSlantAdjustCheckBox"), rb = rowOf("autoSaveCheckBox"), rq = rowOf("qualityButton"), rd = rowOf("sensitivityComboBox"), re = rowOf("sstvModeComboBox"), rf = rowOf("defaultImageFormatComboBox");
+    check(gl && ra < rb && rb + 1 == rq && rq < rd && rd < re && re < rf, QString("the Quality Enhance (exp) row is just under Autosave (rows %1 %2 %3 %4 %5 %6)").arg(ra).arg(rb).arg(rq).arg(rd).arg(re).arg(rf));
+    QPushButton *button = rxWidgetPtr->findChild<QPushButton *>("qualityButton");
+    QDialog *dlg = rxWidgetPtr->findChild<QDialog *>("qualityDialog");
+    check(button && button->text() == "Options" && dlg && dlg->isHidden(), "it is an Options button, and the dialog is closed at first");
+    QLabel *qlabel = rxWidgetPtr->findChild<QLabel *>("qualityLabel");
+    check(qlabel && qlabel->text() == "Quality Enhance (exp)" && rowOf("qualityLabel") == rq, "with the label Quality Enhance (exp) in front, on the same row");
+    if (button && dlg) {button->click(); QTest::qWait(200);}
+    check(dlg && dlg->isVisible() && dlg->windowTitle() == "Quality Enhance (experimental)", "the button opens the dialog, titled Quality Enhance (experimental)");
+    // in the dialog: Noise Blanker, Av. Phase, Denoise, and the five steps, in that order; every box is in it, none on the tab
     QStringList order;
-    if (panel && panel->layout())
-      for (int i = 0; i < panel->layout()->count(); i++) if (QWidget *w = panel->layout()->itemAt(i)->widget()) order << w->objectName();
-    check(order == QStringList({"noiseBlankerCheckBox", "avgPhaseCheckBox", "nrSmoothingCheckBox", "nrEdgeSharpenCheckBox", "nrLineFillCheckBox", "nrFlatCleanCheckBox", "nrTintFixCheckBox"}),
-          "the panel: Noise Blanker, Av. Phase, Smoothing, Edge Sharpen, Line Fill, Flat Clean, Tint Fix (exp)");
+    if (dlg && dlg->layout())
+      for (int i = 0; i < dlg->layout()->count(); i++)
+        {
+          QLayoutItem *it = dlg->layout()->itemAt(i);
+          if (QWidget *w = it->widget()) order << w->objectName();
+          else if (it->layout() && it->layout()->count() && it->layout()->itemAt(0)->widget()) order << it->layout()->itemAt(0)->widget()->objectName();
+        }
+    order.removeAll(QString());
+    check(order.mid(0, 8) == QStringList({"noiseBlankerCheckBox", "avgPhaseCheckBox", "autoCleanCopyCheckBox", "nrSmoothingCheckBox", "nrEdgeSharpenCheckBox", "nrLineFillCheckBox", "nrFlatCleanCheckBox", "nrTintFixCheckBox"}),
+          "the dialog: Noise Blanker, Av. Phase, Denoise, Smoothing, Edge Sharpen, Line Fill, Flat Clean, Tint Fix (" + order.join(",") + ")");
+    // the steps only work while Denoise is checked
+    QCheckBox *dn = rxWidgetPtr->findChild<QCheckBox *>("autoCleanCopyCheckBox");
+    const QStringList steps = {"nrSmoothingCheckBox", "nrEdgeSharpenCheckBox", "nrLineFillCheckBox", "nrFlatCleanCheckBox", "nrTintFixCheckBox"};
+    auto stepsEnabled = [&](bool want) {for (const QString &n : steps) {QCheckBox *c = rxWidgetPtr->findChild<QCheckBox *>(n); if (!c || c->isEnabled() != want) return false;} return true;};
+    check(dn && dn->isChecked() && stepsEnabled(true), "Denoise checked: the five steps can be changed");
+    if (dn) {dn->click(); QTest::qWait(100);}
+    check(dn && !dn->isChecked() && stepsEnabled(false), "Denoise unchecked: the five steps are greyed out");
+    if (dn) {dn->click(); QTest::qWait(100);}
+    check(dn && dn->isChecked() && stepsEnabled(true), "checked again: they are back");
+    if (dlg) dlg->hide();
   }
 
   printf("\n== the viewer window\n");
@@ -266,7 +291,7 @@ int main(int argc, char **argv)
     imageViewer *iv = ev->findChild<imageViewer *>("imViewer");
     check(cb && cb->isHidden(), "the check box is not there for a picture that cannot be denoised");
     ev->setDenoisable(true);
-    check(cb && !cb->isHidden() && cb->text() == "Denoise (experimental)", "it is there for a received picture");
+    check(cb && !cb->isHidden() && cb->text() == "Denoise (settings on receive tab)", "it is there for a received picture, labeled Denoise (settings on receive tab)");
     const QImage original = *iv->getImagePtr();
     cb->setChecked(true);
     bool changed = false;

@@ -30,7 +30,7 @@
 </ol>
 <figure><img src="../images/rx-sstv.png" alt="The Receive tab showing a received picture and the SSTV settings" loading="lazy"><figcaption>The Receive tab with the SSTV settings tab selected.</figcaption></figure>
 <p>Two things help with static and weak signals before a picture is drawn; both are on by default and can be switched off on the SSTV settings tab
-(<a href="#sstv">Noise Blanker (exp) and Av. Phase (exp)</a>, under the <span class="ui">Quality Enhance (exp)</span> arrow). A <strong>noise blanker</strong> cuts bursts of static
+(<a href="#sstv">Noise Blanker (audio chain) and Av. Phase (audio chain)</a>, in the <span class="ui">Quality Enhance (exp)</span> dialog). A <strong>noise blanker</strong> cuts bursts of static
 (crackle, lightning crashes) out of the audio before the receiver's filters, which would otherwise stretch a crash of a millisecond into a streak across the line;
 steady tones, another station's sync pulses and the start code of a picture are left alone. And for most modes the picture is read from the
 <strong>tone averaged over a few samples</strong> instead of sample by sample, which makes a noisy picture about 1 dB cleaner (the Robot and black-and-white
@@ -57,25 +57,27 @@ to 5 dB cleaner in heavy static.</p>
  a few percent apart, as long as the picture starts from its VIS code. If it happens on every picture, calibrate your sound card
  (see <a href="calibration.html">Calibration</a>).</dd>
 <dt>Autosave</dt><dd>Saves the picture when it is complete.</dd>
-<dt>Denoise (exp)</dt><dd>When a picture is complete, a noise-reduced version of it is made, shown here in place of the picture you received, and saved next to it as <code>&lt;name&gt;_clean</code> (see <a href="#noise">Noise reduction</a>). The picture as received is always kept too.</dd>
-<dt>Quality Enhance (exp)</dt><dd>Click the arrow to show or hide the experimental options below it (Noise Blanker to Tint Fix). It is closed at first;
-the program remembers whether you left it open. The options work the same whether it is open or closed.</dd>
-<dt>Noise Blanker (exp)</dt><dd>On by default. Cuts bursts of static (crackle, lightning crashes) out of the audio before the receiver's filters, which would
+<dt>Quality Enhance (exp)</dt><dd>Its <span class="ui">Options</span> button opens a small dialog, <span class="ui">Quality Enhance (experimental)</span>, with the experimental receive options (the <em>exp</em> is for experimental, so the options in it do not repeat it).
+The dialog stays open beside the window, and a change works at once; <span class="ui">Close</span> hides it. It holds
+<strong>Noise Blanker (audio chain)</strong>, <strong>Av. Phase (audio chain)</strong> and <strong>Denoise (image chain)</strong>, and, under Denoise, the five steps of the noise reduction.</dd>
+<dt>Denoise (image chain)</dt><dd>When a picture is complete, a noise-reduced version of it is made, shown here in place of the picture you received, and saved next to it as <code>&lt;name&gt;_clean</code> (see <a href="#noise">Noise reduction</a>). The picture as received is always kept too.
+Off by default. The five steps below it can only be changed while Denoise is checked; they keep their choice when it is unchecked.</dd>
+<dt>Noise Blanker (audio chain)</dt><dd>On by default. Cuts bursts of static (crackle, lightning crashes) out of the audio before the receiver's filters, which would
 otherwise stretch a crash of a millisecond into a streak across the line. Steady tones, another station's sync pulses and the VIS code at the start of a picture are left
 alone. It changes nothing when there is no static. See <a href="#basic">Receiving an SSTV picture</a>.</dd>
-<dt>Av. Phase (exp)</dt><dd>On by default. Reads the picture from the tone averaged over a few samples instead of sample by sample, which makes a picture
+<dt>Av. Phase (audio chain)</dt><dd>On by default. Reads the picture from the tone averaged over a few samples instead of sample by sample, which makes a picture
 on a weak signal about 1 dB cleaner. The Robot and black-and-white modes are not affected: they choose their own filter by the noise.</dd>
-<dt>Smoothing (exp), Edge Sharpen (exp), Line Fill (exp), Flat Clean (exp), Tint Fix (exp)</dt><dd>Smoothing is off by default, the other four are on. The steps of the
+<dt>Smoothing, Edge Sharpen, Line Fill, Flat Clean, Tint Fix</dt><dd>Smoothing is off by default, the other four are on. The steps of the
 <a href="#noise">noise reduction</a> after its first network, in the order they run; turn one off to see what it does.
 <strong>Smoothing</strong> smooths the blotches the network leaves in flat areas; Edge Sharpen was trained on the smoothed picture, so turning Smoothing on can help,
 most of all on Robot pictures. <strong>Edge Sharpen</strong> sharpens real edges and text with a second network.
 <strong>Line Fill</strong> fills faded rows and thin lines the receiver did not trust from the rows above and below, and <strong>Flat Clean</strong> smooths the specks
 left in flat areas where the signal faded; both need the picture's confidence map. <strong>Tint Fix</strong> takes out the faint pink tint the network can give a white background.
-The boxes apply to every way of denoising: the Denoise (exp) box above, Denoise (Exp) in the right-click menus, the viewer window and <code>--denoise</code> on the command line.
+The five boxes apply to every way of denoising: the Denoise box above, Denoise (Exp) in the right-click menus, the viewer window and <code>--denoise</code> on the command line.
 With all five off, only the first network runs.
 When you change one of these five, a picture that is shown denoised is denoised again at once with the new choice: the Receive tab's picture
 (from the picture as received; its <code>&lt;name&gt;_clean</code> copy is saved again) and the picture in any viewer window whose Denoise box is checked.
-Noise Blanker and Av. Phase work on the sound, so they only change pictures received after you change them.</dd>
+The two <em>audio chain</em> options, Noise Blanker and Av. Phase, work on the sound, so they only change pictures received after you change them.</dd>
 <dt>Sensitivity</dt><dd>Low, Normal, High or DX. Higher is more sensitive: the receiver finds the sync pulses of a weaker signal (the higher levels take a pulse
  that sinks into the noise for part of its length, and accept it a little further from where the line grid puts it), so it starts on weaker signals, but may start on noise more often.
  At Normal, High and DX the receiver also listens for the rhythm of the sync pulses: pulses one line time apart (or two or three, when lines are missing) four times in a row start a picture of that mode,
@@ -109,17 +111,17 @@ the first one learned from the results of <a href="https://github.com/cszn/SCUNe
 It is marked experimental because it is new: always keep the picture as it was received, which the program does.</p>
 <p>There are three ways to use it:</p>
 <ul>
-<li><strong>Denoise (exp)</strong> on the Receive tab: every picture is denoised when it is complete. The cleaned picture is shown here in place of the one received (a new picture that has started in the meantime is not touched) and
+<li><strong>Denoise (image chain)</strong> in the <span class="ui">Quality Enhance (exp)</span> dialog: every picture is denoised when it is complete. The cleaned picture is shown here in place of the one received (a new picture that has started in the meantime is not touched) and
 saved next to the received one as <code>&lt;name&gt;_clean</code>.</li>
 <li><strong>Denoise (Exp)</strong> in the right-click menu of the picture on the Receive tab, or of a picture in the <a href="gallery.html">Gallery</a> (Received tab): saves the <code>&lt;name&gt;_clean</code> copy of that one picture, which shows up in the Gallery.
 On the phone it is <span class="ui">Clean up</span> in the picture viewer.</li>
-<li>The <strong>Denoise (experimental)</strong> check box at the bottom of the viewer window (right-click a received picture &gt; <span class="ui">View</span>): shows a denoised version of the picture in that window instead of the original, to see what it would do.
+<li>The <strong>Denoise (settings on receive tab)</strong> check box at the bottom of the viewer window (right-click a received picture &gt; <span class="ui">View</span>): shows a denoised version of the picture in that window instead of the original, to see what it would do. As the label says, it uses the steps chosen in <span class="ui">Quality Enhance (experimental)</span> on the Receive tab.
 This one is temporary: nothing is saved and it is gone when you close the window. Uncheck the box to see the original again.</li>
 </ul>
 <p>The picture you received is never changed. How much the networks smooth follows the noise measured in the picture: a good picture changes little (its edges get a little sharper), a very noisy one is smoothed a lot and its text and edges are kept as sharp as the signal allows.
 Fine detail in a very noisy picture cannot be brought back.</p>
 <p>While it receives, the program also measures how much each part of the picture can be trusted: how strong the signal was against the noise beside it (a fade, a weak signal) and where the
-noise blanker (<span class="ui">Noise Blanker (exp)</span>, above) cut out static. It saves this <em>confidence map</em> with every received picture, as a gray picture of the same name in a hidden folder <code>.confidence</code>
+noise blanker (<span class="ui">Noise Blanker (audio chain)</span>, above) cut out static. It saves this <em>confidence map</em> with every received picture, as a gray picture of the same name in a hidden folder <code>.confidence</code>
 next to it (white = trusted, black = not), and the noise reduction uses it: it knows which lines faded, and lines the receiver trusted much less than the lines around them
 (a deep fade, or a thin dashed line of one or two rows) are filled in from the cleaned lines above and below them, so a fade no longer leaves a band of colored speckle.
 Near text the thin lines are left as they are, because the tops and bottoms of letters look like lines too. What was in the filled lines is lost, so the fill is a smooth guess:

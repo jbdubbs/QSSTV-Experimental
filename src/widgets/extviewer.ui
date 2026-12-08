@@ -30,7 +30,7 @@
       <string>Show a noise-reduced version of this picture; it is not saved</string>
      </property>
      <property name="text">
-      <string>Denoise (experimental)</string>
+      <string>Denoise (settings on receive tab)</string>
      </property>
     </widget>
    </item>

@@ -303,10 +303,10 @@
            <property name="spacing">
             <number>1</number>
            </property>
-           <item row="7" column="2">
+           <item row="5" column="2">
             <widget class="QComboBox" name="defaultImageFormatComboBox"/>
            </item>
-           <item row="5" column="0">
+           <item row="3" column="0">
             <widget class="QLabel" name="sensitivityLabel">
              <property name="toolTip">
               <string>Sensitivity - Higher is more sensitive</string>
@@ -322,7 +322,7 @@
              </property>
             </widget>
            </item>
-           <item row="7" column="0">
+           <item row="5" column="0">
             <widget class="QLabel" name="imageFormatLabel">
              <property name="text">
               <string>Default Image format</string>
@@ -332,7 +332,7 @@
              </property>
             </widget>
            </item>
-           <item row="6" column="0">
+           <item row="4" column="0">
             <widget class="QLabel" name="modeLabel">
              <property name="text">
               <string>Mode</string>
@@ -358,205 +358,33 @@
              </property>
             </widget>
            </item>
-           <item row="2" column="0">
-            <widget class="QCheckBox" name="autoCleanCopyCheckBox">
-             <property name="toolTip">
-              <string>Show and save a noise-reduced copy of every received picture</string>
-             </property>
-             <property name="statusTip">
-              <string>When a picture is complete, show the noise-reduced version here and save it next to the picture as name_clean (the picture itself is kept)</string>
-             </property>
-             <property name="layoutDirection">
-              <enum>Qt::RightToLeft</enum>
-             </property>
-             <property name="text">
-              <string>Denoise (exp)</string>
-             </property>
-            </widget>
-           </item>
-           <item row="6" column="2">
+           <item row="4" column="2">
             <widget class="QComboBox" name="sstvModeComboBox"/>
            </item>
-           <item row="5" column="2">
+           <item row="3" column="2">
             <widget class="QComboBox" name="sensitivityComboBox"/>
            </item>
-           <item row="3" column="0" alignment="Qt::AlignRight">
-            <widget class="QToolButton" name="qualityToolButton">
-             <property name="toolTip">
-              <string>Show or hide the experimental receive options</string>
-             </property>
-             <property name="statusTip">
-              <string>Show or hide the experimental options of the receiver and the steps of Denoise</string>
-             </property>
+           <item row="2" column="0">
+            <widget class="QLabel" name="qualityLabel">
              <property name="text">
               <string>Quality Enhance (exp)</string>
              </property>
-             <property name="checkable">
-              <bool>true</bool>
-             </property>
-             <property name="autoRaise">
-              <bool>true</bool>
-             </property>
-             <property name="arrowType">
-              <enum>Qt::RightArrow</enum>
-             </property>
-             <property name="toolButtonStyle">
-              <enum>Qt::ToolButtonTextBesideIcon</enum>
+             <property name="alignment">
+              <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
              </property>
             </widget>
            </item>
-           <item row="4" column="0">
-            <widget class="QWidget" name="qualityWidget">
-             <property name="visible">
-              <bool>false</bool>
+           <item row="2" column="2">
+            <widget class="QPushButton" name="qualityButton">
+             <property name="toolTip">
+              <string>Experimental receive options</string>
              </property>
-             <layout class="QVBoxLayout" name="qualityLayout">
-              <property name="leftMargin">
-               <number>0</number>
-              </property>
-              <property name="topMargin">
-               <number>0</number>
-              </property>
-              <property name="rightMargin">
-               <number>0</number>
-              </property>
-              <property name="bottomMargin">
-               <number>0</number>
-              </property>
-              <item>
-                <widget class="QCheckBox" name="noiseBlankerCheckBox">
-                 <property name="toolTip">
-                  <string>Cut bursts of static from the audio</string>
-                 </property>
-                 <property name="statusTip">
-                  <string>Cut bursts of static (crackle, lightning) out of the audio before the receiver filters it</string>
-                 </property>
-                 <property name="layoutDirection">
-                  <enum>Qt::RightToLeft</enum>
-                 </property>
-                 <property name="text">
-                  <string>Noise Blanker (exp)</string>
-                 </property>
-                 <property name="checked">
-                  <bool>true</bool>
-                 </property>
-                </widget>
-              </item>
-              <item>
-                <widget class="QCheckBox" name="avgPhaseCheckBox">
-                 <property name="toolTip">
-                  <string>Average the tone over a few samples</string>
-                 </property>
-                 <property name="statusTip">
-                  <string>Read the picture from the tone averaged over a few samples: cleaner on weak signals (not used for Robot and B/W modes)</string>
-                 </property>
-                 <property name="layoutDirection">
-                  <enum>Qt::RightToLeft</enum>
-                 </property>
-                 <property name="text">
-                  <string>Av. Phase (exp)</string>
-                 </property>
-                 <property name="checked">
-                  <bool>true</bool>
-                 </property>
-                </widget>
-              </item>
-              <item>
-                <widget class="QCheckBox" name="nrSmoothingCheckBox">
-                 <property name="toolTip">
-                  <string>Smooth the blotches the network leaves</string>
-                 </property>
-                 <property name="statusTip">
-                  <string>Denoise: a bilateral filter smooths the blotches the first network leaves in flat areas</string>
-                 </property>
-                 <property name="layoutDirection">
-                  <enum>Qt::RightToLeft</enum>
-                 </property>
-                 <property name="text">
-                  <string>Smoothing (exp)</string>
-                 </property>
-                 <property name="checked">
-                  <bool>false</bool>
-                 </property>
-                </widget>
-              </item>
-              <item>
-                <widget class="QCheckBox" name="nrEdgeSharpenCheckBox">
-                 <property name="toolTip">
-                  <string>Sharpen edges and text</string>
-                 </property>
-                 <property name="statusTip">
-                  <string>Denoise: a second network sharpens real edges and text</string>
-                 </property>
-                 <property name="layoutDirection">
-                  <enum>Qt::RightToLeft</enum>
-                 </property>
-                 <property name="text">
-                  <string>Edge Sharpen (exp)</string>
-                 </property>
-                 <property name="checked">
-                  <bool>true</bool>
-                 </property>
-                </widget>
-              </item>
-              <item>
-                <widget class="QCheckBox" name="nrLineFillCheckBox">
-                 <property name="toolTip">
-                  <string>Fill lines the receiver did not trust</string>
-                 </property>
-                 <property name="statusTip">
-                  <string>Denoise: fill faded rows and thin lines the receiver did not trust from the rows around them (needs the confidence map)</string>
-                 </property>
-                 <property name="layoutDirection">
-                  <enum>Qt::RightToLeft</enum>
-                 </property>
-                 <property name="text">
-                  <string>Line Fill (exp)</string>
-                 </property>
-                 <property name="checked">
-                  <bool>true</bool>
-                 </property>
-                </widget>
-              </item>
-              <item>
-                <widget class="QCheckBox" name="nrFlatCleanCheckBox">
-                 <property name="toolTip">
-                  <string>Smooth specks in faded flat areas</string>
-                 </property>
-                 <property name="statusTip">
-                  <string>Denoise: smooth the specks left in flat areas where the signal faded (needs the confidence map)</string>
-                 </property>
-                 <property name="layoutDirection">
-                  <enum>Qt::RightToLeft</enum>
-                 </property>
-                 <property name="text">
-                  <string>Flat Clean (exp)</string>
-                 </property>
-                 <property name="checked">
-                  <bool>true</bool>
-                 </property>
-                </widget>
-              </item>
-              <item>
-                <widget class="QCheckBox" name="nrTintFixCheckBox">
-                 <property name="toolTip">
-                  <string>Take a pink tint out of white</string>
-                 </property>
-                 <property name="statusTip">
-                  <string>Denoise: take out the faint pink tint the network can give white areas</string>
-                 </property>
-                 <property name="layoutDirection">
-                  <enum>Qt::RightToLeft</enum>
-                 </property>
-                 <property name="text">
-                  <string>Tint Fix (exp)</string>
-                 </property>
-                 <property name="checked">
-                  <bool>true</bool>
-                 </property>
-                </widget>
-              </item>
-             </layout>
+             <property name="statusTip">
+              <string>Experimental receive options: noise blanker, averaged phase and noise reduction (Denoise)</string>
+             </property>
+             <property name="text">
+              <string>Options</string>
+             </property>
             </widget>
            </item>
            <item row="0" column="0">
@@ -576,7 +404,7 @@
             </widget>
            </item>
            <!-- Built upon the original QSSTV 9.5.11 by Johan Maes, ON4QZ (https://www.qsl.net/o/on4qz) -->
-           <item row="8" column="0">
+           <item row="6" column="0">
             <widget class="QLabel" name="saveLabel">
              <property name="text">
               <string>Save if Complete (%)</string>
@@ -586,7 +414,7 @@
              </property>
             </widget>
            </item>
-           <item row="8" column="2">
+           <item row="6" column="2">
             <widget class="QSpinBox" name="completeSpinBox"/>
            </item>
           </layout>

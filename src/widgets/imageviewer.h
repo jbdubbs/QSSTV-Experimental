@@ -333,11 +333,11 @@ private:
     QThread *thread=nullptr;
   };
   bool canDenoise() const;
-  bool canDenoiseView() const;   //!< the viewer window may offer its Denoise (experimental) check box for this picture
+  bool canDenoiseView() const;   //!< the viewer window may offer its Denoise check box for this picture
   quint64 imageGeneration=0;     //!< counts the pictures started here (clear()): a result for an older picture is not shown
 public:
   static void startDenoise(const QString &file);   //!< clean the saved picture <file> in a worker thread, result <name>_clean.<ext>
-  //! "Denoise (experimental)" of the Receive tab: the picture that has just been received is cleaned in a worker thread; the result is saved next to rawFile
+  //! "Denoise (image chain)" of the Receive tab: the picture that has just been received is cleaned in a worker thread; the result is saved next to rawFile
   //! (when there is a file) and shown here in place of the picture, unless a new picture has been started by then
   void denoiseReceived(const QString &rawFile);
   //! the steps of the chain changed (the image boxes under Quality Enhance (exp)): a picture shown denoised here is denoised again from the

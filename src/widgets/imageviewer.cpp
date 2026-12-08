@@ -1937,7 +1937,7 @@ bool imageViewer::canDenoiseView() const
 }
 
 /**
-  Denoise (experimental) on the Receive tab: when a picture is complete (dispatcher::saveRxSSTVImage) a copy of it is cleaned in a worker thread.
+  Denoise (image chain) on the Receive tab: when a picture is complete (dispatcher::saveRxSSTVImage) a copy of it is cleaned in a worker thread.
   The result is saved next to the picture as <name>_clean.<ext> when the picture was saved (rawFile), and shown in the Receive tab's picture in
   place of the one received. If a new picture has been started in the meantime (clear() counts them) the viewer belongs to that picture
   and is left alone; the copy is still saved.

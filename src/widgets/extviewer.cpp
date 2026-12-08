@@ -64,7 +64,7 @@ void extViewer::setDenoisable(bool on)
 /**
   The check box under the picture: a noise-reduced version of the picture is made (in a worker thread, the window stays alive) and shown in
   place of the original; unchecking shows the original again. The denoised picture lives in this window only: it is never written to a file and goes
-  away when the window is closed. A permanent copy is made with Denoise (experimental) on the Receive tab or in the Gallery's menu.
+  away when the window is closed. A permanent copy is made with Denoise (image chain) on the Receive tab or in the Gallery's menu.
 */
 void extViewer::slotDenoise(bool on)
 {

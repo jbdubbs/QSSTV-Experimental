@@ -148,8 +148,8 @@ int main(int argc, char **argv)
   QCheckBox *nrFill = rxw->findChild<QCheckBox *>("nrLineFillCheckBox"), *nrFlat = rxw->findChild<QCheckBox *>("nrFlatCleanCheckBox");
   QCheckBox *nrTint = rxw->findChild<QCheckBox *>("nrTintFixCheckBox");
   const bool nrBoxes = nrSmooth && nrSharpen && nrFill && nrFlat && nrTint;
-  QToolButton *quality = rxw->findChild<QToolButton *>("qualityToolButton");   // Quality Enhance (exp): the panel that holds the boxes above
-  QWidget *qualityPanel = rxw->findChild<QWidget *>("qualityWidget");
+  QPushButton *quality = rxw->findChild<QPushButton *>("qualityButton");   // Quality Enhance (exp): the button that opens the dialog with the boxes above
+  QDialog *qualityPanel = rxw->findChild<QDialog *>("qualityDialog");
   QSlider *qualitySlider = txw->findChild<QSlider *>("qualitySlider");
   QComboBox *scaleBox = txw->findChild<QComboBox *>("scaleComboBox");
   QComboBox *interleave = txBox("drmTxInterleaveComboBox"), *protection = txBox("drmTxProtectionComboBox");
@@ -238,16 +238,14 @@ int main(int argc, char **argv)
       }
       {
         bool inside = qualityPanel != nullptr && nrBoxes;
-        for (QWidget *c : {(QWidget *)blanker, (QWidget *)avgPhase, (QWidget *)nrSmooth, (QWidget *)nrSharpen, (QWidget *)nrFill, (QWidget *)nrFlat, (QWidget *)nrTint})
+        for (QWidget *c : {(QWidget *)blanker, (QWidget *)avgPhase, (QWidget *)cleanCopy, (QWidget *)nrSmooth, (QWidget *)nrSharpen, (QWidget *)nrFill, (QWidget *)nrFlat, (QWidget *)nrTint})
           inside = inside && c && qualityPanel->isAncestorOf(c);
-        check(inside, "noise blanker, averaged phase and the five steps are in the Quality Enhance (exp) panel");
+        check(inside, "noise blanker, averaged phase, Denoise and the five steps are in the Quality Enhance (exp) dialog");
       }
-      check(quality && qualityPanel && !quality->isChecked() && qualityPanel->isHidden() && quality->arrowType() == Qt::RightArrow,
-            "(Quality Enhance (exp) starts closed)");
+      check(quality && qualityPanel && qualityPanel->isHidden(), "(the Quality Enhance (exp) dialog starts closed)");
       if (quality) quality->click();
-      check(quality && qualityPanel && quality->isChecked() && !qualityPanel->isHidden() && quality->arrowType() == Qt::DownArrow
-            && blanker->isVisibleTo(qualityPanel) && nrTint->isVisibleTo(qualityPanel), "Quality Enhance (exp) opens: its boxes show");
-      check(qualityPanel && !qualityPanel->isAncestorOf(cleanCopy), "Denoise (exp) stays outside the panel");
+      check(quality && qualityPanel && qualityPanel->isVisible() && blanker->isVisibleTo(qualityPanel) && nrTint->isVisibleTo(qualityPanel), "the button opens the dialog: its boxes show");
+      check(nrBoxes && nrSmooth->isEnabled() && nrTint->isEnabled(), "(the five steps are enabled while Denoise is checked)");
       if (nrBoxes) {nrSmooth->click(); nrFill->click(); nrTint->click();}   // Smoothing on, Line Fill and Tint Fix off
       {
         const nr::Steps st = noiseReduce::steps();
@@ -276,7 +274,6 @@ int main(int argc, char **argv)
             "the receiver: noise blanker and averaged phase off");
       check(qs.value("RX/nrSmoothing", false).toBool() && qs.value("RX/nrEdgeSharpen", false).toBool() && !qs.value("RX/nrLineFill", true).toBool()
             && qs.value("RX/nrFlatClean", false).toBool() && !qs.value("RX/nrTintFix", true).toBool(), "the receiver: the denoise steps (Line Fill and Tint Fix off)");
-      check(qs.value("RX/qualityEnhanceOpen", false).toBool(), "the receiver: Quality Enhance (exp) left open");
       check(qs.value("RX/minCompletion").toInt() == 60 && qs.value("RX/defaultImageFormat").toString() == rxFormat->itemText(rxFormatPick)
             && qs.value("RX/sstvModeIndexRx").toInt() == rxModePick, "the receiver: save if complete, picture format, mode");
       check(!qs.contains("TX/latitude") && !qs.contains("TX/longitude") && !qs.contains("TX/place"), "not the position or the place");
@@ -327,7 +324,7 @@ int main(int argc, char **argv)
     const nr::Steps st = noiseReduce::steps();
     check(nrBoxes && nrSmooth->isChecked() && nrSharpen->isChecked() && !nrFill->isChecked() && nrFlat->isChecked() && !nrTint->isChecked()
           && st.bilateral && st.correction && !st.fill && st.flatClean && !st.neutral, "the receiver: the denoise steps, in the boxes and in the chain");
-    check(quality && qualityPanel && quality->isChecked() && !qualityPanel->isHidden() && quality->arrowType() == Qt::DownArrow, "the receiver: Quality Enhance (exp) is open again");
+    check(nrBoxes && nrSmooth->isEnabled() && nrTint->isEnabled(), "the receiver: Denoise is checked, so the steps are enabled");
   }
   finish();
 }

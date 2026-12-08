@@ -136,18 +136,19 @@ int main(int argc, char **argv)
           cd->hide();
           continue;
         }
-      const QStringList names = {"rx", "tx", "gallery", "rx-quality"};   // rx-quality: the Receive tab with Quality Enhance (exp) open
+      const QStringList names = {"rx", "tx", "gallery", "rx-quality"};   // rx-quality: the Receive tab, and the Quality Enhance (exp) dialog
       const int index = names.indexOf(page) == 3 ? 0 : names.indexOf(page);
       if (index < 0) {fprintf(stderr, "unknown page %s\n", argv[i]); continue;}
       if (!tabs || index >= tabs->count()) {printf("  %-8s (not in this shell)\n", argv[i]); continue;}
       tabs->setCurrentIndex(index);
-      QToolButton *quality = page == "rx-quality" ? mainWindowPtr->findChild<QToolButton *>("qualityToolButton") : nullptr;
-      if (quality && !quality->isChecked()) quality->click();
+      QPushButton *quality = page == "rx-quality" ? mainWindowPtr->findChild<QPushButton *>("qualityButton") : nullptr;
+      QDialog *qualityDlg = page == "rx-quality" ? mainWindowPtr->findChild<QDialog *>("qualityDialog") : nullptr;
+      if (quality && qualityDlg && !qualityDlg->isVisible()) quality->click();
       QTest::qWait(400);
       QWidget *w = tabs->currentWidget();
       const QString file = QString("%1/%2-%3x%4-%5.png").arg(outDir, shell).arg(width).arg(height).arg(page);
       mainWindowPtr->grab().save(file);
-      if (quality && quality->isChecked()) quality->click();
+      if (qualityDlg && qualityDlg->isVisible()) {qualityDlg->grab().save(QString("%1/%2-%3x%4-rx-quality-dialog.png").arg(outDir, shell).arg(width).arg(height)); qualityDlg->hide();}
       if (qEnvironmentVariableIsSet("SHOT_DUMP"))
         for (QWidget *c : w->findChildren<QWidget *>())
           if (c->isVisible() && (c->objectName() == "imageFrame" || c->objectName() == "settingsTableWidget" || c->objectName() == "rxWindow" || c->objectName() == "txWindow" || c->objectName() == "syncWidget"))

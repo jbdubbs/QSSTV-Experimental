@@ -14,6 +14,8 @@ class rxFunctions;
 class imageViewer;
 class spectrumWidget;
 class vuMeter;
+class QDialog;
+class QCheckBox;
 
 
 namespace Ui {
@@ -72,7 +74,7 @@ private slots:
   void slotSyncSettingChanged();
   void slotDecodeFile();
   void slotGetParams();
-  void slotDenoiseStepChanged();   //!< an image box under Quality Enhance (exp): the chain runs again on a denoised picture shown
+  void slotDenoiseStepChanged();   //!< a box under Denoise in the Quality Enhance dialog: the chain runs again on a denoised picture shown
   void slotTransmissionMode(int rxtxMode);
   void slotNewCall(QString);
   void slotResetCall();
@@ -94,6 +96,11 @@ private:
   imageViewer *imageViewerPtr;
   void getParams();
   void setParams();
+  void buildQualityDialog();       //!< the Quality Enhance (exp) dialog and its boxes
+  void updateQualityEnabled();     //!< the steps under Denoise follow the Denoise box
+  QDialog *qualityDlg=nullptr;
+  QCheckBox *noiseBlankerCheckBox=nullptr,*avgPhaseCheckBox=nullptr,*autoCleanCopyCheckBox=nullptr;
+  QCheckBox *nrSmoothingCheckBox=nullptr,*nrEdgeSharpenCheckBox=nullptr,*nrLineFillCheckBox=nullptr,*nrFlatCleanCheckBox=nullptr,*nrTintFixCheckBox=nullptr;
   //! a choice on the tab changed: it is written a moment later, so it survives a shutdown, kill or crash as well as a quit
   void scheduleSettingsSave();
   QTimer settingsSaveTimer;      // single shot: writes the settings a moment after the last change

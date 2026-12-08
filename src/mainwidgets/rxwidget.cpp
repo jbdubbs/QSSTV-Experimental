@@ -22,6 +22,11 @@
 #include "extviewer.h"   // the viewer windows are not built on Android (#215)
 #endif
 #include <QHBoxLayout>
+#include <QDialog>
+#include <QCheckBox>
+#include <QPushButton>
+#include <QDialogButtonBox>
+#include <QVBoxLayout>
 
 
 rxWidget::rxWidget(QWidget *parent):QWidget(parent),ui(new Ui::rxWidget)
@@ -35,6 +40,7 @@ rxWidget::rxWidget(QWidget *parent):QWidget(parent),ui(new Ui::rxWidget)
   ui->vuWidget->setHorizontal(true);
   ui->vuWidget->setLabelText("V");
   imageViewerPtr=ui->imageFrame;
+  buildQualityDialog();
 
 
   rebuildModeComboBox();
@@ -91,21 +97,17 @@ void rxWidget::init()
   connect(ui->decodeFileToolButton,SIGNAL(clicked()),SLOT(slotDecodeFile()));
   connect(ui->autoSaveCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
   connect(ui->autoSlantAdjustCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
-  connect(ui->autoCleanCopyCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
-  connect(ui->noiseBlankerCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
-  connect(ui->avgPhaseCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
-  for(QCheckBox *cb:{ui->nrSmoothingCheckBox,ui->nrEdgeSharpenCheckBox,ui->nrLineFillCheckBox,ui->nrFlatCleanCheckBox,ui->nrTintFixCheckBox})
+  connect(autoCleanCopyCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
+  connect(noiseBlankerCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
+  connect(avgPhaseCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
+  for(QCheckBox *cb:{nrSmoothingCheckBox,nrEdgeSharpenCheckBox,nrLineFillCheckBox,nrFlatCleanCheckBox,nrTintFixCheckBox})
     connect(cb,SIGNAL(clicked()),SLOT(slotDenoiseStepChanged()));
-  // Quality Enhance (exp): the arrow opens the experimental options (noise blanker, averaged phase, the steps of Denoise);
-  // a flat button (no pressed look when open), the boxes in it as close together as the rows around it
-  ui->qualityToolButton->setStyleSheet("QToolButton{border:none;background:transparent;}");
-  ui->qualityLayout->setSpacing(ui->gridLayout_2->verticalSpacing());
-  ui->qualityWidget->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Maximum);
-  connect(ui->qualityToolButton,&QToolButton::toggled,this,[this](bool open)
+  // Quality Enhance (exp): the button opens the dialog with the experimental options (it does not block the window: the choices work at once)
+  connect(ui->qualityButton,&QPushButton::clicked,this,[this]()
   {
-    ui->qualityToolButton->setArrowType(open?Qt::DownArrow:Qt::RightArrow);
-    ui->qualityWidget->setVisible(open);
-    scheduleSettingsSave();
+    qualityDlg->show();
+    qualityDlg->raise();
+    qualityDlg->activateWindow();
   });
   connect(ui->completeSpinBox,SIGNAL(valueChanged(int)),SLOT(slotGetParams()));
   connect(ui->defaultImageFormatComboBox,SIGNAL(currentIndexChanged(int)),SLOT(slotGetParams()));
@@ -153,14 +155,8 @@ void rxWidget::readSettings()
   defaultImageFormat=qSettings.value("defaultImageFormat","png").toString();
   if(ui->defaultImageFormatComboBox->findText(defaultImageFormat)<0) defaultImageFormat="png"; // saved format no longer offered
   minCompletion=qSettings.value("minCompletion",50).toInt();
-  {
-    const bool open=qSettings.value("qualityEnhanceOpen",false).toBool();   // also before the button is connected
-    ui->qualityToolButton->setChecked(open);
-    ui->qualityToolButton->setArrowType(open?Qt::DownArrow:Qt::RightArrow);
-    ui->qualityWidget->setVisible(open);
-  }
   qSettings.endGroup();
-  noiseReduce::setSteps(noiseReduce::stepsFromSettings());   // the steps of the denoise chain (the (exp) boxes under Av. Phase)
+  noiseReduce::setSteps(noiseReduce::stepsFromSettings());   // the steps of the denoise chain (the boxes under Denoise in the Quality Enhance dialog)
   setParams();
 
 }
@@ -185,7 +181,6 @@ void rxWidget::writeSettings()
   qSettings.setValue("sstvModeIndexRx",sstvModeIndexRx);
   qSettings.setValue("defaultImageFormat",defaultImageFormat);
   qSettings.setValue("minCompletion",minCompletion);
-  qSettings.setValue("qualityEnhanceOpen",ui->qualityToolButton->isChecked());
   qSettings.endGroup();
 }
 
@@ -194,15 +189,15 @@ void rxWidget::getParams()
   int idx;
   getValue(autoSlantAdjust,ui->autoSlantAdjustCheckBox);
   getValue(autoSave,ui->autoSaveCheckBox);
-  getValue(autoCleanCopy,ui->autoCleanCopyCheckBox);
-  getValue(rxNoiseBlanker,ui->noiseBlankerCheckBox);
-  getValue(rxAvgPhase,ui->avgPhaseCheckBox);
+  getValue(autoCleanCopy,autoCleanCopyCheckBox);
+  getValue(rxNoiseBlanker,noiseBlankerCheckBox);
+  getValue(rxAvgPhase,avgPhaseCheckBox);
   nr::Steps st;
-  getValue(st.bilateral,ui->nrSmoothingCheckBox);
-  getValue(st.correction,ui->nrEdgeSharpenCheckBox);
-  getValue(st.fill,ui->nrLineFillCheckBox);
-  getValue(st.flatClean,ui->nrFlatCleanCheckBox);
-  getValue(st.neutral,ui->nrTintFixCheckBox);
+  getValue(st.bilateral,nrSmoothingCheckBox);
+  getValue(st.correction,nrEdgeSharpenCheckBox);
+  getValue(st.fill,nrLineFillCheckBox);
+  getValue(st.flatClean,nrFlatCleanCheckBox);
+  getValue(st.neutral,nrTintFixCheckBox);
   noiseReduce::setSteps(st);
   getIndex(sensitivity,ui->sensitivityComboBox);
   getIndex(idx,ui->sstvModeComboBox);
@@ -216,15 +211,16 @@ void rxWidget::setParams()
 {
   setValue(autoSlantAdjust,ui->autoSlantAdjustCheckBox);
   setValue(autoSave,ui->autoSaveCheckBox);
-  setValue(autoCleanCopy,ui->autoCleanCopyCheckBox);
-  setValue(rxNoiseBlanker,ui->noiseBlankerCheckBox);
-  setValue(rxAvgPhase,ui->avgPhaseCheckBox);
+  setValue(autoCleanCopy,autoCleanCopyCheckBox);
+  setValue(rxNoiseBlanker,noiseBlankerCheckBox);
+  setValue(rxAvgPhase,avgPhaseCheckBox);
   const nr::Steps st=noiseReduce::steps();
-  setValue(st.bilateral,ui->nrSmoothingCheckBox);
-  setValue(st.correction,ui->nrEdgeSharpenCheckBox);
-  setValue(st.fill,ui->nrLineFillCheckBox);
-  setValue(st.flatClean,ui->nrFlatCleanCheckBox);
-  setValue(st.neutral,ui->nrTintFixCheckBox);
+  setValue(st.bilateral,nrSmoothingCheckBox);
+  setValue(st.correction,nrEdgeSharpenCheckBox);
+  setValue(st.fill,nrLineFillCheckBox);
+  setValue(st.flatClean,nrFlatCleanCheckBox);
+  setValue(st.neutral,nrTintFixCheckBox);
+  updateQualityEnabled();
   setIndex(sensitivity,ui->sensitivityComboBox);
   rebuildModeComboBox();
   setValue(defaultImageFormat,ui->defaultImageFormatComboBox);
@@ -301,7 +297,65 @@ void rxWidget::slotGetParams()
 }
 
 /**
-  One of the image boxes under Quality Enhance (exp) (Smoothing, Edge Sharpen, Line Fill, Flat Clean, Tint Fix): the chain uses the new steps
+  The Quality Enhance (exp) dialog: Noise Blanker and Av. Phase (audio), Denoise, and under Denoise its five steps, which only
+  work (are enabled) while Denoise is checked. The boxes are children of the receive widget (findChild finds them by object name).
+*/
+void rxWidget::buildQualityDialog()
+{
+  qualityDlg=new QDialog(this);
+  qualityDlg->setObjectName("qualityDialog");
+  qualityDlg->setWindowTitle(tr("Quality Enhance (experimental)"));
+  qualityDlg->setMinimumWidth(340);   // wide enough for the whole title
+  QVBoxLayout *lay=new QVBoxLayout(qualityDlg);
+  auto add=[&](QCheckBox *&box,const char *name,const QString &text,const QString &tip,const QString &status,bool checked,bool step)
+  {
+    box=new QCheckBox(text,qualityDlg);
+    box->setObjectName(name);
+    box->setToolTip(tip);
+    box->setStatusTip(status);
+    box->setChecked(checked);
+    if(step)
+      {
+        QHBoxLayout *row=new QHBoxLayout();
+        row->setContentsMargins(24,0,0,0);   // under Denoise
+        row->addWidget(box);
+        lay->addLayout(row);
+      }
+    else lay->addWidget(box);
+  };
+  add(noiseBlankerCheckBox,"noiseBlankerCheckBox",tr("Noise Blanker (audio chain)"),tr("Cut bursts of static from the audio"),
+      tr("Cut bursts of static (crackle, lightning) out of the audio before the receiver filters it"),true,false);
+  add(avgPhaseCheckBox,"avgPhaseCheckBox",tr("Av. Phase (audio chain)"),tr("Average the tone over a few samples"),
+      tr("Read the picture from the tone averaged over a few samples: cleaner on weak signals (not used for Robot and B/W modes)"),true,false);
+  add(autoCleanCopyCheckBox,"autoCleanCopyCheckBox",tr("Denoise (image chain)"),tr("Show and save a noise-reduced copy of every received picture"),
+      tr("When a picture is complete, show the noise-reduced version here and save it next to the picture as name_clean (the picture itself is kept)"),false,false);
+  add(nrSmoothingCheckBox,"nrSmoothingCheckBox",tr("Smoothing"),tr("Smooth the blotches the network leaves"),
+      tr("Denoise: a bilateral filter smooths the blotches the first network leaves in flat areas"),false,true);
+  add(nrEdgeSharpenCheckBox,"nrEdgeSharpenCheckBox",tr("Edge Sharpen"),tr("Sharpen edges and text"),
+      tr("Denoise: a second network sharpens real edges and text"),true,true);
+  add(nrLineFillCheckBox,"nrLineFillCheckBox",tr("Line Fill"),tr("Fill lines the receiver did not trust"),
+      tr("Denoise: fill faded rows and thin lines the receiver did not trust from the rows around them (needs the confidence map)"),true,true);
+  add(nrFlatCleanCheckBox,"nrFlatCleanCheckBox",tr("Flat Clean"),tr("Smooth specks in faded flat areas"),
+      tr("Denoise: smooth the specks left in flat areas where the signal faded (needs the confidence map)"),true,true);
+  add(nrTintFixCheckBox,"nrTintFixCheckBox",tr("Tint Fix"),tr("Take a pink tint out of white"),
+      tr("Denoise: take out the faint pink tint the network can give white areas"),true,true);
+  QDialogButtonBox *buttons=new QDialogButtonBox(QDialogButtonBox::Close,qualityDlg);
+  connect(buttons,&QDialogButtonBox::rejected,qualityDlg,&QDialog::hide);
+  lay->addWidget(buttons);
+  connect(autoCleanCopyCheckBox,&QCheckBox::toggled,this,&rxWidget::updateQualityEnabled);
+  updateQualityEnabled();
+}
+
+//! the five steps of Denoise only work while Denoise is checked
+void rxWidget::updateQualityEnabled()
+{
+  const bool on=autoCleanCopyCheckBox->isChecked();
+  for(QCheckBox *cb:{nrSmoothingCheckBox,nrEdgeSharpenCheckBox,nrLineFillCheckBox,nrFlatCleanCheckBox,nrTintFixCheckBox})
+    cb->setEnabled(on);
+}
+
+/**
+  One of the boxes under Denoise in the Quality Enhance (exp) dialog (Smoothing, Edge Sharpen, Line Fill, Flat Clean, Tint Fix): the chain uses the new steps
   from now on, and a picture shown denoised is denoised again at once, on the Receive tab (from the picture as received; its _clean copy is saved
   again) and in any viewer window with its Denoise box checked. The audio boxes (Noise Blanker, Av. Phase) only act on what is received next.
 */

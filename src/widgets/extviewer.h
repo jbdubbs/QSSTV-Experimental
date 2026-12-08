@@ -19,7 +19,7 @@ public:
   void setup(QString fn);
   void setup(const QImage &img,const QString &title);
   void done(int r) override;
-  //! show the "Denoise (experimental)" check box (a received analog picture); the denoised picture is made in memory only and dies with the window
+  //! show the "Denoise (settings on receive tab)" check box (a received analog picture); the denoised picture is made in memory only and dies with the window
   void setDenoisable(bool on);
   //! the steps of the denoise chain changed (Quality Enhance (exp)): the denoised picture is made again if it is shown
   void stepsChanged();
