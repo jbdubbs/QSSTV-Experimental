@@ -1014,6 +1014,9 @@ int main(int argc, char **argv)
                       const QVariantList after = g->items();
                       if (g->viewerIndex() < 0 || g->viewerIndex() >= after.size() || after.at(g->viewerIndex()).toMap().value("path").toString() != out)
                         fail("the viewer does not show the cleaned copy");
+                      // ... and then the "Denoised copy saved / View" message is not shown as well: the picture is the message
+                      if (QQuickItem *snack = findItem(win->contentItem(), "snackbar")) {if (snack->property("shown").toBool()) fail("the Denoised copy saved message shows while the viewer is on the copy");}
+                      else fail("no snackbar item");
                       // a new file in the folder (a picture that has just been received) must not change the picture the viewer shows
                       const QString shown = after.at(qMax(0, g->viewerIndex())).toMap().value("path").toString();
                       const QString fresh = QFileInfo(original).path() + "/ZZ_20991231_235959.png";

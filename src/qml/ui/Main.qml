@@ -111,6 +111,7 @@ ApplicationWindow {
         }
         Snackbar {
             id: snack
+            objectName: "snackbar"
             z: 60   // above the picture viewer too
             anchors.left: parent.left; anchors.right: parent.right
             anchors.bottom: parent.bottom
@@ -141,7 +142,12 @@ ApplicationWindow {
         }
         Connections {
             target: GalleryModel
-            function onDenoised(path) { snack.show(qsTr("Denoised copy saved"), qsTr("View"), "view", path) }
+            function onDenoised(path) {
+                // when the viewer already shows the copy (it moved there by itself), the picture is the message
+                var l = GalleryModel.items(), i = GalleryModel.viewerIndex
+                if (i >= 0 && i < l.length && l[i].path === path) return
+                snack.show(qsTr("Denoised copy saved"), qsTr("View"), "view", path)
+            }
             function onDenoiseFailed(text) { snack.show(qsTr("Could not denoise the picture: %1").arg(text)) }
         }
         Connections {
