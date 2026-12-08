@@ -23,7 +23,7 @@
 <li>Open the <span class="ui">Transmit</span> tab and choose the <strong>SSTV</strong> settings tab.</li>
 <li>Load a picture with the <strong>Load image</strong> toolbar button (a folder icon), or send one from the
  <a href="gallery.html">gallery</a> with <span class="ui">To TX</span>. To try the program without a picture file, use
- <span class="ui">File &gt; TX Test Pattern</span>.</li>
+ <span class="ui">File &gt; TX Test Pattern</span>. You can also <a href="#drop">drag a picture file</a> from your file manager or desktop onto the picture.</li>
 <li>Choose the <strong>Mode</strong>. The estimated transmission time is shown below the picture.</li>
 <li>Check your audio level, then press the green <strong>Start transmit</strong> button. <strong>TX Progress</strong> shows how far
  along it is. While the transmission runs the same button is a red square: press it to stop the transmission and return to receive.</li>
@@ -66,7 +66,7 @@ or change the template while the beacon runs: the next one uses it. The camera i
 <p>With the webcam, the camera stays on for as long as WA8LMF Beacon Mode runs, so its automatic exposure has settled long before a picture is taken (a webcam that starts up and is
 read at once often delivers a washed-out picture). The Transmit tab shows what the camera sees, live, framed to the transmit size with the selected
 template over it, exactly as the picture would go out. When a beacon picture is taken, the Transmit tab holds that picture while it is prepared and sent, and goes live again when the transmission is over.
-Press <strong>Start</strong> at any time to send what the Transmit tab shows right then. A picture you load yourself (from a gallery, <strong>Open</strong> or a paste) stays on the tab
+Press <strong>Start</strong> at any time to send what the Transmit tab shows right then. A picture you load yourself (from a gallery, <strong>Open</strong>, a paste or a drop) stays on the tab
 instead of the live picture until a transmission is over; the beacon still takes its next picture from the camera. The live picture is not shown with a grid (a beacon picture is still taken). The camera's LED stays on, which matters on a battery.</p>
 <p>Click the green Beacon button to stop WA8LMF Beacon Mode; the camera goes off and the last live picture stays on the Transmit tab. Click it again to start it again.</p>
 <p id="beacon-controls">While WA8LMF Beacon Mode runs, two buttons appear next to the Beacon button. <strong>Pause</strong> (yellow bars) stops the countdown and keeps the camera and the live picture on; the status bar says
@@ -119,6 +119,17 @@ if the program was not closed properly. The template is remembered by its name, 
 <dt>Grid</dt><dd>Single image, Grid 1x2, Grid 2x1 or Grid 2x2: stitch several pictures together. This is only offered on modes whose picture is larger
  than 512x400 pixels (the size of PD160), such as PD120 (640x496).</dd>
 </dl>
+
+<h2 id="drop">Dragging a picture onto the Transmit tab</h2>
+<p>Drag a picture file from your file manager (Files, Dolphin, Explorer, Finder) or from the desktop onto the picture area of the Transmit tab and let go: it becomes the picture to send, as if you had
+chosen it with <strong>Open</strong>. A picture dragged out of a web browser or another program works too when it comes as a picture and not as a link; it is kept in the Transmit stock gallery, as a paste is.
+The picture area is tinted while a drop would be accepted. Files that are not pictures, and web addresses, are refused.</p>
+<ul>
+<li>With a grid, the file goes into the cell under the pointer. Several files fill that cell and the ones after it; what does not fit is left out and the status bar says so.</li>
+<li>Without a grid the first file is used.</li>
+<li>While a transmission is running a drop is refused (the status bar says so); press <strong>Stop</strong> first.</li>
+<li>On Windows, a program started with <em>Run as administrator</em> does not receive drops from a normal File Explorer window (Windows blocks it). Start the program the usual way, without administrator rights.</li>
+</ul>
 
 <h2 id="grid">Framing and grids</h2>
 <p>With a grid selected, the picture area is divided into cells. Right-click a cell to load a picture into it, edit it, copy it or paste

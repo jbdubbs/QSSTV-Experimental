@@ -144,6 +144,7 @@ public slots:
   //  void slotReplay();
   void slotRepeaterTimer();
   void slotFileOpen();
+  void slotPicturesDropped(const QStringList &files,int segment);   //!< picture files dragged onto the picture (#230); segment: the grid cell they were dropped on
 #ifndef Q_OS_ANDROID
   void slotSnapshot();
   void slotBeacon();          //!< the Beacon button: starts WA8LMF Beacon Mode (after asking what and how often), or stops it

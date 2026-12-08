@@ -195,6 +195,7 @@ txWidget::txWidget(QWidget *parent) :  QWidget(parent), ui(new Ui::txWidget)
   connect(&settingsSaveTimer,SIGNAL(timeout()),SLOT(slotSaveSettings()));
   connect(ui->settingsTableWidget,SIGNAL(currentChanged(int)),this, SLOT(slotTransmissionMode(int)));
   connect(imageViewerPtr,SIGNAL(imageChanged()),SLOT(slotImageChanged()));
+  connect(imageViewerPtr,&imageViewer::picturesDropped,this,&txWidget::slotPicturesDropped);
   connect(imageViewerPtr,SIGNAL(compressionReady()),SLOT(slotCompressionReady()));
   connect(ui->templateCheckBox,SIGNAL(toggled(bool)),SLOT(slotImageChanged()));
   connect(&notifyTimer,SIGNAL(timeout()),SLOT(slotNotifyTimeout()));
@@ -954,6 +955,37 @@ void txWidget::slotFileOpen()
   QString fileName;
   imageViewerPtr->openImage(fileName,txStockImagesPath,true,true,true,false,true);
   applyTemplate();
+}
+
+/*!
+  Picture files dragged from a file manager or the desktop onto the picture (#230). One picture, or no grid: the first file is the
+  picture, as with the Open button. A grid: the files fill the cell they were dropped on and the cells after it; what does not fit
+  is left out (the status bar says so). A running transmission refuses, as the buttons do.
+*/
+void txWidget::slotPicturesDropped(const QStringList &files,int segment)
+{
+  if(files.isEmpty()) return;
+  if(busyNotice()) return;
+  const int cells=txGridSegments();
+  int taken=0;
+  if(cells<=1)
+    {
+      QString fn=files.first();
+      if(imageViewerPtr->openImage(fn,true,true,false,true)) taken=1;
+      applyTemplate();
+    }
+  else
+    {
+      const int first=qBound(0,segment,cells-1);
+      for(int i=0;i<files.count() && first+i<cells;i++)
+        {
+          if(imageViewerPtr->loadSegment(files.at(i),first+i)) taken++;
+        }
+    }
+  if(taken>0 && files.count()>taken && statusBarPtr)
+    {
+      statusBarPtr->showMessage(tr("%1 of %2 dropped pictures used: the rest did not fit").arg(taken).arg(files.count()),10000);
+    }
 }
 
 #ifndef Q_OS_ANDROID   // the Widgets dialog is not reachable from the Qt Quick screens (#215)

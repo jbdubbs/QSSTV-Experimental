@@ -542,7 +542,7 @@ void imageViewer::zoom(const QPoint centre, int dlevel)
   displayImage();
 }
 
-QPoint imageViewer::mapToImage(const QPoint &pos)
+QRect imageViewer::pictureRect()
 {
   QRect cr = contentsRect();
 
@@ -553,7 +553,12 @@ QPoint imageViewer::mapToImage(const QPoint &pos)
 #else
   QRect aligned = QStyle::alignedRect(QApplication::layoutDirection(), QFlag(alignment()), pixmap()->size(), cr);
 #endif
-  QRect inter = aligned.intersected(cr);
+  return aligned.intersected(cr);
+}
+
+QPoint imageViewer::mapToImage(const QPoint &pos)
+{
+  QRect inter = pictureRect();
 
   QPoint c = pos;
   c-=inter.topLeft();
@@ -575,6 +580,8 @@ QPoint imageViewer::mapToImage(const QPoint &pos)
 void imageViewer::setType(thumbType tp)
 {
   ttype=tp;
+  setAcceptDrops(tp==TXIMG);   // pictures dragged from a file manager or the desktop (#230)
+  dropCell=-1;
   switch(ttype)
     {
     case RXIMG:
@@ -2252,12 +2259,9 @@ void imageViewer::slotCopy()
   QGuiApplication::clipboard()->setImage(im);
 }
 
-void imageViewer::slotPaste()
+// a picture that has no file (pasted, or dragged out of a browser): the stock gallery is a directory listing, so it is stored there
+QString imageViewer::saveToStock(const QImage &im)
 {
-  if((ttype!=TXIMG) && (ttype!=TXSTOCKTHUMB)) return;
-  QImage im=clipboardImage();
-  if(im.isNull()) return;
-  // the stock gallery is a directory listing, so pasted images are stored there (as snapshots are)
   QDir dir(txStockImagesPath);
   QString base=QString("clipboard-%1").arg(QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss"));
   QString dst=dir.filePath(base+".png");
@@ -2268,10 +2272,103 @@ void imageViewer::slotPaste()
   if(!im.save(dst,"PNG"))
     {
       addToLog(QString("Unable to save clipboard image to %1").arg(dst),LOGIMAG);
-      return;
+      return QString();
     }
+  return dst;
+}
+
+void imageViewer::slotPaste()
+{
+  if((ttype!=TXIMG) && (ttype!=TXSTOCKTHUMB)) return;
+  QImage im=clipboardImage();
+  if(im.isNull()) return;
+  const QString dst=saveToStock(im);
+  if(dst.isEmpty()) return;
   if(ttype==TXIMG) txWidgetPtr->setImage(dst);
   galleryWidgetPtr->txStockImageChanged();
+}
+
+// --- pictures dragged onto the TX picture (#230) ------------------------------------------------------------------
+// A file manager (Nautilus, Dolphin, Explorer, Finder) offers the files as local URLs; a browser or a viewer may offer the picture itself.
+// Remote URLs are not fetched. A file is taken when its suffix is a picture type or when the picture reader recognizes its content.
+static bool isPictureFile(const QString &path)
+{
+  const QFileInfo fi(path);
+  if(!fi.isFile()) return false;
+  static const QStringList suffixes=[]
+    {
+      QStringList l=commonImageFormats();
+      l<<"jp2"<<"j2k";
+      foreach(QByteArray fmt,QImageReader::supportedImageFormats()) l<<QString::fromLatin1(fmt).toLower();
+      return l;
+    }();
+  if(suffixes.contains(fi.suffix().toLower())) return true;
+  return !QImageReader::imageFormat(path).isEmpty();
+}
+
+static QStringList droppedPictureFiles(const QMimeData *md)
+{
+  QStringList files;
+  if(!md || !md->hasUrls()) return files;
+  foreach(QUrl u,md->urls())
+    {
+      if(u.isLocalFile() && isPictureFile(u.toLocalFile())) files<<u.toLocalFile();
+    }
+  return files;
+}
+
+void imageViewer::dragEnterEvent(QDragEnterEvent *e)
+{
+  if(ttype!=TXIMG) {e->ignore(); return;}
+  const QMimeData *md=e->mimeData();
+  // a drag of files that are no pictures is refused (no drop cursor); one with picture data and no URLs is taken
+  const bool ok=md && (!droppedPictureFiles(md).isEmpty() || (!md->hasUrls() && md->hasImage()));
+  if(!ok) {e->ignore(); return;}
+  e->acceptProposedAction();
+  dropCell=gridActive() ? segmentAt(e->position().toPoint()) : 0;
+  update();
+}
+
+void imageViewer::dragMoveEvent(QDragMoveEvent *e)
+{
+  if(dropCell<0) {e->ignore(); return;}
+  e->acceptProposedAction();
+  const int cell=gridActive() ? segmentAt(e->position().toPoint()) : 0;
+  if(cell!=dropCell)
+    {
+      dropCell=cell;
+      update();
+    }
+}
+
+void imageViewer::dragLeaveEvent(QDragLeaveEvent *e)
+{
+  dropCell=-1;
+  update();
+  QLabel::dragLeaveEvent(e);
+}
+
+void imageViewer::dropEvent(QDropEvent *e)
+{
+  const int cell=gridActive() ? segmentAt(e->position().toPoint()) : 0;
+  dropCell=-1;
+  update();
+  if(ttype!=TXIMG) {e->ignore(); return;}
+  const QMimeData *md=e->mimeData();
+  QStringList files=droppedPictureFiles(md);
+  if(files.isEmpty() && md && !md->hasUrls() && md->hasImage())
+    {
+      const QString dst=saveToStock(qvariant_cast<QImage>(md->imageData()));
+      if(!dst.isEmpty())
+        {
+          files<<dst;
+          galleryWidgetPtr->txStockImageChanged();
+        }
+    }
+  if(files.isEmpty()) {e->ignore(); return;}
+  e->acceptProposedAction();
+  addToLog(QString("picture drop %1 file(s), cell %2: %3").arg(files.count()).arg(cell).arg(files.first()),LOGIMAG);
+  emit picturesDropped(files,cell);
 }
 
 void imageViewer::keyPressEvent(QKeyEvent *e)
@@ -2308,6 +2405,27 @@ void imageViewer::setSelected(bool sel)
 void imageViewer::paintEvent(QPaintEvent *e)
 {
   QLabel::paintEvent(e);
+  if(dropCell>=0 && ttype==TXIMG)
+    {
+      // a drag is over the picture: the cell (or the whole picture) that a drop fills
+      QRect r=pictureRect();
+      if(r.isEmpty()) r=contentsRect();   // no picture shown yet
+      if(gridActive())
+        {
+          const int c=dropCell%gridCols;
+          const int row=dropCell/gridCols;
+          const QRect whole=r;
+          r=QRect(whole.left()+c*whole.width()/gridCols,whole.top()+row*whole.height()/gridRows,whole.width()/gridCols,whole.height()/gridRows);
+        }
+      QPainter dp(this);
+      QColor accent=palette().color(QPalette::Highlight);
+      QColor tint=accent;
+      tint.setAlpha(60);
+      dp.fillRect(r,tint);
+      dp.setPen(QPen(accent,3));
+      dp.drawRect(r.adjusted(1,1,-2,-2));
+      return;
+    }
   if(!selected || !isGalleryThumb()) return;
   QPainter p(this);
   p.setRenderHint(QPainter::Antialiasing);

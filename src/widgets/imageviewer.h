@@ -164,6 +164,11 @@ protected:
   void focusInEvent(QFocusEvent *e);
   void focusOutEvent(QFocusEvent *e);
   void paintEvent(QPaintEvent *e);
+  // pictures dragged from a file manager or the desktop onto the TX picture (#230)
+  void dragEnterEvent(QDragEnterEvent *e);
+  void dragMoveEvent(QDragMoveEvent *e);
+  void dragLeaveEvent(QDragLeaveEvent *e);
+  void dropEvent(QDropEvent *e);
 
 public slots:
   void slotToTX();
@@ -200,6 +205,7 @@ signals:
   void liveFrameShown();   // a live camera picture (setLiveFrame) is on show: nothing else changed, and nothing may re-encode it
   void compressionReady();   // a background encode finished and displayedImage / the compressed data are current
   void fitModeChanged(int mode);   // the selected grid cell changed to one with another framing mode
+  void picturesDropped(const QStringList &files,int segment);   // TXIMG: picture files dropped on it; segment is the grid cell under the pointer (0 without a grid)
 
 private:
   QImage displayedImage;
@@ -279,6 +285,9 @@ private:
   QPointF dragStartPan;
   bool gridActive() const {return (ttype==TXIMG) && (gridCols*gridRows>1);}
   int segmentAt(const QPoint &pos);
+  QRect pictureRect();   // where the picture is inside the widget (the same rectangle mapToImage() works from)
+  QString saveToStock(const QImage &im);   // a picture without a file (pasted, dropped): written to the TX stock folder, returns its path (empty: not saved)
+  int dropCell=-1;   // TXIMG: while a drag is over it, the grid cell (0 without a grid) that a drop fills, else -1
   void selectSegment(int seg);
   void captureSegment(const QImage &im,const QString &fn);
   QImage composeGrid(int w=0,int h=0);
