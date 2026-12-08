@@ -87,6 +87,7 @@ signals:
   void deleted(int count);                          //!< pictures were taken out of the list: say so, with Undo
 
 private:
+  QString viewedPath() const;   //!< the path of the picture the viewer shows ("" when it is closed)
   explicit GalleryModel(QObject *parent=nullptr);
   struct Item
   {

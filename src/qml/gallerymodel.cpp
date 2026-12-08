@@ -195,9 +195,13 @@ void GalleryModel::rescan()
 {
   beginResetModel();
   const QStringList selectedBefore=selectedPaths();
+  const QString viewed=viewedPath();   // a new file in the folder shifts the list: the viewer stays on the picture it shows (#225)
   scan();
   for(Item &it:m_items) it.selected=selectedBefore.contains(it.path);
   buildRows();
+  if(!viewed.isEmpty())
+    for(int i=0;i<m_items.size();i++)
+      if(m_items.at(i).path==viewed) {m_viewer=i; break;}
   if(m_viewer>=m_items.size()) m_viewer=m_items.isEmpty() ? -1 : m_items.size()-1;
   ++m_revision;
   endResetModel();
@@ -242,6 +246,11 @@ QStringList GalleryModel::selectedPaths() const
   QStringList l;
   for(const Item &it:m_items) if(it.selected) l<<it.path;
   return l;
+}
+
+QString GalleryModel::viewedPath() const
+{
+  return (m_viewer>=0 && m_viewer<m_items.size()) ? m_items.at(m_viewer).path : QString();
 }
 
 void GalleryModel::setViewerIndex(int i)
@@ -444,7 +453,11 @@ void GalleryModel::denoiseIndex(int index)
       emit cleaningChanged();
       if(!job->error.isEmpty()) {emit denoiseFailed(job->error); return;}
       platformFiles::exportToGallery(job->out);
+      const bool viewingSource=viewedPath()==QFileInfo(job->in).absoluteFilePath();
       rescan();
+      if(viewingSource)   // the viewer goes on with the copy that was just made, not with whatever the new row pushed into the old place (#225)
+        for(int i=0;i<m_items.size();i++)
+          if(m_items.at(i).path==QFileInfo(job->out).absoluteFilePath()) {setViewerIndex(i); break;}
       emit denoised(job->out);
     });
   connect(t,&QThread::finished,t,&QObject::deleteLater);

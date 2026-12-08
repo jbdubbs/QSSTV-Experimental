@@ -995,6 +995,7 @@ int main(int argc, char **argv)
                   const QString original = l.at(idx).toMap().value("path").toString();
                   QFile f(original); f.open(QIODevice::ReadOnly); const QByteArray before = f.readAll(); f.close();
                   QSignalSpy done(g, &GalleryModel::denoised);
+                  g->setViewerIndex(idx);   // the viewer is open on the picture when the button is tapped
                   g->denoiseIndex(idx);
                   if (!g->cleaning()) fail("the gallery did not start cleaning");
                   if (!done.wait(30000)) fail("the cleaned copy did not arrive");
@@ -1009,6 +1010,20 @@ int main(int argc, char **argv)
                       for (const QVariant &v : g->items()) if (v.toMap().value("name").toString().endsWith("_clean")) copies++;
                       if (copies != 1) fail(QString("the gallery lists %1 cleaned copies").arg(copies));
                       if (g->cleaning()) fail("the gallery is still cleaning");
+                      // the viewer shows the copy that was made (#225), not whatever the new row pushed into the old place
+                      const QVariantList after = g->items();
+                      if (g->viewerIndex() < 0 || g->viewerIndex() >= after.size() || after.at(g->viewerIndex()).toMap().value("path").toString() != out)
+                        fail("the viewer does not show the cleaned copy");
+                      // a new file in the folder (a picture that has just been received) must not change the picture the viewer shows
+                      const QString shown = after.at(qMax(0, g->viewerIndex())).toMap().value("path").toString();
+                      const QString fresh = QFileInfo(original).path() + "/ZZ_20991231_235959.png";
+                      QFile::copy(original, fresh);
+                      g->rescan();
+                      const QVariantList later = g->items();
+                      if (g->viewerIndex() < 0 || g->viewerIndex() >= later.size() || later.at(g->viewerIndex()).toMap().value("path").toString() != shown)
+                        fail("a new file in the folder moved the viewer to another picture");
+                      QFile::remove(fresh);
+                      g->rescan();
                       printf("  ok    gallery-clean: %s\n", qPrintable(out));
                     }
                 }
