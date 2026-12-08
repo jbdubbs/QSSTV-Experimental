@@ -39,6 +39,7 @@
 #include "gallerywidget.h"
 #include "templaterender.h"
 #include "noisereduce.h"
+#include "qmlui.h"
 #include "platformfiles.h"
 #include "templatevars.h"
 #include "nmeaparser.h"
@@ -2006,6 +2007,7 @@ void imageViewer::startReceivedDenoise()
           displayedImage=job->out.convertToFormat(QImage::Format_ARGB32_Premultiplied);
           displayImage();
           showingDenoised=true;
+          qmlUi::rxImageDenoised();   // the Qt Quick receive canvas copies the viewer's picture only on its own events (#225)
         }
       if(statusBarPtr)
         statusBarPtr->showMessage(!job->error.isEmpty() ? tr("Cannot save the denoised picture: %1").arg(job->error)

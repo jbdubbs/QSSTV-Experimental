@@ -29,6 +29,7 @@
 #include "rigcontrol.h"
 #include "sstvparam.h"
 #include "imageviewer.h"
+#include "noisereduce.h"
 #include "rxwidget.h"
 #include "spectrumwidget.h"
 #include "gallerymodel.h"
@@ -1990,6 +1991,58 @@ int main(int argc, char **argv)
                       else if (k.top() < c.bottom()) fail("narrow: the chips are not under the picture");
                     }
                 }
+            }
+        }
+      if (scene == "rx-denoised")
+        {
+          // Denoise (experimental) (#225): when the denoising of a received picture is done the canvas shows the denoised picture, and a picture that
+          // has started in the meantime is left alone
+          auto fail = [&](const char *what) {fprintf(stderr, "FAIL: rx-denoised: %s\n", what); exitCode = 1;};
+          if (!noiseReduce::available()) printf("  rx-denoised: no noise reduction models in this build, skipped\n");
+          else
+            {
+              imageViewer *v = rxWidgetPtr->getImageViewerPtr();
+              auto noisyPicture = [&]() {
+                v->createImage(QSize(320, 256), QColor(90, 110, 130), true);
+                QImage *im = const_cast<QImage *>(v->getDisplayedImage());
+                QRandomGenerator rng(7);
+                for (int y = 0; y < im->height(); y++)
+                  for (int x = 0; x < im->width(); x++)
+                    {
+                      const int n = int(rng.bounded(90)) - 45;
+                      im->setPixel(x, y, qRgb(qBound(0, 90 + n, 255), qBound(0, 110 + n, 255), qBound(0, 130 + n, 255)));
+                    }
+                qmlUi::rxImageStarted(320, 256);
+                qmlUi::rxLine(255);
+                qmlUi::rxImageEnded();
+              };
+              // part A: the denoised picture replaces the one received on the canvas
+              noisyPicture();
+              const QImage received = rx->picture();
+              const int rev = rx->pictureRevision();
+              if (received.isNull()) fail("no picture on the canvas at the end of reception");
+              QSignalSpy changed(rx, &RxController::pictureChanged);
+              v->denoiseReceived(QString());
+              if (!changed.wait(30000)) fail("the canvas was not refreshed when the denoising finished");
+              else
+                {
+                  if (rx->pictureRevision() <= rev) fail("the picture revision did not change");
+                  if (rx->picture() == received) fail("the canvas still shows the picture as received");
+                  if (rx->picture().size() != received.size()) fail("the denoised picture has another size");
+                }
+              QTest::qWait(500);
+              // part B: a new picture starts while the denoising of the old one works: its result must not replace the new picture
+              noisyPicture();
+              v->denoiseReceived(QString());
+              v->clear();
+              v->createImage(QSize(320, 256), QColor(10, 200, 10), true);
+              qmlUi::rxImageStarted(320, 256);
+              const QImage fresh = rx->picture();
+              const int rev2 = rx->pictureRevision();
+              QTest::qWait(6000);
+              if (rx->pictureRevision() != rev2 || rx->picture() != fresh) fail("the old picture's denoised result replaced the new picture");
+              qmlUi::rxLine(0);
+              qmlUi::rxImageEnded();
             }
         }
       if (scene == "rx-mode-fixed" || scene == "rx-modes" || scene == "rx-modes-fixed")

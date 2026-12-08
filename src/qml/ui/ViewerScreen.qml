@@ -19,7 +19,7 @@ Rectangle {
     readonly property var actionList: [
         {id: "share", text: qsTr("Share"), icon: Icons.share, show: viewer.current && !viewer.current.isTemplate},
         {id: "send", text: viewer.current && viewer.current.isTemplate ? qsTr("Use template") : viewer.width < 400 ? qsTr("Send") : qsTr("Send by radio"), icon: Icons.send, show: true},
-        {id: "denoise", text: GalleryModel.cleaning ? qsTr("Cleaning...") : qsTr("Clean up"), icon: Icons.autoFix, show: viewer.current && viewer.current.canClean},
+        {id: "denoise", text: GalleryModel.cleaning ? qsTr("Denoising...") : qsTr("Denoise (exp)"), icon: Icons.autoFix, show: viewer.current && viewer.current.canClean},
         {id: "edit", text: qsTr("Edit"), icon: Icons.edit, show: viewer.current && viewer.current.isTemplate},
         {id: "info", text: qsTr("Info"), icon: Icons.info, show: true},
         {id: "delete", text: qsTr("Delete"), icon: Icons.remove, show: true}
@@ -123,7 +123,7 @@ Rectangle {
                     }
                     TapHandler { margin: Theme.tapMargin(parent); onTapped: viewer.doAction(modelData.id) }
                     Accessible.role: Accessible.Button
-                    Accessible.name: modelData.id === "denoise" ? qsTr("Clean up noise") : modelData.text
+                    Accessible.name: modelData.id === "denoise" ? qsTr("Denoise the picture (experimental)") : modelData.text
                     Accessible.onPressAction: viewer.doAction(modelData.id)
                 }
             }

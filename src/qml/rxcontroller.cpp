@@ -195,6 +195,11 @@ void RxController::imageEnded()
   poll();
 }
 
+void RxController::imageDenoised()
+{
+  takePicture();   // the viewer's picture is the denoised one now (the line and progress values stay as the end of reception left them)
+}
+
 void RxController::imageSaved(const QString &file)
 {
   emit pictureSaved(file);

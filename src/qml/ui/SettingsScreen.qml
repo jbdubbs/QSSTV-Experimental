@@ -388,7 +388,7 @@ Rectangle {
                 onToggled: (on) => RxController.autoSlant = on
             }
             PreferenceRow {
-                icon: Icons.autoFix; title: qsTr("Also save a cleaned copy"); summary: qsTr("A noise-reduced copy of each saved picture; the original is kept")
+                icon: Icons.autoFix; title: qsTr("Denoise (experimental)"); summary: qsTr("Shows a noise-reduced picture when reception ends and saves a copy; the original is kept")
                 checkable: true; checked: RxController.cleanCopy
                 onToggled: (on) => RxController.cleanCopy = on
             }

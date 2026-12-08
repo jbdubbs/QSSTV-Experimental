@@ -105,6 +105,7 @@ public:
   void imageStarted(int width,int height);
   void lineDrawn(int line);
   void imageEnded();
+  void imageDenoised();
   void imageShown();
   void imageSaved(const QString &file);
   void statusReceived(bool drm,const QString &text);

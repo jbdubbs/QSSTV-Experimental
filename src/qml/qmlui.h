@@ -24,6 +24,7 @@ namespace qmlUi
   void rxImageStarted(int width,int height);   //!< a picture is about to be received: the canvas has this size
   void rxLine(int line);                       //!< another line of it has been drawn
   void rxImageEnded();                         //!< the picture is complete (or given up)
+  void rxImageDenoised();                      //!< the denoised picture replaced the received one in the viewer (#225)
   void rxImageSaved(const QString &file);      //!< a received picture was saved to the gallery
   void notice(const QString &text);            //!< a short message that goes away by itself
   void problem(const QString &title,const QString &text);   //!< something went wrong that the person has to be told (showProblem())
@@ -45,6 +46,7 @@ namespace qmlUi
   inline void rxImageStarted(int,int) {}
   inline void rxLine(int) {}
   inline void rxImageEnded() {}
+  inline void rxImageDenoised() {}
   inline void rxImageSaved(const QString &) {}
   inline void notice(const QString &) {}
   inline void problem(const QString &,const QString &) {}

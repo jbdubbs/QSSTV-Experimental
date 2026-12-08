@@ -141,8 +141,8 @@ ApplicationWindow {
         }
         Connections {
             target: GalleryModel
-            function onDenoised(path) { snack.show(qsTr("Cleaned copy saved"), qsTr("View"), "view", path) }
-            function onDenoiseFailed(text) { snack.show(qsTr("Could not clean up the picture: %1").arg(text)) }
+            function onDenoised(path) { snack.show(qsTr("Denoised copy saved"), qsTr("View"), "view", path) }
+            function onDenoiseFailed(text) { snack.show(qsTr("Could not denoise the picture: %1").arg(text)) }
         }
         Connections {
             target: RxController

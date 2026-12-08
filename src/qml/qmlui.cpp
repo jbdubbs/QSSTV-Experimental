@@ -44,6 +44,7 @@ void problem(const QString &title,const QString &text) {if(uiMode::qml()) emit A
 bool firstRunPending() {return uiMode::qml() && AppModel::instance()->firstRun();}
 void micDenied(bool d) {if(uiMode::qml()) AppModel::instance()->setMicDenied(d);}
 void rxImageEnded() {if(uiMode::qml()) RxController::instance()->imageEnded();}
+void rxImageDenoised() {if(uiMode::qml()) RxController::instance()->imageDenoised();}
 void rxImageShown() {if(uiMode::qml()) RxController::instance()->imageShown();}
 void rxStatus(bool drm,const QString &text) {if(uiMode::qml()) RxController::instance()->statusReceived(drm,text);}
 void rxSync(int quality) {if(uiMode::qml()) RxController::instance()->syncReceived(quality);}
