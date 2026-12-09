@@ -120,6 +120,7 @@ void rxWidget::init()
     qualityDlg->show();
     qualityDlg->raise();
     qualityDlg->activateWindow();
+    checkScunetUpdate();
   });
   connect(ui->completeSpinBox,SIGNAL(valueChanged(int)),SLOT(slotGetParams()));
   connect(ui->defaultImageFormatComboBox,SIGNAL(currentIndexChanged(int)),SLOT(slotGetParams()));
@@ -448,10 +449,14 @@ void rxWidget::updateQualityEnabled()
   const bool installed=scunetModule::isInstalled();
   const bool downloading=scunetDownloader && scunetDownloader->running();
   scunetWidget->setVisible(high);
-  scunetDownloadButton->setVisible(!installed && !downloading);
+  const bool update=installed && !scunetLatest.isEmpty() && scunetModule::isNewerVersion(scunetLatest,scunetModule::installedVersion());
+  scunetDownloadButton->setText(update?tr("Update"):tr("Download"));
+  scunetDownloadButton->setToolTip(update?tr("Install the newer SCUNet module"):tr("Download the SCUNet module"));
+  scunetDownloadButton->setVisible((!installed || update) && !downloading);
   scunetProgressBar->setVisible(downloading);
   scunetCancelButton->setVisible(downloading);
   if(downloading) scunetStatusLabel->setText(tr("Downloading the SCUNet module..."));
+  else if(update) scunetStatusLabel->setText(tr("SCUNet module installed (version %1); version %2 is available").arg(scunetModule::installedVersion(),scunetLatest));
   else if(installed) scunetStatusLabel->setText(tr("SCUNet module installed (version %1)").arg(scunetModule::installedVersion()));
   else if(scunetCanceled) scunetStatusLabel->setText(tr("Download canceled"));
   else if(!scunetMessage.isEmpty()) scunetStatusLabel->setText(tr("Download failed: %1").arg(scunetMessage));
@@ -468,8 +473,31 @@ void rxWidget::slotQualityModeChanged()
 {
 #ifndef Q_OS_ANDROID
   updateQualityEnabled();
+  if(qualityDlg->isVisible()) checkScunetUpdate();     // High Quality chosen with the dialog open
   if(!settingsReady) return;
   slotDenoiseStepChanged();
+#endif
+}
+
+//! The dialog was opened: when High Quality is chosen and the module is installed, ask the repository whether a newer module exists (the manifest
+//! only, once per run; no answer = nothing shown). A newer one turns the Download button into Update.
+void rxWidget::checkScunetUpdate()
+{
+#ifndef Q_OS_ANDROID
+  if(scunetChecked || qualityModeComboBox->currentIndex()!=1 || !scunetModule::isInstalled()) return;
+  if(scunetDownloader && scunetDownloader->running()) return;
+  if(!scunetCheck)
+    {
+      scunetCheck=new scunetModule::VersionCheck(this);
+      connect(scunetCheck,&scunetModule::VersionCheck::finished,this,[this](bool ok,const QString &latest)
+      {
+        if(!ok) return;                      // no answer: ask again the next time the dialog opens
+        scunetChecked=true;
+        scunetLatest=latest;
+        updateQualityEnabled();
+      });
+    }
+  if(!scunetCheck->running()) scunetCheck->start();
 #endif
 }
 

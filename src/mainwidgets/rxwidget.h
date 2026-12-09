@@ -12,7 +12,7 @@
 
 class rxFunctions;
 class QProgressBar;
-namespace scunetModule {class Downloader;}
+namespace scunetModule {class Downloader; class VersionCheck;}
 class imageViewer;
 class spectrumWidget;
 class vuMeter;
@@ -114,6 +114,10 @@ private:
   scunetModule::Downloader *scunetDownloader=nullptr;
   bool scunetAborted=false,scunetCanceled=false;                //!< Cancel was pressed
   QString scunetMessage;                                        //!< the reason the last download failed
+  scunetModule::VersionCheck *scunetCheck=nullptr;              //!< asks the repository for the latest module version (once per run, when the dialog opens)
+  bool scunetChecked=false;                                     //!< the latest version is known
+  QString scunetLatest;                                         //!< the latest version, when it is newer than the installed one
+  void checkScunetUpdate();                                     //!< start the question, when High Quality is on and the module installed
   QComboBox *pictureFilterComboBox=nullptr;   //!< Standard / Sharp / Sharpest (rxPictureFilter, #235)
   QCheckBox *nrSmoothingCheckBox=nullptr,*nrEdgeSharpenCheckBox=nullptr,*nrLineFillCheckBox=nullptr,*nrFlatCleanCheckBox=nullptr,*nrTintFixCheckBox=nullptr;
   //! a choice on the tab changed: it is written a moment later, so it survives a shutdown, kill or crash as well as a quit

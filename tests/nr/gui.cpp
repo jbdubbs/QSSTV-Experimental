@@ -90,7 +90,7 @@ public:
   }
 };
 
-static QByteArray manifest(const QMap<QString, QByteArray> &f, const QString &exec, bool badSum, const QString &stallName = QString())
+static QByteArray manifest(const QMap<QString, QByteArray> &f, const QString &exec, bool badSum, const QString &stallName = QString(), int version = 7)
 {
   QJsonArray arr;
   for (auto it = f.begin(); it != f.end(); ++it)
@@ -108,7 +108,7 @@ static QByteArray manifest(const QMap<QString, QByteArray> &f, const QString &ex
     }
   QJsonObject plat; plat["files"] = arr;
   QJsonObject plats; plats[scunetModule::platformKey()] = plat;
-  QJsonObject root; root["version"] = 7; root["platforms"] = plats;
+  QJsonObject root; root["version"] = version; root["platforms"] = plats;
   return QJsonDocument(root).toJson();
 }
 
@@ -476,6 +476,24 @@ int main(int argc, char **argv)
     check(QFileInfo(mod + "/qsstv-scunet").isExecutable() && QFileInfo(mod + "/scunet256.onnx").size() == 300000, "files in place, the helper is executable");
     check(noiseReduce::usingHighQuality() && noiseReduce::clean(in) == in.convertToFormat(QImage::Format_RGB32), "clean() hands the picture to the module");
     check(noiseReduce::lastHighQualityError().isEmpty(), "with no error");
+
+    // a newer module in the repository: opening the dialog asks, the row offers Update, Update installs it
+    QPushButton *options = rxWidgetPtr->findChild<QPushButton *>("qualityButton");
+    check(scunetModule::isNewerVersion("8", "7") && scunetModule::isNewerVersion("7.1", "7") && scunetModule::isNewerVersion("10", "9") &&
+          !scunetModule::isNewerVersion("7", "7") && !scunetModule::isNewerVersion("6", "7") && !scunetModule::isNewerVersion("", "7") && !scunetModule::isNewerVersion("x", "7"),
+          "isNewerVersion compares number by number");
+    if (dlg) dlg->hide();
+    srv.files["/signed/abc"] = manifest(good, "qsstv-scunet", false, QString(), 8);
+    if (options) options->click();
+    for (int t = 0; t < 5000 && !(status && status->text().contains("is available")); t += 50) QTest::qWait(50);
+    check(status && status->text().contains("installed (version 7); version 8 is available"), "a newer module: the row says so: " + (status ? status->text() : QString()));
+    check(dl && !dl->isHidden() && dl->text() == "Update", "and the button reads Update");
+    check(scunetModule::installedVersion() == "7", "nothing is installed by the question");
+    if (dl) dl->click();
+    for (int t = 0; t < 8000 && scunetModule::installedVersion() != "8"; t += 50) QTest::qWait(50);
+    QTest::qWait(100);
+    check(scunetModule::isInstalled() && scunetModule::installedVersion() == "8" && status && status->text().contains("installed (version 8)") && !status->text().contains("available") && dl && dl->isHidden(),
+          "Update installed version 8, the button is gone: " + (status ? status->text() : QString()));
 
     // the module fails: the fast chain
     QFile h(mod + "/qsstv-scunet"); h.open(QIODevice::WriteOnly); h.write("#!/bin/sh\necho broken >&2\nexit 1\n"); h.close();

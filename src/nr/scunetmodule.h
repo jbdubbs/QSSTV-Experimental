@@ -41,11 +41,38 @@ QUrl manifestUrl();
 /** the platform key of the manifest, such as linux-x86_64, windows-x86_64, macos-arm64 */
 QString platformKey();
 
+/** true when module version a is newer than b: numbers separated by dots, compared one by one ("3" > "2", "2.1" > "2"); false when either is empty or not a number */
+bool isNewerVersion(const QString &a,const QString &b);
+
 /**
   Clean a picture with the helper. Blocks until it is done (the helper needs about a second per 256 x 256 pixels on four cores).
   progress(done,total) is called after every tile; setting *cancel to true stops the helper. A null image on failure, with the reason in *error.
 */
 QImage run(const QImage &src,QString *error=nullptr,const std::function<void(int,int)> &progress=nullptr,const std::atomic<bool> *cancel=nullptr);
+
+/**
+  Asks the module repository which version is the latest (the manifest only, a few kilobytes; nothing is installed). Lives in the GUI thread.
+  start() once per question; finished() comes exactly once: ok, and the version of the manifest for this platform (empty and not ok when there is
+  no answer, no module for this system, or the answer is not valid).
+*/
+class VersionCheck : public QObject
+{
+  Q_OBJECT
+public:
+  explicit VersionCheck(QObject *parent=nullptr);
+  void start();
+  bool running() const {return reply!=nullptr;}
+
+signals:
+  void finished(bool ok,const QString &latestVersion);
+
+private slots:
+  void slotDone();
+
+private:
+  QNetworkAccessManager *nam=nullptr;
+  QNetworkReply *reply=nullptr;
+};
 
 /**
   Downloads and installs the module. Lives in the GUI thread. start() once; progress() counts bytes of all the files together;

@@ -72,6 +72,31 @@ QString platformKey()
   return os+"-"+cpu;
 }
 
+bool isNewerVersion(const QString &a,const QString &b)
+{
+  auto parts=[](const QString &v,QList<int> &out)
+  {
+    out.clear();
+    if(v.trimmed().isEmpty()) return false;
+    for(const QString &p:v.trimmed().split('.'))
+      {
+        bool ok=false;
+        const int n=p.toInt(&ok);
+        if(!ok || n<0) return false;
+        out.append(n);
+      }
+    return true;
+  };
+  QList<int> x,y;
+  if(!parts(a,x) || !parts(b,y)) return false;
+  for(int i=0;i<qMax(x.size(),y.size());i++)
+    {
+      const int u=i<x.size()?x.at(i):0,v=i<y.size()?y.at(i):0;
+      if(u!=v) return u>v;
+    }
+  return false;
+}
+
 QImage run(const QImage &src,QString *error,const std::function<void(int,int)> &progress,const std::atomic<bool> *cancel)
 {
   auto fail=[&](const QString &why){if(error) *error=why; return QImage();};
@@ -126,6 +151,38 @@ QImage run(const QImage &src,QString *error,const std::function<void(int,int)> &
   QImage res(out);
   if(res.isNull() || res.size()!=src.size()) return fail(QObject::tr("The SCUNet module returned no picture"));
   return res.convertToFormat(QImage::Format_RGB32);
+}
+
+// ---------------------------------------------------------------- VersionCheck
+
+VersionCheck::VersionCheck(QObject *parent):QObject(parent)
+{
+  nam=new QNetworkAccessManager(this);
+}
+
+void VersionCheck::start()
+{
+  if(reply) return;
+  QNetworkRequest rq(manifestUrl());
+  rq.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::NoLessSafeRedirectPolicy);
+  rq.setHeader(QNetworkRequest::UserAgentHeader,"QSSTV-Experimental");
+  rq.setTransferTimeout(15000);
+  reply=nam->get(rq);
+  connect(reply,&QNetworkReply::finished,this,&VersionCheck::slotDone);
+}
+
+void VersionCheck::slotDone()
+{
+  QNetworkReply *r=reply;
+  reply=nullptr;
+  if(!r) return;
+  r->deleteLater();
+  if(r->error()!=QNetworkReply::NoError) {emit finished(false,QString()); return;}
+  const QJsonObject root=QJsonDocument::fromJson(r->readAll()).object();
+  const QString version=root.value("version").toVariant().toString();
+  const bool hasPlatform=!root.value("platforms").toObject().value(platformKey()).toObject().isEmpty();
+  if(version.isEmpty() || !hasPlatform) {emit finished(false,QString()); return;}
+  emit finished(true,version);
 }
 
 // ---------------------------------------------------------------- Downloader
