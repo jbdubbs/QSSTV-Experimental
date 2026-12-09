@@ -12,6 +12,7 @@ A small helper program and its model, in `<user data>/QSSTV-Experimental/modules
 |---|---|
 | `qsstv-scunet[.exe]` | the helper: `qsstv-scunet in.ppm out.ppm [--threads N]`, `--version` prints the module version. Cuts the picture into overlapping 256 x 256 tiles (32 pixels of overlap, linear blend), runs the model on each with ONNX Runtime, writes a PPM of the same size, prints `PROGRESS done total` lines |
 | `libonnxruntime.so.1` (`onnxruntime.dll`, `libonnxruntime.dylib`) | [ONNX Runtime](https://onnxruntime.ai) 1.22 (MIT) |
+| `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`, `msvcp140_1.dll` (Windows only) | the Visual C++ runtime that the helper and `onnxruntime.dll` import, from the Visual Studio redistributable (app-local deployment): a Windows without the Visual C++ Redistributable answered "VCRUNTIME140.dll was not found" |
 | `scunet256.onnx` | `scunet_color_real_psnr` exported with `export_onnx.py` (a fixed 256 x 256 tile model; matches PyTorch to 1e-6) |
 | `LICENSE-SCUNet.txt`, `LICENSE-onnxruntime.txt` | the licenses |
 | `version.txt` | written last by the program's installer: its presence means the install is complete |
