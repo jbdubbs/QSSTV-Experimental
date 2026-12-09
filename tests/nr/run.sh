@@ -25,6 +25,7 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 export QT_QPA_PLATFORM=offscreen
 app() { HOME=$T/home XDG_CONFIG_HOME=$T/home/.config XDG_DATA_HOME=$T/home/.local/share "$QSSTV" "$@" 2>&1 | grep -v VDPAU; }
+apprc() { HOME=$T/home XDG_CONFIG_HOME=$T/home/.config XDG_DATA_HOME=$T/home/.local/share "$QSSTV" "$@" >/dev/null 2>&1; }   # the exit code of the program itself
 mkdir -p "$T/home/.config/qsstv-experimental"
 printf '[RX]\nautoSave=true\nautoSlantAdjust=true\nminCompletion=0\nsensitivity=1\nsstvModeIndexRx=0\n' > "$T/home/.config/qsstv-experimental/qsstv-experimental.conf"
 pass=0; fail=0
@@ -159,6 +160,47 @@ PY
   QSSTV_SCUNET_DIR="$T/mod" app --denoise "$f" -o "$T/hqfail" >/dev/null
   cmp -s "$T/hqfail/$b" "$T/fast/$b" && ok "a module that fails: the fast chain" || bad "a failing module gave another picture than Fast"
   cp "$T/conf.keep" "$CONF"
+  # --denoise-quality and --download-scunet
+  mkdir -p "$T/q"
+  printf '#!/bin/sh\necho PROGRESS 1 1\ncp "$1" "$2"\n' > "$T/mod/qsstv-scunet"
+  QSSTV_SCUNET_DIR="$T/mod" apprc --denoise "$f" -o "$T/q" --denoise-quality both; rc=$?
+  [ $rc = 0 ] && cmp -s "$T/q/$b" "$T/fast/$b" && cmp -s "$T/q/${b%.png}_scunet.png" "$f" && ok "--denoise-quality both: _clean from the fast chain, _clean_scunet from the module" || bad "--denoise-quality both (rc $rc)"
+  rm -f "$T/q"/*; QSSTV_SCUNET_DIR="$T/mod" app --denoise "$f" -o "$T/q" --denoise-quality high >/dev/null
+  cmp -s "$T/q/$b" "$f" && ok "--denoise-quality high ignores a saved Fast setting" || bad "--denoise-quality high did not use the module"
+  sed -i '/^\[RX\]/a qualityMode=1' "$CONF"; rm -f "$T/q"/*
+  QSSTV_SCUNET_DIR="$T/mod" app --denoise "$f" -o "$T/q" --denoise-quality fast >/dev/null
+  cmp -s "$T/q/$b" "$T/fast/$b" && ok "--denoise-quality fast ignores a saved High Quality setting" || bad "--denoise-quality fast used the module"
+  cp "$T/conf.keep" "$CONF"; rm -f "$T/q"/*
+  QSSTV_SCUNET_DIR="$T/nomodule" apprc --denoise "$f" -o "$T/q" --denoise-quality high; rc=$?
+  [ $rc = 2 ] && [ -z "$(ls "$T/q")" ] && ok "--denoise-quality high without the module: exit 2, no picture" || bad "--denoise-quality high without the module (rc $rc)"
+  printf '#!/bin/sh\nexit 1\n' > "$T/mod/qsstv-scunet"
+  QSSTV_SCUNET_DIR="$T/mod" apprc --denoise "$f" -o "$T/q" --denoise-quality high; rc=$?
+  [ $rc = 2 ] && ok "--denoise-quality high with a failing module: exit 2" || bad "--denoise-quality high with a failing module (rc $rc)"
+  apprc --denoise "$f" --denoise-quality bogus; [ $? = 2 ] && ok "--denoise-quality with a wrong word: exit 2" || bad "--denoise-quality bogus accepted"
+  apprc --denoise-quality fast; [ $? = 2 ] && ok "--denoise-quality without --denoise: exit 2" || bad "--denoise-quality alone accepted"
+  # --download-scunet against a local manifest (the module is a file:// download)
+  QSSTV_SCUNET_DIR="$T/mod" app --download-scunet | grep -q "already installed" && ok "--download-scunet with the module installed says so" || bad "--download-scunet did not notice the installed module"
+  # a real download from a local manifest (file://), then --denoise --denoise-quality high with the module it installed
+  mkdir -p "$T/repo/files"
+  printf '#!/bin/sh\necho PROGRESS 1 1\ncp "$1" "$2"\n' > "$T/repo/files/qsstv-scunet"; head -c 300000 /dev/zero > "$T/repo/files/scunet256.onnx"
+  python3 - "$T/repo" <<'PY'
+import sys, json, hashlib, os
+d = sys.argv[1]; arch = {'x86_64': 'x86_64', 'aarch64': 'arm64'}[os.uname().machine]
+files = []
+for n, ex in (('qsstv-scunet', True), ('scunet256.onnx', False)):
+    b = open(d + '/files/' + n, 'rb').read()
+    files.append({'name': n, 'url': 'files/' + n, 'sha256': hashlib.sha256(b).hexdigest(), 'size': len(b), 'exec': ex})
+json.dump({'version': '7', 'platforms': {'linux-' + arch: {'files': files}}}, open(d + '/manifest.json', 'w'))
+PY
+  rm -rf "$T/dlmod"; rm -f "$T/q"/*
+  QSSTV_SCUNET_DIR="$T/dlmod" QSSTV_SCUNET_MANIFEST="file://$T/repo/manifest.json" apprc --download-scunet; rc=$?
+  [ $rc = 0 ] && [ "$(cat "$T/dlmod/version.txt" 2>/dev/null)" = 7 ] && ok "--download-scunet installs the module (version 7)" || bad "--download-scunet did not install (rc $rc)"
+  QSSTV_SCUNET_DIR="$T/dlmod" app --denoise "$f" -o "$T/q" --denoise-quality high >/dev/null
+  cmp -s "$T/q/$b" "$f" && ok "the downloaded module runs with --denoise-quality high" || bad "the downloaded module did not run"
+  rm -rf "$T/dlmod2"; rm -f "$T/q"/*
+  QSSTV_SCUNET_DIR="$T/dlmod2" QSSTV_SCUNET_MANIFEST="file://$T/repo/nothing.json" apprc --download-scunet; [ $? = 2 ] && [ ! -d "$T/dlmod2" ] && ok "--download-scunet with no answer: exit 2, nothing installed" || bad "--download-scunet failure handling"
+  QSSTV_SCUNET_DIR="$T/dlmod3" QSSTV_SCUNET_MANIFEST="file://$T/repo/manifest.json" app --download-scunet --denoise "$f" -o "$T/q" --denoise-quality high >/dev/null
+  cmp -s "$T/q/$b" "$f" && ok "--download-scunet --denoise --denoise-quality high in one command" || bad "combined download + denoise"
 else bad "no faded picture for High Quality"; fi
 
 echo "$pass passed, $fail failed"

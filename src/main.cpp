@@ -71,6 +71,7 @@
 #include "appimageintegration.h"
 #include "templaterender.h"
 #include "noisereduce.h"
+#include "scunetmodule.h"
 
 
 QSplashScreen *splash;
@@ -107,7 +108,7 @@ static void chooseHeadlessPlatform(int argc,char **argv)
     {
       QString a=QString::fromLocal8Bit(argv[i]);
       if(a=="-b" || a=="--batch" || a=="-h" || a=="--help" || a=="-v" || a=="--version" || a=="--list-modes" || a=="--listen" || a=="--list-devices" || a=="--audio-info" || a=="--install" || a=="--uninstall" || a=="--encode" || a.startsWith("--encode=")
-         || a=="--denoise" || a.startsWith("--denoise=") || a=="--render-template" || a.startsWith("--render-template=") || a=="--convert-template" || a.startsWith("--convert-template="))
+         || a=="--denoise" || a.startsWith("--denoise=") || a=="--download-scunet" || a=="--render-template" || a.startsWith("--render-template=") || a=="--convert-template" || a.startsWith("--convert-template="))
         {
           qputenv("QT_QPA_PLATFORM","offscreen");
           return;
@@ -236,30 +237,102 @@ static void applySchemeAwareFusionPalette()
 }
 
 /*!
-  --denoise: clean up the noise of received pictures (issue #218) without starting the receiver or showing a window. Each picture
-  <dir>/<name>.<ext> is written as <name>_clean.<ext> next to it, or in outDir; the picture itself is never changed. Exit code 0: all done, 2: a file
-  could not be read or written.
+  --download-scunet: install the SCUNet module (#236) when it is missing. Blocks on a local event loop until the download is done;
+  prints the progress to stderr. Returns true when the module is installed afterwards (or was already).
 */
-static int denoiseCommand(const QStringList &files,const QString &outDir)
+static bool downloadScunetModule()
+{
+  if(scunetModule::isInstalled())
+    {
+      printf("The SCUNet module is already installed (version %s) in %s\n",qPrintable(scunetModule::installedVersion()),qPrintable(scunetModule::installDir()));
+      return true;
+    }
+  scunetModule::Downloader dl;
+  QEventLoop loop;
+  bool ok=false;
+  QString error;
+  int lastPercent=-1;
+  QObject::connect(&dl,&scunetModule::Downloader::progress,&dl,[&](qint64 done,qint64 total)
+    {
+      if(total<=0) return;
+      const int percent=(int)(done*100/total);
+      if(percent/10==lastPercent/10) return;      // every ten percent is enough for a log
+      lastPercent=percent;
+      fprintf(stderr,"Downloading the SCUNet module: %d%%\n",percent);
+    });
+  QObject::connect(&dl,&scunetModule::Downloader::finished,&loop,[&](bool done,const QString &why)
+    {
+      ok=done; error=why;
+      loop.quit();
+    });
+  dl.start();
+  if(dl.running()) loop.exec();
+  if(!ok)
+    {
+      fprintf(stderr,"Cannot download the SCUNet module: %s\n",qPrintable(error));
+      return false;
+    }
+  printf("The SCUNet module (version %s) is installed in %s\n",qPrintable(scunetModule::installedVersion()),qPrintable(scunetModule::installDir()));
+  return true;
+}
+
+/*!
+  --denoise: clean up the noise of received pictures (issue #218) without starting the receiver or showing a window. Each picture
+  <dir>/<name>.<ext> is written as <name>_clean.<ext> next to it, or in outDir; the picture itself is never changed.
+  quality: "" = the saved Quality setting of the Receive tab, "fast", "high" (SCUNet) or "both": the fast chain makes <name>_clean and
+  SCUNet <name>_clean_scunet. Exit code 0: all done, 2: a file could not be read or written, or SCUNet was asked for (high, both) and is not installed or failed.
+*/
+static int denoiseCommand(const QStringList &files,const QString &outDir,const QString &quality)
 {
   int rc=0;
+  const QString q=quality.toLower();
+  if(!q.isEmpty() && q!="fast" && q!="high" && q!="both")
+    {
+      fprintf(stderr,"--denoise-quality: fast, high or both (not \"%s\"). Try --help.\n",qPrintable(quality));
+      return fileDecoder::EXIT_BADFILE;
+    }
+  // the runs to make: the mode (0 fast, 1 SCUNet) and the suffix of the file name
+  struct Run {int mode; QString suffix;};
+  QList<Run> runs;
+  if(q=="both") runs << Run{0,"_clean"} << Run{1,"_clean_scunet"};
+  else if(q=="fast") runs << Run{0,"_clean"};
+  else if(q=="high") runs << Run{1,"_clean"};
+  else runs << Run{noiseReduce::qualityMode(),"_clean"};
+  const bool strict=(q=="high" || q=="both");   // asked for on the command line: no quiet fall back to the fast chain (the saved setting keeps it)
+  if(strict && !scunetModule::isInstalled())
+    {
+      fprintf(stderr,"The SCUNet module is not installed. Use --download-scunet to download it (%s).\n",qPrintable(scunetModule::installDir()));
+      return fileDecoder::EXIT_BADFILE;
+    }
   if(!outDir.isEmpty()) QDir().mkpath(outDir);
   for(const QString &f:files)
     {
-      QString out=noiseReduce::cleanedName(f);
-      if(out==f)
+      const QFileInfo fi(f);
+      const QString base=fi.completeBaseName();
+      if(base.endsWith("_clean") || base.endsWith("_clean_scunet"))
         {
           fprintf(stderr,"%s: already a cleaned copy, not cleaned again\n",qPrintable(f));
           rc=fileDecoder::EXIT_BADFILE;
           continue;
         }
-      if(!outDir.isEmpty()) out=outDir+"/"+QFileInfo(out).fileName();
-      const QString err=noiseReduce::cleanFile(f,out);
-      if(err.isEmpty()) printf("%s -> %s\n",qPrintable(f),qPrintable(out));
-      else
+      for(const Run &r:runs)
         {
-          fprintf(stderr,"%s: %s\n",qPrintable(f),qPrintable(err));
-          rc=fileDecoder::EXIT_BADFILE;
+          const QString name=base+r.suffix+(fi.suffix().isEmpty()?QString():"."+fi.suffix());
+          QString out=(outDir.isEmpty() ? (fi.path().isEmpty() ? QString(".") : fi.path()) : outDir)+"/"+name;
+          noiseReduce::setQualityMode(r.mode);
+          const QString err=noiseReduce::cleanFile(f,out);
+          if(err.isEmpty() && r.mode==1 && !noiseReduce::lastHighQualityError().isEmpty())
+            {
+              // clean() fell back to the fast chain: the file exists, but it is not what was asked for
+              fprintf(stderr,"%s: SCUNet failed (%s), the fast chain made %s\n",qPrintable(f),qPrintable(noiseReduce::lastHighQualityError()),qPrintable(out));
+              if(strict) rc=fileDecoder::EXIT_BADFILE;
+            }
+          else if(err.isEmpty()) printf("%s -> %s%s\n",qPrintable(f),qPrintable(out),r.mode==1?" (SCUNet)":"");
+          else
+            {
+              fprintf(stderr,"%s: %s\n",qPrintable(f),qPrintable(err));
+              rc=fileDecoder::EXIT_BADFILE;
+            }
         }
     }
   return rc;
@@ -448,11 +521,14 @@ int main( int argc, char ** argv )
   QCommandLineOption drmEncOpt("drm-encoding","With --encode --drm: picture codec jpeg2000 or avif (default: your TX setting).","codec");
   QCommandLineOption denoiseOpt("denoise","Headless: reduce the noise of the picture <image> (repeatable) and save the result as <name>_clean.<ext> next to it, or in --out-dir; the picture itself is not changed. "
                                 "Exit code 0: done; 2: a picture could not be read or written.","image");
+  QCommandLineOption denoiseQualityOpt("denoise-quality","With --denoise: fast (the built-in chain), high (SCUNet, see --download-scunet) or both (<name>_clean from the fast chain and <name>_clean_scunet from SCUNet). "
+                                       "Default: the Quality setting of the Receive tab.","mode");
+  QCommandLineOption downloadScunetOpt("download-scunet","Headless: download and install the SCUNet module (for High Quality noise reduction) unless it is installed. Can be combined with --denoise, which then runs after it.");
   QCommandLineOption cleanCopyOpt("clean-copy","With --batch or --listen: next to every analog picture also save the noise-reduced copy <name>_clean.png.");
   QCommandLineOption confidenceOpt("confidence","With --batch or --listen: also save the confidence map of every analog picture, .confidence/<name>.png in the output directory.");
   QCommandLineOption rxGainOpt("rx-gain","With --batch: test aid, amplify the recording by <dB> (negative to attenuate) before the receiver.","dB");
   QCommandLineOption rxNoiseOpt("rx-noise","With --batch: test aid, add white noise of this RMS level in dB full scale (e.g. -40) to the recording.","dBFS");
-  parser.addOptions(QList<QCommandLineOption>() << denoiseOpt << cleanCopyOpt << confidenceOpt << drmOpt << drmModeOpt << drmBwOpt << drmQamOpt << drmProtOpt << drmIlvOpt << drmRsOpt << drmSizeOpt << drmEncOpt << rxGainOpt << rxNoiseOpt << helpOpt << versionOpt << decodeOpt << batchOpt << outDirOpt << modeOpt << timeoutOpt << listenOpt << deviceOpt << listDevicesOpt << audioInfoOpt << minCompleteOpt << encodeOpt << wavOutOpt << listOpt << renderTplOpt << convertTplOpt << tplOutOpt << tplBaseOpt << tplSizeOpt << tplVarOpt << tplReplayOpt << installOpt << uninstallOpt);
+  parser.addOptions(QList<QCommandLineOption>() << denoiseOpt << denoiseQualityOpt << downloadScunetOpt << cleanCopyOpt << confidenceOpt << drmOpt << drmModeOpt << drmBwOpt << drmQamOpt << drmProtOpt << drmIlvOpt << drmRsOpt << drmSizeOpt << drmEncOpt << rxGainOpt << rxNoiseOpt << helpOpt << versionOpt << decodeOpt << batchOpt << outDirOpt << modeOpt << timeoutOpt << listenOpt << deviceOpt << listDevicesOpt << audioInfoOpt << minCompleteOpt << encodeOpt << wavOutOpt << listOpt << renderTplOpt << convertTplOpt << tplOutOpt << tplBaseOpt << tplSizeOpt << tplVarOpt << tplReplayOpt << installOpt << uninstallOpt);
   parser.addPositionalArgument("file","SSTV recordings to decode (same as --decode).","[file ...]");
   if(!parser.parse(app.arguments()))
     {
@@ -497,7 +573,14 @@ int main( int argc, char ** argv )
       for(const QString &line:describeAudioDevices()) printf("%s\n",line.toLocal8Bit().constData());
       return 0;
     }
-  if(parser.isSet(denoiseOpt)) return denoiseCommand(parser.values(denoiseOpt),parser.value(outDirOpt));
+  if(parser.isSet(downloadScunetOpt) && !downloadScunetModule()) return fileDecoder::EXIT_BADFILE;
+  if(parser.isSet(denoiseQualityOpt) && !parser.isSet(denoiseOpt))
+    {
+      fprintf(stderr,"--denoise-quality only goes with --denoise. Try --help.\n");
+      return fileDecoder::EXIT_BADFILE;
+    }
+  if(parser.isSet(denoiseOpt)) return denoiseCommand(parser.values(denoiseOpt),parser.value(outDirOpt),parser.value(denoiseQualityOpt));
+  if(parser.isSet(downloadScunetOpt)) return 0;
   if(parser.isSet(renderTplOpt) || parser.isSet(convertTplOpt))
     {
       const bool convert=parser.isSet(convertTplOpt);

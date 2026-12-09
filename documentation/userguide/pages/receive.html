@@ -144,7 +144,7 @@ are smoothed once more to take away the specks left there.
 The network can give white a faint pink tint; where the received picture is white or light gray on average, that tint is taken out, with or without a map.
 Pictures without a map (received before this version, or opened from elsewhere) are cleaned without it. Deleting a picture deletes its map too. Pictures from <a href="drm.html">digital SSTV (DRM)</a> are not noisy in this way and are not denoised. If you turn Auto Save off, the denoised picture
 is shown but only the file you save yourself exists (<span class="ui">Save</span> saves the picture that is shown).</p>
-<p>From the command line, <code>--denoise &lt;picture&gt;</code> makes the cleaned copy of pictures and <code>--batch --clean-copy</code> adds it to every picture decoded from a recording
+<p>From the command line, <code>--denoise &lt;picture&gt;</code> makes the cleaned copy of pictures (<code>--denoise-quality</code> chooses the fast chain, SCUNet or both, and <code>--download-scunet</code> installs the SCUNet module) and <code>--batch --clean-copy</code> adds it to every picture decoded from a recording
 (see <a href="command-line.html">Decode from file and command line</a>).</p>
 
 <h2 id="drm">DRM display</h2>
