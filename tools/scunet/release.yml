@@ -1,0 +1,72 @@
+# Build the SCUNet module for every platform and publish a release (issue #236). Goes to .github/workflows/ of the module repository.
+# NOT RUN YET: only the Linux x86_64 build (build-linux.sh) has been tried.
+name: release
+on:
+  workflow_dispatch:
+    inputs:
+      version: {description: "module version (the number in manifest.json)", required: true}
+env:
+  ORTV: "1.22.0"
+jobs:
+  model:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install deepinv onnx onnxruntime
+      - run: python3 export_onnx.py scunet256.onnx
+      - uses: actions/upload-artifact@v4
+        with: {name: model, path: scunet256.onnx}
+  build:
+    needs: model
+    strategy:
+      matrix:
+        include:
+          - {plat: linux-x86_64,   os: ubuntu-24.04,     ort: "linux-x64-$ORTV.tgz",      lib: "lib/libonnxruntime.so.$ORTV"}
+          - {plat: linux-arm64,    os: ubuntu-24.04-arm, ort: "linux-aarch64-$ORTV.tgz",  lib: "lib/libonnxruntime.so.$ORTV"}
+          - {plat: macos-arm64,    os: macos-14,         ort: "osx-arm64-$ORTV.tgz",      lib: "lib/libonnxruntime.$ORTV.dylib"}
+          - {plat: macos-x86_64,   os: macos-13,         ort: "osx-x86_64-$ORTV.tgz",      lib: "lib/libonnxruntime.$ORTV.dylib"}
+          - {plat: windows-x86_64, os: windows-2022,     ort: "win-x64-$ORTV.zip",         lib: "lib/onnxruntime.dll"}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: model}
+      - name: onnxruntime
+        run: |
+          f="onnxruntime-${{ matrix.ort }}"; f="${f/\$ORTV/$ORTV}"
+          curl -sSL -o ort.pkg "https://github.com/microsoft/onnxruntime/releases/download/v$ORTV/$f"
+          case "$f" in *.zip) unzip -q ort.pkg;; *) tar xzf ort.pkg;; esac
+          mv "${f%.tgz}" ort 2>/dev/null || mv "${f%.zip}" ort
+      - name: build the helper
+        run: |
+          mkdir -p dist/${{ matrix.plat }}
+          case "${{ matrix.plat }}" in
+            windows-*) cl /nologo /O2 /std:c++17 /EHsc /Iort/include qsstv-scunet.cpp ort/lib/onnxruntime.lib /Fe:dist/${{ matrix.plat }}/qsstv-scunet.exe
+                       cp ort/lib/onnxruntime.dll dist/${{ matrix.plat }}/ ;;
+            macos-*)   clang++ -O2 -std=c++17 -Iort/include qsstv-scunet.cpp -Lort/lib -lonnxruntime -Wl,-rpath,@executable_path -o dist/${{ matrix.plat }}/qsstv-scunet
+                       cp -L ort/lib/libonnxruntime.$ORTV.dylib dist/${{ matrix.plat }}/libonnxruntime.$ORTV.dylib ;;
+            *)         g++ -O2 -std=c++17 -Iort/include qsstv-scunet.cpp -Lort/lib -lonnxruntime -Wl,-rpath,'$ORIGIN' -o dist/${{ matrix.plat }}/qsstv-scunet
+                       cp -L ort/lib/libonnxruntime.so.$ORTV dist/${{ matrix.plat }}/libonnxruntime.so.1 ;;
+          esac
+          cp scunet256.onnx dist/${{ matrix.plat }}/
+          cp ort/LICENSE dist/${{ matrix.plat }}/LICENSE-onnxruntime.txt
+          cp LICENSE-SCUNet.txt dist/${{ matrix.plat }}/
+      - uses: actions/upload-artifact@v4
+        with: {name: "dist-${{ matrix.plat }}", path: "dist/${{ matrix.plat }}"}
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: "dist-*", path: dist}
+      - run: |
+          for d in dist/dist-*; do mv "$d" "dist/${d#dist/dist-}"; done
+          python3 make_manifest.py "${{ inputs.version }}" dist | tee assets.txt
+          mkdir out; while read -r a _ p; do [ -n "$p" ] && cp "$p" "out/$a"; done < <(grep '<-' assets.txt)
+          cp dist/manifest.json out/
+          cd out && sha256sum * > SHA256SUMS
+      - env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh release create "scunet-${{ inputs.version }}" out/* --title "SCUNet module ${{ inputs.version }}" --notes "Module for the High Quality denoise of QSSTV-Experimental"

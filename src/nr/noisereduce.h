@@ -40,6 +40,16 @@ nr::Steps steps();
     is off and the other four are on */
 nr::Steps stepsFromSettings();
 
+/** the quality of the image chain (desktop only, issue #236): 0 = Fast, the chain above; 1 = High Quality, the downloadable SCUNet module
+    (src/nr/scunetmodule.h). clean() uses High Quality only while the module is installed, and falls back to the fast chain when the module
+    fails. Until setQualityMode() is called the mode comes from the saved setting RX/qualityMode. Android is always Fast. */
+void setQualityMode(int mode);
+int qualityMode();
+/** true when clean() would use SCUNet now: High Quality chosen and the module installed */
+bool usingHighQuality();
+/** the reason the last High Quality run fell back to the fast chain, empty when it did not (for a message to the person) */
+QString lastHighQualityError();
+
 /** noise level (standard deviation, 0..1) of the picture, as the network sees it; 0.01 is a good picture, 0.05 a poor one, 0.1 very noisy */
 double noiseLevel(const QImage &src);
 

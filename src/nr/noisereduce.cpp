@@ -2,6 +2,9 @@
 #include "nrnet.h"
 #include "nrpost.h"
 #include "supportfunctions.h"
+#ifndef Q_OS_ANDROID
+#include "scunetmodule.h"
+#endif
 
 #include <QDir>
 #include <QFile>
@@ -37,6 +40,11 @@ const nr::Pipeline &network()
 QMutex stepsMutex;
 bool stepsKnown=false;
 nr::Steps currentSteps;
+
+/** Fast (0) or High Quality (1): setQualityMode, else the saved setting */
+QMutex qualityMutex;
+int qualityKnown=-1;
+QString highQualityError;
 
 /** the bands of a picture on up to four threads of our own */
 nr::ParallelFor parallel()
@@ -97,9 +105,59 @@ double noiseLevel(const QImage &src)
   return nr::noiseLevel(p.data(),rgb.width(),rgb.height());
 }
 
+void setQualityMode(int mode)
+{
+  QMutexLocker lock(&qualityMutex);
+  qualityKnown=qBound(0,mode,1);
+}
+
+int qualityMode()
+{
+#ifdef Q_OS_ANDROID
+  return 0;
+#else
+  QMutexLocker lock(&qualityMutex);
+  if(qualityKnown<0)
+    {
+      QSettings qSettings;
+      qualityKnown=qBound(0,qSettings.value("RX/qualityMode",0).toInt(),1);
+    }
+  return qualityKnown;
+#endif
+}
+
+bool usingHighQuality()
+{
+#ifdef Q_OS_ANDROID
+  return false;
+#else
+  return qualityMode()==1 && scunetModule::isInstalled();
+#endif
+}
+
+QString lastHighQualityError()
+{
+  QMutexLocker lock(&qualityMutex);
+  return highQualityError;
+}
+
 QImage clean(const QImage &src,const QImage &confidence)
 {
-  if(src.isNull() || src.width()<4 || src.height()<4 || !available()) return QImage();
+  if(src.isNull() || src.width()<4 || src.height()<4) return QImage();
+#ifndef Q_OS_ANDROID
+  if(usingHighQuality())
+    {
+      QString err;
+      QImage res=scunetModule::run(src,&err);
+      {
+        QMutexLocker lock(&qualityMutex);
+        highQualityError=res.isNull()?err:QString();
+      }
+      if(!res.isNull()) return res;
+      // the module failed: the fast chain below still gives a picture
+    }
+#endif
+  if(!available()) return QImage();
   QImage rgb=src.convertToFormat(QImage::Format_RGB32);
   const int w=rgb.width(),h=rgb.height();
   std::vector<float> in=planes(rgb),out((size_t)3*w*h),conf;

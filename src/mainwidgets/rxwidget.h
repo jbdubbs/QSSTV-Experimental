@@ -11,6 +11,8 @@
 
 
 class rxFunctions;
+class QProgressBar;
+namespace scunetModule {class Downloader;}
 class imageViewer;
 class spectrumWidget;
 class vuMeter;
@@ -74,6 +76,9 @@ private slots:
   void slotSyncSettingChanged();
   void slotDecodeFile();
   void slotGetParams();
+  void slotQualityModeChanged();   //!< Fast / High Quality (#236): the mode is saved and a picture shown denoised is made again
+  void slotScunetDownload();       //!< the Download button of the SCUNet module
+  void slotScunetCancel();
   void slotDenoiseStepChanged();   //!< a box under Denoise in the Quality Enhance dialog: the chain runs again on a denoised picture shown
   void slotTransmissionMode(int rxtxMode);
   void slotNewCall(QString);
@@ -100,6 +105,15 @@ private:
   void updateQualityEnabled();     //!< the steps under Denoise follow the Denoise box
   QDialog *qualityDlg=nullptr;
   QCheckBox *noiseBlankerCheckBox=nullptr,*avgPhaseCheckBox=nullptr,*autoCleanCopyCheckBox=nullptr;
+  // High Quality (#236, desktop): the downloadable SCUNet module
+  QComboBox *qualityModeComboBox=nullptr;                       //!< Fast / High Quality
+  QWidget *scunetWidget=nullptr;                                //!< the module status row, shown in High Quality
+  QLabel *scunetStatusLabel=nullptr;
+  QPushButton *scunetDownloadButton=nullptr,*scunetCancelButton=nullptr;
+  QProgressBar *scunetProgressBar=nullptr;
+  scunetModule::Downloader *scunetDownloader=nullptr;
+  bool scunetAborted=false,scunetCanceled=false;                //!< Cancel was pressed
+  QString scunetMessage;                                        //!< the reason the last download failed
   QComboBox *pictureFilterComboBox=nullptr;   //!< Standard / Sharp / Sharpest (rxPictureFilter, #235)
   QCheckBox *nrSmoothingCheckBox=nullptr,*nrEdgeSharpenCheckBox=nullptr,*nrLineFillCheckBox=nullptr,*nrFlatCleanCheckBox=nullptr,*nrTintFixCheckBox=nullptr;
   //! a choice on the tab changed: it is written a moment later, so it survives a shutdown, kill or crash as well as a quit

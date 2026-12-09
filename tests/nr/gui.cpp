@@ -5,9 +5,12 @@
 // 3. "Denoise (exp)" of the Receive tab: a picture the receive tab saves (dispatcher::saveRxSSTVImage) comes with its _clean copy, which is also what the
 //    Receive tab's picture shows when it is ready; without the setting nothing of that; a new picture started meanwhile is not overwritten
 // 4. the viewer window's "Denoise (settings on receive tab)" check box shows a temporary denoised picture in the same window, writes no file, and the original is back unchecked
+// 5. Fast / High Quality (issue #236): the SCUNet module row, the download from a fake local server (progress, check sum, cancel), the steps hidden once
+//    installed, clean() using the module and falling back to the fast chain when it fails
 // Built and run by tests/nr/gui.sh against an existing build-cmake tree (it links the application's object files).
 #include <QtTest>
 #include <QtWidgets>
+#include <QtNetwork>
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
@@ -23,6 +26,7 @@
 #include "imageviewer.h"
 #include "extviewer.h"
 #include "noisereduce.h"
+#include "scunetmodule.h"
 #undef private
 
 static int passed = 0, failed = 0;
@@ -54,6 +58,58 @@ static bool waitFor(const QString &file, int ms)
       QTest::qWait(100);
     }
   return false;
+}
+
+
+// a small HTTP server on localhost for the module download: /manifest.json, the files, and /stall (sends part of a file and then waits)
+class FakeServer : public QTcpServer
+{
+public:
+  QMap<QString, QByteArray> files;
+  FakeServer() {connect(this, &QTcpServer::newConnection, [this]() {while (QTcpSocket *c = nextPendingConnection()) handle(c);});}
+  void handle(QTcpSocket *c)
+  {
+    connect(c, &QTcpSocket::readyRead, [this, c]()
+    {
+      const QByteArray req = c->readAll();
+      const QString path = QString::fromLatin1(req.split(' ').value(1)).section('?', 0, 0);
+      if (path == "/latest/manifest.json")       // like GitHub: the manifest is redirected to a signed address elsewhere
+        {
+          c->write("HTTP/1.1 302 Found\r\nLocation: /signed/abc?sig=1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); c->disconnectFromHost(); return;
+        }
+      if (path == "/stall")
+        {
+          c->write("HTTP/1.1 200 OK\r\nContent-Length: 100000000\r\n\r\n" + QByteArray(100000, 'x'));
+          return;                                   // and nothing more
+        }
+      if (!files.contains(path)) {c->write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); c->disconnectFromHost(); return;}
+      const QByteArray b = files.value(path);
+      c->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(b.size()) + "\r\nConnection: close\r\n\r\n" + b);
+      c->disconnectFromHost();
+    });
+  }
+};
+
+static QByteArray manifest(const QMap<QString, QByteArray> &f, const QString &exec, bool badSum, const QString &stallName = QString())
+{
+  QJsonArray arr;
+  for (auto it = f.begin(); it != f.end(); ++it)
+    {
+      QJsonObject o;
+      o["name"] = it.key();
+      o["url"] = "files/" + it.key();     // relative to the address of the manifest (not to where a redirect leads)
+      QByteArray sum = QCryptographicHash::hash(it.value(), QCryptographicHash::Sha256).toHex();
+      if (badSum) sum = QByteArray(64, '0');
+      o["sha256"] = QString::fromLatin1(sum);
+      o["size"] = it.value().size();
+      o["exec"] = it.key() == exec;
+      if (it.key() == stallName) {o["url"] = "/stall"; o["size"] = 100000000;}
+      arr.append(o);
+    }
+  QJsonObject plat; plat["files"] = arr;
+  QJsonObject plats; plats[scunetModule::platformKey()] = plat;
+  QJsonObject root; root["version"] = 7; root["platforms"] = plats;
+  return QJsonDocument(root).toJson();
 }
 
 int main(int argc, char **argv)
@@ -268,8 +324,8 @@ int main(int argc, char **argv)
           else if (it->layout() && it->layout()->count() && it->layout()->itemAt(0)->widget()) order << it->layout()->itemAt(0)->widget()->objectName();
         }
     order.removeAll(QString());
-    check(order.mid(0, 8) == QStringList({"noiseBlankerCheckBox", "avgPhaseCheckBox", "autoCleanCopyCheckBox", "nrSmoothingCheckBox", "nrEdgeSharpenCheckBox", "nrLineFillCheckBox", "nrFlatCleanCheckBox", "nrTintFixCheckBox"}),
-          "the dialog: Noise Blanker, Av. Phase, Denoise, Smoothing, Edge Sharpen, Line Fill, Flat Clean, Tint Fix (" + order.join(",") + ")");
+    check(order.mid(0, 9) == QStringList({"noiseBlankerCheckBox", "avgPhaseCheckBox", "scunetWidget", "autoCleanCopyCheckBox", "nrSmoothingCheckBox", "nrEdgeSharpenCheckBox", "nrLineFillCheckBox", "nrFlatCleanCheckBox", "nrTintFixCheckBox"}),
+          "the dialog: Noise Blanker, Av. Phase, SCUNet module row, Denoise, Smoothing, Edge Sharpen, Line Fill, Flat Clean, Tint Fix (" + order.join(",") + ")");
     // the steps only work while Denoise is checked
     QCheckBox *dn = rxWidgetPtr->findChild<QCheckBox *>("autoCleanCopyCheckBox");
     const QStringList steps = {"nrSmoothingCheckBox", "nrEdgeSharpenCheckBox", "nrLineFillCheckBox", "nrFlatCleanCheckBox", "nrTintFixCheckBox"};
@@ -337,6 +393,89 @@ int main(int argc, char **argv)
     delete ev;
     after.clear(); for (const QFileInfo &fi : QDir(dir).entryInfoList(QDir::Files)) after << fi.fileName();
     check(before == after, "and none when the window is closed");
+  }
+
+  printf("\n== Fast / High Quality (SCUNet module)\n");
+  {
+    const QString mod = scratch + "/module";
+    qputenv("QSSTV_SCUNET_DIR", mod.toLocal8Bit());
+    FakeServer srv;
+    check(srv.listen(QHostAddress::LocalHost), "fake module server is listening");
+    const QString base = "http://127.0.0.1:" + QString::number(srv.serverPort());
+    qputenv("QSSTV_SCUNET_MANIFEST", (base + "/latest/manifest.json").toLocal8Bit());
+    QMap<QString, QByteArray> good;
+    good["qsstv-scunet"] = "#!/bin/sh\necho PROGRESS 1 1\ncp \"$1\" \"$2\"\n";     // the "module": returns the picture unchanged
+    good["scunet256.onnx"] = QByteArray(300000, 'm');
+    srv.files["/latest/files/qsstv-scunet"] = good["qsstv-scunet"];
+    srv.files["/latest/files/scunet256.onnx"] = good["scunet256.onnx"];
+
+    QDialog *dlg = rxWidgetPtr->findChild<QDialog *>("qualityDialog");
+    QComboBox *mode = rxWidgetPtr->findChild<QComboBox *>("qualityModeComboBox");
+    QWidget *row = rxWidgetPtr->findChild<QWidget *>("scunetWidget");
+    QPushButton *dl = rxWidgetPtr->findChild<QPushButton *>("scunetDownloadButton"), *cancel = rxWidgetPtr->findChild<QPushButton *>("scunetCancelButton");
+    QLabel *status = rxWidgetPtr->findChild<QLabel *>("scunetStatusLabel");
+    const QStringList steps = {"nrSmoothingCheckBox", "nrEdgeSharpenCheckBox", "nrLineFillCheckBox", "nrFlatCleanCheckBox", "nrTintFixCheckBox"};
+    auto stepsShown = [&](bool want) {for (const QString &n : steps) {QCheckBox *c = rxWidgetPtr->findChild<QCheckBox *>(n); if (!c || c->isHidden() == want) return false;} return true;};
+    auto waitDone = [&](int ms) {for (int t = 0; t < ms && !scunetModule::isInstalled() && !(status && status->text().startsWith("Download failed")); t += 50) QTest::qWait(50);};
+    if (dlg) {dlg->show(); QTest::qWait(100);}
+    check(mode && mode->count() == 2 && mode->itemText(0) == "Fast" && mode->itemText(1) == "High Quality", "the choice is Fast / High Quality");
+    check(mode && mode->currentIndex() == 0 && noiseReduce::qualityMode() == 0 && row && row->isHidden() && stepsShown(true), "Fast at first: no module row, all the steps");
+    const QImage in = noisyPicture();
+    const QImage fast = noiseReduce::clean(in);
+    check(!fast.isNull() && fast != in, "Fast cleans with the chain of the program");
+
+    if (mode) mode->setCurrentIndex(1);
+    QTest::qWait(100);
+    check(noiseReduce::qualityMode() == 1 && row && !row->isHidden() && dl && !dl->isHidden() && status && status->text().contains("not installed"), "High Quality without the module: it says so and offers Download");
+    check(stepsShown(true), "the steps stay while the module is missing (the fast chain still runs)");
+    check(!noiseReduce::usingHighQuality() && noiseReduce::clean(in) == fast, "and the fast chain still does the work");
+
+    // a wrong check sum: nothing is installed, nothing is left behind
+    srv.files["/signed/abc"] = manifest(good, "qsstv-scunet", true);
+    if (dl) dl->click();
+    waitDone(5000);
+    check(status && status->text().startsWith("Download failed") && status->text().contains("check sum") && !scunetModule::isInstalled(), "a wrong check sum is refused: " + (status ? status->text() : QString()));
+    check(!QFileInfo::exists(mod) && !QFileInfo::exists(mod + ".part"), "and nothing is left on the disk");
+    check(dl && !dl->isHidden(), "the Download button is back");
+
+    // cancel: a file that never ends
+    srv.files["/signed/abc"] = manifest(good, "qsstv-scunet", false, "scunet256.onnx");
+    if (dl) dl->click();
+    QTest::qWait(600);
+    check(cancel && !cancel->isHidden() && dl && dl->isHidden() && rxWidgetPtr->findChild<QProgressBar *>("scunetProgressBar") && !rxWidgetPtr->findChild<QProgressBar *>("scunetProgressBar")->isHidden(), "while downloading: progress bar and Cancel, no Download button");
+    if (cancel) cancel->click();
+    QTest::qWait(300);
+    check(status && status->text() == "Download canceled" && !scunetModule::isInstalled() && !QFileInfo::exists(mod + ".part") && dl && !dl->isHidden(), "Cancel stops it and leaves nothing: " + (status ? status->text() : QString()));
+
+    // the real thing
+    srv.files["/signed/abc"] = manifest(good, "qsstv-scunet", false);
+    if (dl) dl->click();
+    waitDone(8000);
+    check(scunetModule::isInstalled() && scunetModule::installedVersion() == "7", "the module is installed (version 7)");
+    check(status && status->text().contains("installed (version 7)") && dl && dl->isHidden(), "the row says so and the Download button is gone");
+    check(stepsShown(false), "High Quality with the module: the steps of the chain are hidden");
+    QCheckBox *dn = rxWidgetPtr->findChild<QCheckBox *>("autoCleanCopyCheckBox");
+    check(dn && !dn->isHidden(), "Denoise itself stays");
+    check(QFileInfo(mod + "/qsstv-scunet").isExecutable() && QFileInfo(mod + "/scunet256.onnx").size() == 300000, "files in place, the helper is executable");
+    check(noiseReduce::usingHighQuality() && noiseReduce::clean(in) == in.convertToFormat(QImage::Format_RGB32), "clean() hands the picture to the module");
+    check(noiseReduce::lastHighQualityError().isEmpty(), "with no error");
+
+    // the module fails: the fast chain
+    QFile h(mod + "/qsstv-scunet"); h.open(QIODevice::WriteOnly); h.write("#!/bin/sh\necho broken >&2\nexit 1\n"); h.close();
+    h.setPermissions(h.permissions() | QFileDevice::ExeOwner);
+    check(noiseReduce::clean(in) == fast && noiseReduce::lastHighQualityError().contains("broken"), "a module that fails falls back to the fast chain: " + noiseReduce::lastHighQualityError());
+
+    // back to Fast: the steps come back, and the setting is saved
+    if (mode) mode->setCurrentIndex(0);
+    QTest::qWait(100);
+    check(stepsShown(true) && row && row->isHidden() && !noiseReduce::usingHighQuality(), "Fast again: the steps are back");
+    mode->setCurrentIndex(1); QTest::qWait(100);
+    rxWidgetPtr->writeSettings();
+    check(QSettings().value("RX/qualityMode").toInt() == 1, "the choice is saved (RX/qualityMode)");
+    mode->setCurrentIndex(0); QTest::qWait(100);
+    rxWidgetPtr->writeSettings();
+    check(QSettings().value("RX/qualityMode").toInt() == 0, "and Fast too");
+    if (dlg) dlg->hide();
   }
 
   printf("\n%d passed, %d failed\n", passed, failed);

@@ -10,6 +10,8 @@
 #   6. --confidence: the map is saved as .confidence/<name>.png, as large as the picture; nearly all white for a clean signal, dark rows where the
 #      signal faded (tools/nr/fade.py); --denoise uses the map it finds next to the picture (the result differs from the same picture without it)
 #   7. --denoise follows the Receive tab's (exp) boxes for the steps of the chain, as saved in the settings
+#   8. High Quality (issue #236): --denoise runs the SCUNet module when RX/qualityMode=1 and the module is installed (a fake module that returns
+#      the picture unchanged), and uses the fast chain when the module is missing or fails
 #
 #   tests/nr/run.sh                 # uses ../../build-cmake/qsstv-experimental
 #   QSSTV_BIN=/path/to/qsstv-experimental tests/nr/run.sh
@@ -132,6 +134,32 @@ if [ -n "$f" ] && [ -f "$T/withmap/$b" ]; then
   [ -f "$T/none/$b" ] && ! cmp -s "$T/none/$b" "$T/nofill/$b" && ok "all five off: the first network alone (another picture)" || bad "all five off made no difference"
   cp "$T/conf.keep" "$CONF"
 else bad "no faded picture for the steps"; fi
+
+echo "== 8. High Quality (the SCUNet module, issue #236)"
+if [ -n "$f" ] && [ -f "$T/withmap/$b" ]; then
+  CONF="$T/home/.config/qsstv-experimental/qsstv-experimental.conf"; cp "$CONF" "$T/conf.keep"
+  sed -i '/^\[RX\]/a qualityMode=1' "$CONF"
+  mkdir -p "$T/mod" "$T/hq" "$T/hqmiss" "$T/hqfail"
+  printf '#!/bin/sh\necho PROGRESS 1 1\ncp "$1" "$2"\n' > "$T/mod/qsstv-scunet"; chmod +x "$T/mod/qsstv-scunet"
+  : > "$T/mod/scunet256.onnx"; echo 1 > "$T/mod/version.txt"
+  QSSTV_SCUNET_DIR="$T/mod" app --denoise "$f" -o "$T/hq" >/dev/null
+  same=$(python3 - "$f" "$T/hq/$b" <<'PY'
+import sys, numpy as np
+from PIL import Image
+a = np.asarray(Image.open(sys.argv[1]).convert('RGB')); b = np.asarray(Image.open(sys.argv[2]).convert('RGB'))
+print(int(a.shape == b.shape and (a == b).all()))
+PY
+)
+  [ "$same" = 1 ] && ok "High Quality with the module: --denoise used it (the fake module returns the picture as it is)" || bad "High Quality: --denoise did not use the module"
+  QSSTV_SCUNET_DIR="$T/nomodule" app --denoise "$f" -o "$T/hqmiss" >/dev/null
+  cp "$T/conf.keep" "$CONF"; mkdir -p "$T/fast"; app --denoise "$f" -o "$T/fast" >/dev/null   # Fast, for the comparison
+  cmp -s "$T/hqmiss/$b" "$T/fast/$b" && ok "High Quality without the module installed: the fast chain" || bad "High Quality without the module gave another picture than Fast"
+  sed -i '/^\[RX\]/a qualityMode=1' "$CONF"
+  printf '#!/bin/sh\necho broken >&2\nexit 1\n' > "$T/mod/qsstv-scunet"
+  QSSTV_SCUNET_DIR="$T/mod" app --denoise "$f" -o "$T/hqfail" >/dev/null
+  cmp -s "$T/hqfail/$b" "$T/fast/$b" && ok "a module that fails: the fast chain" || bad "a failing module gave another picture than Fast"
+  cp "$T/conf.keep" "$CONF"
+else bad "no faded picture for High Quality"; fi
 
 echo "$pass passed, $fail failed"
 [ $fail = 0 ]

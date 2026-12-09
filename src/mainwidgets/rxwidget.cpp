@@ -19,6 +19,10 @@
 #include "uimode.h"
 #include "noisereduce.h"
 #ifndef Q_OS_ANDROID
+#include "scunetmodule.h"
+#include <QProgressBar>
+#endif
+#ifndef Q_OS_ANDROID
 #include "extviewer.h"   // the viewer windows are not built on Android (#215)
 #endif
 #include <QHBoxLayout>
@@ -105,6 +109,11 @@ void rxWidget::init()
   connect(pictureFilterComboBox,SIGNAL(currentIndexChanged(int)),SLOT(slotGetParams()));
   for(QCheckBox *cb:{nrSmoothingCheckBox,nrEdgeSharpenCheckBox,nrLineFillCheckBox,nrFlatCleanCheckBox,nrTintFixCheckBox})
     connect(cb,SIGNAL(clicked()),SLOT(slotDenoiseStepChanged()));
+#ifndef Q_OS_ANDROID
+  connect(qualityModeComboBox,QOverload<int>::of(&QComboBox::currentIndexChanged),this,&rxWidget::slotQualityModeChanged);
+  connect(scunetDownloadButton,&QPushButton::clicked,this,&rxWidget::slotScunetDownload);
+  connect(scunetCancelButton,&QPushButton::clicked,this,&rxWidget::slotScunetCancel);
+#endif
   // Quality Enhance (exp): the button opens the dialog with the experimental options (it does not block the window: the choices work at once)
   connect(ui->qualityButton,&QPushButton::clicked,this,[this]()
   {
@@ -160,6 +169,12 @@ void rxWidget::readSettings()
   if(ui->defaultImageFormatComboBox->findText(defaultImageFormat)<0) defaultImageFormat="png"; // saved format no longer offered
   minCompletion=qSettings.value("minCompletion",50).toInt();
   qSettings.endGroup();
+#ifndef Q_OS_ANDROID
+  {
+    QSettings qs;
+    noiseReduce::setQualityMode(qs.value("RX/qualityMode",0).toInt());   // Fast or High Quality (#236)
+  }
+#endif
   noiseReduce::setSteps(noiseReduce::stepsFromSettings());   // the steps of the denoise chain (the boxes under Denoise in the Quality Enhance dialog)
   setParams();
 
@@ -176,6 +191,9 @@ void rxWidget::writeSettings()
   qSettings.setValue("noiseBlanker",rxNoiseBlanker);
   qSettings.setValue("avgPhase",rxAvgPhase);
   qSettings.setValue("pictureFilter",rxPictureFilter);
+#ifndef Q_OS_ANDROID
+  qSettings.setValue("qualityMode",noiseReduce::qualityMode());
+#endif
   const nr::Steps st=noiseReduce::steps();
   qSettings.setValue("nrSmoothing",st.bilateral);
   qSettings.setValue("nrEdgeSharpen",st.correction);
@@ -198,6 +216,9 @@ void rxWidget::getParams()
   getValue(rxNoiseBlanker,noiseBlankerCheckBox);
   getValue(rxAvgPhase,avgPhaseCheckBox);
   getIndex(rxPictureFilter,pictureFilterComboBox);
+#ifndef Q_OS_ANDROID
+  noiseReduce::setQualityMode(qualityModeComboBox->currentIndex());
+#endif
   nr::Steps st;
   getValue(st.bilateral,nrSmoothingCheckBox);
   getValue(st.correction,nrEdgeSharpenCheckBox);
@@ -221,6 +242,9 @@ void rxWidget::setParams()
   setValue(rxNoiseBlanker,noiseBlankerCheckBox);
   setValue(rxAvgPhase,avgPhaseCheckBox);
   setIndex(rxPictureFilter,pictureFilterComboBox);
+#ifndef Q_OS_ANDROID
+  setIndex(noiseReduce::qualityMode(),qualityModeComboBox);
+#endif
   const nr::Steps st=noiseReduce::steps();
   setValue(st.bilateral,nrSmoothingCheckBox);
   setValue(st.correction,nrEdgeSharpenCheckBox);
@@ -348,6 +372,44 @@ void rxWidget::buildQualityDialog()
   }
   add(avgPhaseCheckBox,"avgPhaseCheckBox",tr("Av. Phase (audio chain)"),tr("Average the tone over a few samples"),
       tr("Read the picture from the tone averaged over a few samples: cleaner on weak signals"),true,false);
+#ifndef Q_OS_ANDROID
+  {
+    // Fast or High Quality image chain (#236): High Quality is the SCUNet module, a download
+    QHBoxLayout *row=new QHBoxLayout();
+    QLabel *label=new QLabel(tr("Quality (image chain)"),qualityDlg);
+    qualityModeComboBox=new QComboBox(qualityDlg);
+    qualityModeComboBox->setObjectName("qualityModeComboBox");
+    qualityModeComboBox->addItems({tr("Fast"),tr("High Quality")});
+    qualityModeComboBox->setToolTip(tr("Fast chain or SCUNet (download)"));
+    qualityModeComboBox->setStatusTip(tr("High Quality denoises with SCUNet, a separate download: slower, and usually cleaner on weak signals"));
+    label->setBuddy(qualityModeComboBox);
+    row->addWidget(label);
+    row->addWidget(qualityModeComboBox,1);
+    lay->addLayout(row);
+    scunetWidget=new QWidget(qualityDlg);
+    scunetWidget->setObjectName("scunetWidget");
+    QVBoxLayout *col=new QVBoxLayout(scunetWidget);
+    col->setContentsMargins(24,0,0,0);
+    scunetStatusLabel=new QLabel(scunetWidget);
+    scunetStatusLabel->setObjectName("scunetStatusLabel");
+    scunetStatusLabel->setWordWrap(true);
+    col->addWidget(scunetStatusLabel);
+    QHBoxLayout *dl=new QHBoxLayout();
+    scunetDownloadButton=new QPushButton(tr("Download"),scunetWidget);
+    scunetDownloadButton->setObjectName("scunetDownloadButton");
+    scunetDownloadButton->setToolTip(tr("Download the SCUNet module"));
+    scunetProgressBar=new QProgressBar(scunetWidget);
+    scunetProgressBar->setObjectName("scunetProgressBar");
+    scunetProgressBar->setRange(0,100);
+    scunetCancelButton=new QPushButton(tr("Cancel"),scunetWidget);
+    scunetCancelButton->setObjectName("scunetCancelButton");
+    dl->addWidget(scunetDownloadButton);
+    dl->addWidget(scunetProgressBar,1);
+    dl->addWidget(scunetCancelButton);
+    col->addLayout(dl);
+    lay->addWidget(scunetWidget);
+  }
+#endif
   add(autoCleanCopyCheckBox,"autoCleanCopyCheckBox",tr("Denoise (image chain)"),tr("Show and save a noise-reduced copy of every received picture"),
       tr("When a picture is complete, show the noise-reduced version here and save it next to the picture as name_clean (the picture itself is kept)"),false,false);
   add(nrSmoothingCheckBox,"nrSmoothingCheckBox",tr("Smoothing"),tr("Smooth the blotches the network leaves"),
@@ -375,6 +437,71 @@ void rxWidget::updateQualityEnabled()
   for(QCheckBox *cb:{nrSmoothingCheckBox,nrEdgeSharpenCheckBox,nrLineFillCheckBox,nrFlatCleanCheckBox,nrTintFixCheckBox})
     cb->setEnabled(on);
   avgPhaseCheckBox->setEnabled(pictureFilterComboBox->currentIndex()==0);   // Sharp and Sharpest read the picture without Av. Phase (#235); it keeps its choice
+#ifndef Q_OS_ANDROID
+  // High Quality (#236): while the SCUNet module is installed it replaces the whole image chain, so the steps of the chain are hidden;
+  // without the module the fast chain still runs and the steps stay. The row under the choice offers the download.
+  const bool high=qualityModeComboBox->currentIndex()==1;
+  const bool installed=scunetModule::isInstalled();
+  const bool downloading=scunetDownloader && scunetDownloader->running();
+  scunetWidget->setVisible(high);
+  scunetDownloadButton->setVisible(!installed && !downloading);
+  scunetProgressBar->setVisible(downloading);
+  scunetCancelButton->setVisible(downloading);
+  if(downloading) scunetStatusLabel->setText(tr("Downloading the SCUNet module..."));
+  else if(installed) scunetStatusLabel->setText(tr("SCUNet module installed (version %1)").arg(scunetModule::installedVersion()));
+  else if(scunetCanceled) scunetStatusLabel->setText(tr("Download canceled"));
+  else if(!scunetMessage.isEmpty()) scunetStatusLabel->setText(tr("Download failed: %1").arg(scunetMessage));
+  else scunetStatusLabel->setText(tr("The SCUNet module is not installed"));
+  const bool steps=!(high && installed);
+  for(QCheckBox *cb:{nrSmoothingCheckBox,nrEdgeSharpenCheckBox,nrLineFillCheckBox,nrFlatCleanCheckBox,nrTintFixCheckBox})
+    cb->setVisible(steps);
+  if(qualityDlg->isVisible()) qualityDlg->adjustSize();
+#endif
+}
+
+//! Fast / High Quality changed: saved, and a picture shown denoised is made again with the new quality
+void rxWidget::slotQualityModeChanged()
+{
+#ifndef Q_OS_ANDROID
+  updateQualityEnabled();
+  if(!settingsReady) return;
+  slotDenoiseStepChanged();
+#endif
+}
+
+void rxWidget::slotScunetDownload()
+{
+#ifndef Q_OS_ANDROID
+  if(!scunetDownloader)
+    {
+      scunetDownloader=new scunetModule::Downloader(this);
+      connect(scunetDownloader,&scunetModule::Downloader::progress,this,[this](qint64 done,qint64 total)
+      {
+        scunetProgressBar->setValue(total>0?(int)(done*100/total):0);
+      });
+      connect(scunetDownloader,&scunetModule::Downloader::finished,this,[this](bool ok,const QString &error)
+      {
+        scunetMessage=ok?QString():error;
+        scunetCanceled=!ok && scunetAborted;
+        updateQualityEnabled();
+        if(ok && qualityModeComboBox->currentIndex()==1) slotDenoiseStepChanged();   // High Quality is on now: a picture shown denoised is made again
+      });
+    }
+  if(scunetDownloader->running()) return;
+  scunetMessage.clear();
+  scunetCanceled=scunetAborted=false;
+  scunetProgressBar->setValue(0);
+  scunetDownloader->start();
+  updateQualityEnabled();
+#endif
+}
+
+void rxWidget::slotScunetCancel()
+{
+#ifndef Q_OS_ANDROID
+  scunetAborted=true;
+  if(scunetDownloader) scunetDownloader->abort();
+#endif
 }
 
 /**

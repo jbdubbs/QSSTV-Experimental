@@ -293,6 +293,7 @@ set(QSSTV_SOURCES
     nr/nrnet.cpp
     nr/nrpost.cpp
     nr/noisereduce.cpp
+    nr/scunetmodule.cpp
     sstv/chromagridphase.cpp
     sstv/chromapseudoluma.cpp
     sstv/chromatriangledecimation.cpp
