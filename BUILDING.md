@@ -68,11 +68,11 @@ repositories. It needs podman and a Hamlib checkout at `../hamlib-upstream-sstv`
 `/usr/lib*/qsstv-experimental/` (found through the program's RPATH; nothing else on the system sees it).
 
 ```
-packaging/linux/make-packages.sh debian:13           # packages-out/qsstv-experimental_10.2_amd64.deb
-packaging/linux/make-packages.sh fedora:41           # packages-out/qsstv-experimental-10.2-1.x86_64.rpm
+packaging/linux/make-packages.sh debian:13           # packages-out/qsstv-experimental_10.3_amd64.deb
+packaging/linux/make-packages.sh fedora:41           # packages-out/qsstv-experimental-10.3-1.x86_64.rpm
 ARCH=aarch64 packaging/linux/make-packages.sh debian:13     # arm64, under QEMU (slow)
-packaging/linux/test-packages.sh packages-out/qsstv-experimental_10.2_amd64.deb debian:13 ubuntu:25.10 ubuntu:26.04
-packaging/linux/test-packages.sh packages-out/qsstv-experimental-10.2-1.x86_64.rpm fedora:41 fedora:42 fedora:43 fedora:44
+packaging/linux/test-packages.sh packages-out/qsstv-experimental_10.3_amd64.deb debian:13 ubuntu:25.10 ubuntu:26.04
+packaging/linux/test-packages.sh packages-out/qsstv-experimental-10.3-1.x86_64.rpm fedora:41 fedora:42 fedora:43 fedora:44
 ```
 
 Build on the oldest release of each family and test on all the newer ones: the packages are built once on Debian 13 and
@@ -93,8 +93,8 @@ floor, which is why the README asks for Ubuntu 24.04 or Fedora 40 and later) wit
 (a sibling of this repository), which it builds inside the container.
 
 ```
-packaging/appimage/build.sh                  # x86_64, version 10.2 by default
-VERSION=10.2 packaging/appimage/build.sh
+packaging/appimage/build.sh                  # x86_64, version 10.3 by default
+VERSION=10.3 packaging/appimage/build.sh
 ARCH=aarch64 packaging/appimage/build.sh     # arm64, built under QEMU emulation (slow)
 ```
 
@@ -130,7 +130,7 @@ the Qt-dependent compile runs emulated; Docker caches the image layers, so later
 On a native arm64 host it is an ordinary, fast build with the same command.
 
 ```
-ARCH=aarch64 VERSION=10.2 OUT_DIR=/some/dir packaging/appimage/build.sh
+ARCH=aarch64 VERSION=10.3 OUT_DIR=/some/dir packaging/appimage/build.sh
 ```
 
 Notes on how the arm64 build differs (all handled in the scripts, listed here for when something breaks):

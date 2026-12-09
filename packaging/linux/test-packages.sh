@@ -4,8 +4,8 @@
 # check that the program works there. Nothing but the stock image is in the container: no
 # build tools, no Qt.
 #
-#   packaging/linux/test-packages.sh packages-out/qsstv-experimental_10.2_amd64.deb debian:13 ubuntu:26.04
-#   packaging/linux/test-packages.sh packages-out/qsstv-experimental-10.2-1.x86_64.rpm fedora:43 fedora:44
+#   packaging/linux/test-packages.sh packages-out/qsstv-experimental_10.3_amd64.deb debian:13 ubuntu:26.04
+#   packaging/linux/test-packages.sh packages-out/qsstv-experimental-10.3-1.x86_64.rpm fedora:43 fedora:44
 #   ARCH=aarch64 ...        # under QEMU user emulation
 #
 # Exit status is 0 only when every release passes. Needs podman.
