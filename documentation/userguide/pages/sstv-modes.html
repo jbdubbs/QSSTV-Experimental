@@ -78,8 +78,7 @@ Transmit tab.</p>
 <li><strong>Grids:</strong> modes with a picture larger than 512x400 (the size of PD160, so PD120 qualifies) can send a grid of several pictures stitched together
  (see <a href="transmit.html#grid">Framing and grids</a>).</li>
 <li>Black and white modes (B/W 8, B/W 12) are the quickest. Robot 24 and AVT24 are low-resolution fast color modes.</li>
-<li>The Robot and B/W modes are received with a video filter that gets wider when the signal is clean (the picture is sharper, Robot 36 most of all) and narrower when it is noisy. The <span class="ui">Filter</span> option on the Receive tab (Quality Enhance dialog) lets every other mode be read through a wider filter too.
- The receiver measures the noise on the sync pulses and chooses by itself; there is nothing to set.</li>
+<li>Every mode is received through the same video filter, whose width you choose with the <span class="ui">Filter</span> option on the Receive tab (Quality Enhance dialog): Standard, Sharp or Sharpest. Sharper edges come with more noise, so Standard is best on a weak signal. Robot 36, with the fastest pixels of the common modes, gains most from Sharp or Sharpest.</li>
 <li>The <em>Narrow</em> modes are narrow-bandwidth variants.</li>
 </ul>
 

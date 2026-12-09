@@ -18,7 +18,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 QSSTV=${QSSTV_BIN:-$HERE/../../build-cmake/qsstv-experimental}
 [ -x "$QSSTV" ] || { echo "qsstv-experimental not found at $QSSTV (set QSSTV_BIN)"; exit 2; }
 IMPAIR="$HERE/../slant/sweep/impair.py"
-CARD="$HERE/../adaptivefilter/known_320x240.png"
+CARD="$HERE/known_320x240.png"
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 export QT_QPA_PLATFORM=offscreen
@@ -61,7 +61,15 @@ for m in M2 R36; do
     # the receiver and the chain sharpens towards the transmitted picture, which costs a little PSNR against that reference although the picture
     # gets closer to what was sent (+0.4 dB against the transmitted pictures of the tools/nr test set at 35 dB, worst -0.2)
     need=4; [ $m = M2 ] && need=3; [ $snr = 35 ] && need=-0.8
+    if [ $m = R36 ] && [ $snr = 35 ]; then
+      # Robot 36 is received with the standard filter like the other modes now (it chose a wider one by the noise before, #213 / #235), so its clean decode is
+      # soft (edges 4.5 px) and the sharpening costs 3.5 dB against that reference although the picture gets closer to what was sent: judge it against the card
+      tb=$(psnr "$T/${m}_$snr.png" "$CARD"); ta=$(psnr "$T/${m}_${snr}_clean.png" "$CARD")
+      gain=$(awk -v a="$ta" -v b="$tb" 'BEGIN{printf "%.2f", a-b}'); need=-0.2; before=$tb; after=$ta
+      atleast "$gain" "$need" && ok "$m at $snr dB, against the picture that was sent: $before -> $after dB (gain $gain, need $need)" || bad "$m at $snr dB, against the picture that was sent: $before -> $after dB (gain $gain, need $need)"
+    else
     atleast "$gain" "$need" && ok "$m at $snr dB: $before -> $after dB (gain $gain, need $need)" || bad "$m at $snr dB: $before -> $after dB (gain $gain, need $need)"
+    fi
     cmp -s "$T/keep.png" "$T/${m}_$snr.png" && ok "$m at $snr dB: the picture itself is untouched" || bad "$m at $snr dB: the picture was changed"
   done
 done

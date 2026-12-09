@@ -52,9 +52,9 @@ sstvRx::sstvRx(QObject *parent) : QObject(parent),syncNarrowProc(true),syncWideP
   altWanted=false;
   altLive=false;
   altValidBack=0;
+  altMask=0;
   audioHist=0;
   videoTrack=0;
-  noiseLinesSeen=0;
   forcedTrack=-1;
   avgWindow=7;
   if(qEnvironmentVariableIsSet("QSSTV_AVGPHASE")) avgWindow=qEnvironmentVariableIntValue("QSSTV_AVGPHASE");   // tests: 1 = off
@@ -100,8 +100,6 @@ void sstvRx::resetParams(bool bufferReset)
   SSTVState=HUNTING;
   bufferCounter=0;
   videoTrack=0;
-  noiseLinesSeen=0;
-  noiseVariances.clear();
   altOff();
   if(bufferReset)
     {
@@ -219,8 +217,12 @@ void sstvRx::run(DSPFLOAT *dataPtr,DSPFLOAT *volumePtr)
           for(int i=0;i<RXSTRIPE;i++) audioD[i]=audio[i];
           for(int k=0;k<VIDEOTRACKS-1;k++)
             {
-              videoFilterAltPtr[k]->process(audioD);
-              bufferVideoDemodAlt[k]->putNoCheck(videoFilterAltPtr[k]->demodPtr,RXSTRIPE);
+              if(altMask&(1u<<k))
+                {
+                  videoFilterAltPtr[k]->process(audioD);
+                  bufferVideoDemodAlt[k]->putNoCheck(videoFilterAltPtr[k]->demodPtr,RXSTRIPE);
+                }
+              else bufferVideoDemodAlt[k]->advance(RXSTRIPE);        // a track nobody reads is not filtered (only its write index follows)
             }
           altValidBack+=RXSTRIPE;
           if(altValidBack>(bufferVideoDemod.getBufferSize()-4*RXSTRIPE)) altValidBack=bufferVideoDemod.getBufferSize()-4*RXSTRIPE;
@@ -272,8 +274,8 @@ void sstvRx::run(DSPFLOAT *dataPtr,DSPFLOAT *volumePtr)
 
 quint16 *sstvRx::modeDemodPtr()
 {
-  if(videoTrack>0 && forcedTrack!=-2) return bufferVideoDemodAlt[videoTrack-1]->readPointer();
-  if(avgWindow>1 && rxAvgPhase && syncProcPtr && !adaptiveFilterMode(syncProcPtr->getMode())) return bufferVideoDemodAvg.readPointer();
+  if(activeTrack()>0) return bufferVideoDemodAlt[activeTrack()-1]->readPointer();
+  if(avgWindow>1 && rxAvgPhase) return bufferVideoDemodAvg.readPointer();
   return bufferVideoDemod.readPointer();
 }
 
@@ -284,9 +286,8 @@ quint16 *sstvRx::modeDemodPtr()
 modeBase::eModeBase sstvRx::processMode(unsigned int syncPos,bool goToSync,unsigned int rxPos)
 {
   static const double widthScale[VIDEOTRACKS]={1.0,1.3,1.7,2.2};
-  syncProcPtr->currentModePtr->setNoiseDemod(bufferVideoDemod.readPointer());
   syncProcPtr->currentModePtr->setConfidenceDemod(bufferConfidence.readPointer());
-  syncProcPtr->currentModePtr->setVideoWidthScale((videoTrack>0 && forcedTrack!=-2)?widthScale[videoTrack]:1.0);
+  syncProcPtr->currentModePtr->setVideoWidthScale(widthScale[activeTrack()]);
   return syncProcPtr->currentModePtr->process(modeDemodPtr(),syncPos,goToSync,rxPos);
 }
 
@@ -346,6 +347,8 @@ void sstvRx::ensureAlt(unsigned int needBack)
   static const double scale[VIDEOTRACKS]={1.0,1.3,1.7,2.2};
   for(int k=0;k<VIDEOTRACKS-1;k++)
     {
+      flt[k]=NULL;
+      if(!(altMask&(1u<<k))) continue;
       if(wasLive)
         {
           if(videoFilterBackfill[k]==NULL) videoFilterBackfill[k]=new videoFilter(RXSTRIPE,scale[k+1]);
@@ -369,6 +372,7 @@ void sstvRx::ensureAlt(unsigned int needBack)
       for(int i=0;i<RXSTRIPE;i++) audioD[i]=audio[i];
       for(int k=0;k<VIDEOTRACKS-1;k++)
         {
+          if(flt[k]==NULL) continue;
           flt[k]->process(audioD);
           bufferVideoDemodAlt[k]->putAt(idx,flt[k]->demodPtr,RXSTRIPE);
         }
@@ -377,8 +381,8 @@ void sstvRx::ensureAlt(unsigned int needBack)
   altValidBack=needBack>altValidBack?needBack:altValidBack;
   if(rxTraceOn())
     {
-      rxTrace("ALTFILTER",QString("%1\t%2\tback=%3\tspan=%4").arg(wasLive?"extend":"on").arg(syncProcPtr?((double)syncProcPtr->sampleCounter-rxTraceLatency())/SAMPLERATE:0.,0,'f',2)
-              .arg(needBack).arg(from-to));
+      rxTrace("ALTFILTER",QString("%1\t%2\tback=%3\tspan=%4\ttracks=%5").arg(wasLive?"extend":"on").arg(syncProcPtr?((double)syncProcPtr->sampleCounter-rxTraceLatency())/SAMPLERATE:0.,0,'f',2)
+              .arg(needBack).arg(from-to).arg(altMask));
     }
 }
 
@@ -392,28 +396,12 @@ void sstvRx::altOff()
 }
 
 /**
-  \brief the modes whose pictures are limited by the picture filter, and are read from the track of the width that fits the noise
+  \brief the track the pictures of every mode are read from, from the Picture filter setting (issue #235): standard 0, sharp 1, sharpest 2
 
-  Robot 36 sends 3600 pixels a second (the picture filter, -6 dB at 600 Hz, takes 0.85 ms to rise: three pixels of it), so a clean signal is
-  sharper with a wider filter (3 dB of luma PSNR at 25 dB SNR and more, issue #213); the noise decides how wide it may be. Other modes are
-  left as they are until their layout has been checked with the wider filters.
-*/
-
-bool sstvRx::adaptiveFilterMode(esstvMode m)
-{
-  return m==R24 || m==R36 || m==R72 || m==BW8 || m==BW12;
-}
-
-// The noise (rms of the demodulated sync tone, in Hz, measured with the narrow filter) below which the next wider track is better, from the
-// luma PSNR of Robot 36 and 72 at SNRs from 5 to 30 dB with each track forced (tests/adaptivefilter): the two modes cross over at 175-185 Hz
-// (track 0 to 1, SNR 13 dB), 95-125 Hz (1 to 2, 18 dB) and 68 Hz (2 to 3, 22 dB). A track is used where sigma is below its bound.
-static const double videoTrackBound[VIDEOTRACKS-1]={180,110,68};
-
-/**
-  \brief the narrowest track a picture is read from, from the Picture filter setting (issue #235): standard 0, sharp 1, sharpest 2
-
-  MMSSTV's edges are 35 to 40 % narrower than the standard filter's on a clean Martin, Scottie or PD picture. The setting reads every mode through
-  one of the wider filters from the start (a mode that is not adaptiveFilterMode()), or keeps the choice of the adaptive modes from going narrower.
+  MMSSTV's edges are 35 to 40 % narrower than the standard filter's on a clean Martin, Scottie or PD picture, and Robot 36 (3600 pixels a second, three
+  pixels of rise time) gains most of all (issue #213). The setting reads every mode through one of the wider filters from the start of the picture. The
+  noise a wider filter lets in is the user's choice: the automatic choice by the noise of the sync pulses (issue #213), which had to run all the wider
+  filters at once, was replaced by the setting.
 */
 
 int sstvRx::pictureFilterTrack()
@@ -425,56 +413,36 @@ int sstvRx::pictureFilterTrack()
   return track[s];
 }
 
-/// whether the wider tracks run for a picture of this mode: its mode is adaptive, or the Picture filter setting (or a test) asks for a wider filter
-bool sstvRx::wideTracksWanted(esstvMode m) const
-{
-  return adaptiveFilterMode(m) || pictureFilterTrack()>0 || forcedTrack>=0;
-}
-
 /**
-  \brief choose the video filter track for the picture being received from the noise on its sync pulses
+  \brief which of the wider tracks (bit k: track k+1) run for a picture: only the one that is read (issue #235)
+
+  The mask is taken when the picture starts: a change of the setting during a picture takes effect with the next one (activeTrack() falls back to
+  the first track for a track that is not running). A test that forces a track (QSSTV_VIDEO_TRACK) gets that one.
 */
 
+unsigned int sstvRx::altMaskFor() const
+{
+  if(forcedTrack==-2) return 0;
+  const int t=forcedTrack>=0?(forcedTrack<VIDEOTRACKS?forcedTrack:VIDEOTRACKS-1):pictureFilterTrack();
+  return t>=1?1u<<(t-1):0;
+}
+
+/// the track the picture is read from: the chosen one if it runs, the first track otherwise
+int sstvRx::activeTrack() const
+{
+  if(videoTrack>0 && forcedTrack!=-2 && (altMask&(1u<<(videoTrack-1)))) return videoTrack;
+  return 0;
+}
+
+/// the track the picture being received is read from: the one the setting (or a test) asks for
 void sstvRx::updateVideoTrack()
 {
-  int want=0;
   if(forcedTrack==-2 || syncProcPtr==NULL || syncProcPtr->currentModePtr==NULL)
     {
       videoTrack=0;
       return;
     }
-  const int floorTrack=forcedTrack==-1?pictureFilterTrack():0;      // the Picture filter setting: no narrower than this
-  if(!adaptiveFilterMode(syncProcPtr->getMode()))
-    {
-      // a mode that is not limited by the picture filter is read from one fixed track: the setting's (or a test's), the first one otherwise
-      videoTrack=forcedTrack>=0?(forcedTrack<VIDEOTRACKS?forcedTrack:VIDEOTRACKS-1):floorTrack;
-      return;
-    }
-  if(forcedTrack>=0) videoTrack=forcedTrack<VIDEOTRACKS?forcedTrack:VIDEOTRACKS-1;      // tests
-  else if(videoTrack<floorTrack) videoTrack=floorTrack;
-  modeBase *m=syncProcPtr->currentModePtr;
-  unsigned int lines=m->syncNoiseMeasurements();
-  if(lines<noiseLinesSeen) noiseLinesSeen=0;       // the picture was set up again (a new clock): its lines come again, the noise history stays
-  if(lines==noiseLinesSeen) return;
-  noiseLinesSeen=lines;
-  noiseVariances.push_back(m->syncNoiseVarianceHz2());
-  if(noiseVariances.size()>7) noiseVariances.erase(noiseVariances.begin());
-  if(noiseVariances.size()<3) return;              // a few pulses first (the picture starts with the narrow filter)
-  std::vector<double> v=noiseVariances;
-  std::sort(v.begin(),v.end());
-  double sigma=sqrt(v[v.size()/2]);                 // the median: a burst of QRN in one pulse does not count
-  want=videoTrack;
-  if(forcedTrack>=0) want=forcedTrack<VIDEOTRACKS?forcedTrack:VIDEOTRACKS-1;      // tests: the noise is measured and logged, the track is the one asked for
-  else
-  while(want<VIDEOTRACKS-1 && sigma<videoTrackBound[want]*0.9) want++;
-  if(forcedTrack<0) while(want>floorTrack && want>0 && sigma>videoTrackBound[want-1]*1.1) want--;
-  if(want<floorTrack && forcedTrack<0) want=floorTrack;
-  if(rxTraceOn())
-    {
-      rxTrace("VIDEOFILTER",QString("%1\tmode=%2\tline=%3\tsigma_hz=%4\ttrack=%5\tchanged=%6").arg(((double)syncProcPtr->sampleCounter-rxTraceLatency())/SAMPLERATE,0,'f',2)
-              .arg(getSSTVModeNameShort(syncProcPtr->getMode())).arg(lines).arg(sigma,0,'f',1).arg(want).arg(want!=videoTrack?1:0));
-    }
-  videoTrack=want;
+  videoTrack=forcedTrack>=0?(forcedTrack<VIDEOTRACKS?forcedTrack:VIDEOTRACKS-1):pictureFilterTrack();
 }
 
 void sstvRx::advanceBuffers()
@@ -573,10 +541,13 @@ void sstvRx::process()
       lastModeLongStr=getSSTVModeNameLong(syncProcPtr->getMode());
       QApplication::postEvent( dispatcherPtr, stce );  // Qt will delete it when done
       // fallthrough for first processing
-      videoTrack=0;                // a new picture starts with the narrow filter until its sync pulses say how noisy it is
-      noiseLinesSeen=0;
-      noiseVariances.clear();
-      altWanted=wideTracksWanted(syncProcPtr->getMode());      // the wider filters are started by the rewind to the picture's start (demodRewind)
+      videoTrack=0;                // the track is chosen by updateVideoTrack() from here on
+      {
+        const unsigned int m=altMaskFor();
+        if(altLive && (m&~altMask)) altOff();         // a track that is not running is needed: start over (the rewind fills it in)
+        altMask=m;
+        altWanted=m!=0;
+      }      // the wider filters are started by the rewind to the picture's start (demodRewind)
       switchState(SLANTADJUST); // for logging
       // clear the call received via fskID
       emit (resetCall());

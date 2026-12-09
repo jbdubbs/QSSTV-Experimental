@@ -49,12 +49,7 @@ const QString stateStr[modeBase::MBTXGAPROBOT+1]=
 
 modeBase::modeBase(esstvMode m, unsigned int len, bool tx, bool narrowMode)
 {
-  noiseDemodPtr=NULL;
   videoWidthScale=1.0;
-  syncNoiseLines=0;
-  syncNoiseVariance=0;
-  syncNoiseSum=syncNoiseSumSq=0;
-  syncNoiseCount=0;
   mode=m;
   narrow=narrowMode;
   if(narrow)
@@ -163,9 +158,6 @@ void modeBase::init(DSPFLOAT clk)
   activeSSTVParam->pixelDuration=visibleLineLength/(double)activeSSTVParam->numberOfPixels;
   avgSample=0;
   avgSampleCounter=0;
-  syncNoiseLines=0;
-  syncNoiseSum=syncNoiseSumSq=0;
-  syncNoiseCount=0;
   isRunning=false;
   //  if(transmit)
   //    {
@@ -234,33 +226,6 @@ void modeBase::holdEdges(unsigned char *a,double pixelDuration)
   \param syncEnd the sample counter where the pulse ends
 */
 
-#define SYNCNOISETRIMMS 2.0
-#define SYNCNOISEMINSAMPLES 16
-
-void modeBase::syncNoise(unsigned int syncEnd,quint16 noiseSample)
-{
-  double trim=SYNCNOISETRIMMS*SAMPLERATE/1000.;
-  double first=(double)syncEnd-syncDuration+trim;
-  double last=(double)syncEnd-trim;
-  if((double)sampleCounter<first || (double)sampleCounter>=last) return;
-  syncNoiseSum+=noiseSample;
-  syncNoiseSumSq+=(double)noiseSample*noiseSample;
-  syncNoiseCount++;
-}
-
-void modeBase::syncNoiseEnd()
-{
-  if(syncNoiseCount>=SYNCNOISEMINSAMPLES)
-    {
-      double n=syncNoiseCount;
-      double var=(syncNoiseSumSq-syncNoiseSum*syncNoiseSum/n)/(n-1.);
-      syncNoiseVariance=var<0?0:var;
-      syncNoiseLines++;
-    }
-  syncNoiseSum=syncNoiseSumSq=0;
-  syncNoiseCount=0;
-}
-
 modeBase::eModeBase modeBase::process(quint16 *demod,unsigned int syncPos,bool goToSync,unsigned int rxPos)
 {
   Q_UNUSED (rxPos);
@@ -327,11 +292,9 @@ modeBase::eModeBase modeBase::process(quint16 *demod,unsigned int syncPos,bool g
             }
           break;
         case MBSYNC:
-          syncNoise(syncPosition,noiseDemodPtr?noiseDemodPtr[i]:sample);
           if(sampleCounter>=syncPosition)
             {
               //    addToLog(QString("modebase:mbsync =%1").arg(sampleCounter+rxSampleCounter),LOGMODES);
-              syncNoiseEnd();
               switchState(MBSETUPLINE);
             }
           break;

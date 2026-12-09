@@ -11,7 +11,7 @@
 
 extern int minCompletion;
 
-#define ALTMARGIN (12*RXSTRIPE)   // samples (1 s) before the start of an adaptive picture that its wider tracks are filled in from (issue #224)
+#define ALTMARGIN (12*RXSTRIPE)   // samples (1 s) before the start of a picture that its wider tracks are filled in from (issue #224)
 #define VIDEOTRACKS 4      // video filters of different width (1, 1.3, 1.7 and 2.2 times the picture filter), see sstvRx
 
 
@@ -62,9 +62,9 @@ private:
   quint16 *modeDemodPtr();
   void updateVideoTrack();
   modeBase::eModeBase processMode(unsigned int syncPos,bool goToSync,unsigned int rxPos);
-  static bool adaptiveFilterMode(esstvMode m);
   static int pictureFilterTrack();
-  bool wideTracksWanted(esstvMode m) const;
+  unsigned int altMaskFor() const;
+  int activeTrack() const;
   void demodSkip(unsigned int n);
   void demodRewind(unsigned int n);
   void demodSetReadIndex(unsigned int idx);
@@ -75,8 +75,8 @@ private:
   //  DSPFLOAT rxHoldingBuffer[RXSTRIPE];
   buffer<quint16,22> bufferVideoDemod;  // 2^22= 4194304, divided by samplingrate 12000 gives 349 seconds buffering
   // The same narrow filter's output with the phase steps averaged over avgWindow samples (filter::avgWindow, issue #218): 1 to 1.3 dB cleaner on
-  // noisy pictures. Pictures of the modes that are not adaptiveFilterMode() are read from it; sync detection, the noise measurement and the
-  // adaptive modes keep the first track. It shares the read and write indices of bufferVideoDemod. avgWindow 1 (QSSTV_AVGPHASE=1): not used.
+  // noisy pictures. Pictures read through the standard filter (Picture filter setting Standard) are read from it; sync detection always uses the
+  // first track. It shares the read and write indices of bufferVideoDemod. avgWindow 1 (QSSTV_AVGPHASE=1): not used.
   buffer<quint16,22> bufferVideoDemodAvg;
   int avgWindow;
   // The confidence of every demodulated sample, 0..255 (videoFilter::demodConfPtr; 0 where the noise blanker made the audio up), same indices
@@ -95,23 +95,22 @@ private:
   syncFilter *syncFilterPtr;
   videoFilter *videoFilterPtr;
   // The picture filter of the first track (bufferVideoDemod) is narrow, for noise; the same demodulator with wider filters (VIDEOTRACKS-1 more
-  // tracks) has sharper edges and more noise. A picture of a mode that adaptiveFilterMode() says is limited by the filter is read from the
-  // track that fits the noise measured on its sync pulses (updateVideoTrack). Sync detection always uses the first track.
+  // tracks) has sharper edges and more noise. A picture is read from the track the Picture filter setting names (updateVideoTrack), for every mode.
+  // Sync detection always uses the first track.
   videoFilter *videoFilterAltPtr[VIDEOTRACKS-1];
   buffer<quint16,22> *bufferVideoDemodAlt[VIDEOTRACKS-1];
-  // The wider tracks cost as much as the first, so they run only while a picture of an adaptive mode (or any mode, with the Picture filter setting on Sharp or Sharpest, #235) is being received (altWanted, set when
+  // The wider tracks cost as much as the first, so only the one the Picture filter setting names (altMask) runs, and only while a picture is received with the setting on Sharp or Sharpest (#235) (altWanted, set when
   // the mode is known): their buffers are then filled from the audio history (bufferInputAudio), back to where the picture may be read from
   // again (altValidBack samples before the write index are valid), and from there on live (altLive). Otherwise only their write index follows
   // the first track's, so that all the tracks share their read and write indices (issue #224).
   bool altWanted;
+  unsigned int altMask;       //!< the wider tracks that run (bit k: track k+1), see altMaskFor()
   bool altLive;
   unsigned int altValidBack;
   unsigned int audioHist;            // the samples of audio in the buffers since they were last reset
   videoFilter *videoFilterBackfill[VIDEOTRACKS-1];   // for filling a track backwards while its live filter goes on
   int videoTrack;                    // the track the picture is read from now
-  int forcedTrack;                   // >=0: always this track (tests), -1: adaptive, -2: the first track only (no wider filters are run)
-  unsigned int noiseLinesSeen;
-  std::vector<double> noiseVariances;  // the variances (Hz squared) of the last sync pulses, the median of them is the noise
+  int forcedTrack;                   // >=0: always this track (tests), -1: the Picture filter setting, -2: the first track only (no wider filters are run)
   eSSTVState SSTVState;
   unsigned int bufferCounter;
   QString lastUsedModeStr;

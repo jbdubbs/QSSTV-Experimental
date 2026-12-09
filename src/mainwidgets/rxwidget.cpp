@@ -347,7 +347,7 @@ void rxWidget::buildQualityDialog()
     lay->addLayout(row);
   }
   add(avgPhaseCheckBox,"avgPhaseCheckBox",tr("Av. Phase (audio chain)"),tr("Average the tone over a few samples"),
-      tr("Read the picture from the tone averaged over a few samples: cleaner on weak signals (not used for Robot and B/W modes)"),true,false);
+      tr("Read the picture from the tone averaged over a few samples: cleaner on weak signals"),true,false);
   add(autoCleanCopyCheckBox,"autoCleanCopyCheckBox",tr("Denoise (image chain)"),tr("Show and save a noise-reduced copy of every received picture"),
       tr("When a picture is complete, show the noise-reduced version here and save it next to the picture as name_clean (the picture itself is kept)"),false,false);
   add(nrSmoothingCheckBox,"nrSmoothingCheckBox",tr("Smoothing"),tr("Smooth the blotches the network leaves"),

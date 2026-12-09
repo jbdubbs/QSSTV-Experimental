@@ -32,9 +32,8 @@
 <p>Two things help with static and weak signals before a picture is drawn; both are on by default and can be switched off on the SSTV settings tab
 (<a href="#sstv">Noise Blanker (audio chain) and Av. Phase (audio chain)</a>, in the <span class="ui">Quality Enhance (exp)</span> dialog). A <strong>noise blanker</strong> cuts bursts of static
 (crackle, lightning crashes) out of the audio before the receiver's filters, which would otherwise stretch a crash of a millisecond into a streak across the line;
-steady tones, another station's sync pulses and the start code of a picture are left alone. And for most modes the picture is read from the
-<strong>tone averaged over a few samples</strong> instead of sample by sample, which makes a noisy picture about 1 dB cleaner (the Robot and black-and-white
-modes keep their own choice of filter). Neither changes a good picture. In tests with simulated noise this made pictures 1 dB cleaner on weak signals and up
+steady tones, another station's sync pulses and the start code of a picture are left alone. And the picture is read from the
+<strong>tone averaged over a few samples</strong> instead of sample by sample, which makes a noisy picture about 1 dB cleaner (with the Filter option on Standard). Neither changes a good picture. In tests with simulated noise this made pictures 1 dB cleaner on weak signals and up
 to 5 dB cleaner in heavy static.</p>
 
 <h2 id="toolbar">Toolbar</h2>
@@ -66,12 +65,12 @@ Off by default. The five steps below it can only be changed while Denoise is che
 otherwise stretch a crash of a millisecond into a streak across the line. Steady tones, another station's sync pulses and the VIS code at the start of a picture are left
 alone. It changes nothing when there is no static. See <a href="#basic">Receiving an SSTV picture</a>.</dd>
 <dt>Av. Phase (audio chain)</dt><dd>On by default. Reads the picture from the tone averaged over a few samples instead of sample by sample, which makes a picture
-on a weak signal about 1 dB cleaner. The Robot and black-and-white modes are not affected: they choose their own filter by the noise. With <span class="ui">Filter</span> on Sharp or Sharpest the
+on a weak signal about 1 dB cleaner. With <span class="ui">Filter</span> on Sharp or Sharpest the
 picture is read from the wider filter instead, which does not use Av. Phase: its box is disabled (and keeps its choice) while <span class="ui">Filter</span> is not Standard.</dd>
 <dt>Filter (audio chain)</dt><dd><strong>Standard</strong> by default. The width of the filter the picture is read through. A wider filter makes the edges of a picture narrower (text and fine lines are crisper) and lets in more noise.
 <strong>Sharp</strong> is a little wider, and <strong>Sharpest</strong> is as sharp as MMSSTV: on a clean test card the edges are about 40&nbsp;% narrower than with Standard (Martin 2, Scottie 2 and PD120 measured against MMSSTV
 on the same recording), and the picture is closer to the one that was sent. On a strong, clean signal Sharpest is the better choice; on a weak or noisy one (about 15 dB signal-to-noise or less) Standard gives the cleaner picture, and
-Av. Phase still helps there. The Robot and black-and-white modes already choose their width by the noise (see <a href="sstv-modes.html">SSTV modes</a>): with Sharp or Sharpest they never go narrower than the setting.
+Av. Phase still helps there. It works the same for every mode, Robot and black-and-white included. Robot 36 gains the most: its edges are the widest with Standard (a clean picture is about 2.6 dB closer to the one sent with Sharpest). Earlier versions chose the width of these modes by the noise by themselves; now you choose it here.
 The setting works on the sound, so it only changes pictures received after you change it. On the phone it is <span class="ui">Settings</span> &gt; <span class="ui">Receive</span> &gt; <span class="ui">Picture filter</span>.</dd>
 <dt>Smoothing, Edge Sharpen, Line Fill, Flat Clean, Tint Fix</dt><dd>Smoothing is off by default, the other four are on. The steps of the
 <a href="#noise">noise reduction</a> after its first network, in the order they run; turn one off to see what it does.
