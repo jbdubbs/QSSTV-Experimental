@@ -24,7 +24,9 @@ for plat in sorted(os.listdir(dist)):
         asset = name if name == 'scunet256.onnx' else '%s--%s' % (plat, name)
         assets[asset] = p
         files.append({'name': name, 'url': asset, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'exec': name in EXEC})
-    platforms[plat] = {'files': files}
+    # one build for both Macs (a universal binary) answers to both platform keys, with the same files
+    for key in (['macos-arm64', 'macos-x86_64'] if plat == 'macos-universal' else [plat]):
+        platforms[key] = {'files': files}
 json.dump({'version': version, 'platforms': platforms}, open(os.path.join(dist, 'manifest.json'), 'w'), indent=1)
 print('manifest.json: %d platforms; upload as release assets:' % len(platforms))
 for a, p in sorted(assets.items()):

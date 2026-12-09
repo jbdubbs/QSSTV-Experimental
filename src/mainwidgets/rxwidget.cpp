@@ -372,19 +372,22 @@ void rxWidget::buildQualityDialog()
   }
   add(avgPhaseCheckBox,"avgPhaseCheckBox",tr("Av. Phase (audio chain)"),tr("Average the tone over a few samples"),
       tr("Read the picture from the tone averaged over a few samples: cleaner on weak signals"),true,false);
+  add(autoCleanCopyCheckBox,"autoCleanCopyCheckBox",tr("Denoise (image chain)"),tr("Show and save a noise-reduced copy of every received picture"),
+      tr("When a picture is complete, show the noise-reduced version here and save it next to the picture as name_clean (the picture itself is kept)"),false,false);
 #ifndef Q_OS_ANDROID
   {
-    // Fast or High Quality image chain (#236): High Quality is the SCUNet module, a download
+    // Fast or High Quality (#236): on the line of Denoise, to the right of its label, and only available while Denoise is checked.
+    // High Quality is the SCUNet module, a download
+    lay->removeWidget(autoCleanCopyCheckBox);
     QHBoxLayout *row=new QHBoxLayout();
-    QLabel *label=new QLabel(tr("Quality (image chain)"),qualityDlg);
     qualityModeComboBox=new QComboBox(qualityDlg);
     qualityModeComboBox->setObjectName("qualityModeComboBox");
     qualityModeComboBox->addItems({tr("Fast"),tr("High Quality")});
     qualityModeComboBox->setToolTip(tr("Fast chain or SCUNet (download)"));
     qualityModeComboBox->setStatusTip(tr("High Quality denoises with SCUNet, a separate download: slower, and usually cleaner on weak signals"));
-    label->setBuddy(qualityModeComboBox);
-    row->addWidget(label);
-    row->addWidget(qualityModeComboBox,1);
+    row->addWidget(autoCleanCopyCheckBox);
+    row->addWidget(qualityModeComboBox);
+    row->addStretch(1);
     lay->addLayout(row);
     scunetWidget=new QWidget(qualityDlg);
     scunetWidget->setObjectName("scunetWidget");
@@ -410,8 +413,6 @@ void rxWidget::buildQualityDialog()
     lay->addWidget(scunetWidget);
   }
 #endif
-  add(autoCleanCopyCheckBox,"autoCleanCopyCheckBox",tr("Denoise (image chain)"),tr("Show and save a noise-reduced copy of every received picture"),
-      tr("When a picture is complete, show the noise-reduced version here and save it next to the picture as name_clean (the picture itself is kept)"),false,false);
   add(nrSmoothingCheckBox,"nrSmoothingCheckBox",tr("Smoothing"),tr("Smooth the blotches the network leaves"),
       tr("Denoise: a bilateral filter smooths the blotches the first network leaves in flat areas"),false,true);
   add(nrEdgeSharpenCheckBox,"nrEdgeSharpenCheckBox",tr("Edge Sharpen"),tr("Sharpen edges and text"),
@@ -436,6 +437,9 @@ void rxWidget::updateQualityEnabled()
   const bool on=autoCleanCopyCheckBox->isChecked();
   for(QCheckBox *cb:{nrSmoothingCheckBox,nrEdgeSharpenCheckBox,nrLineFillCheckBox,nrFlatCleanCheckBox,nrTintFixCheckBox})
     cb->setEnabled(on);
+#ifndef Q_OS_ANDROID
+  qualityModeComboBox->setEnabled(on);     // Fast / High Quality belongs to Denoise (#236); it keeps its choice while Denoise is off
+#endif
   avgPhaseCheckBox->setEnabled(pictureFilterComboBox->currentIndex()==0);   // Sharp and Sharpest read the picture without Av. Phase (#235); it keeps its choice
 #ifndef Q_OS_ANDROID
   // High Quality (#236): while the SCUNet module is installed it replaces the whole image chain, so the steps of the chain are hidden;

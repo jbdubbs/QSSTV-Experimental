@@ -25,7 +25,7 @@ Speed (4 cores): about 3 s for a 320 x 256 picture, about 1 s per extra 256 x 25
 * `qsstv-scunet.cpp` - the helper (needs the onnxruntime C++ headers and library)
 * `build-linux.sh` - builds the module for this Linux machine into `dist/<platform>/`
 * `make_manifest.py VERSION DIST_DIR` - writes `manifest.json` and lists the release assets
-* `release.yml` - GitHub Actions workflow for the repository of the module (builds every platform; **not run yet**: only the Linux x86_64 build is tested)
+* `release.yml` - GitHub Actions workflow for the repository of the module: builds Linux x86_64 and arm64, Windows x64 and macOS (universal), smoke-tests each, and publishes the release (Actions > release > Run workflow)
 
 ## The release
 

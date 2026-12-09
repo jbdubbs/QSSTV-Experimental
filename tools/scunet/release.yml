@@ -1,57 +1,72 @@
 # Build the SCUNet module for every platform and publish a release (issue #236). Goes to .github/workflows/ of the module repository.
-# NOT RUN YET: only the Linux x86_64 build (build-linux.sh) has been tried.
+# Run it by hand (Actions > release > Run workflow) with the version number of the new release; the model is taken from an earlier release
+# (export_onnx.py made it; build it again only when the model changes).
 name: release
 on:
   workflow_dispatch:
     inputs:
-      version: {description: "module version (the number in manifest.json)", required: true}
+      version:       {description: "module version (the number in manifest.json); the release is named scunet-<version>", required: true}
+      model_release: {description: "release that holds scunet256.onnx", default: "scunet-1"}
 env:
   ORTV: "1.22.0"
 jobs:
-  model:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install deepinv onnx onnxruntime
-      - run: python3 export_onnx.py scunet256.onnx
-      - uses: actions/upload-artifact@v4
-        with: {name: model, path: scunet256.onnx}
   build:
-    needs: model
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - {plat: linux-x86_64,   os: ubuntu-24.04,     ort: "linux-x64-$ORTV.tgz",      lib: "lib/libonnxruntime.so.$ORTV"}
-          - {plat: linux-arm64,    os: ubuntu-24.04-arm, ort: "linux-aarch64-$ORTV.tgz",  lib: "lib/libonnxruntime.so.$ORTV"}
-          - {plat: macos-arm64,    os: macos-14,         ort: "osx-arm64-$ORTV.tgz",      lib: "lib/libonnxruntime.$ORTV.dylib"}
-          - {plat: macos-x86_64,   os: macos-13,         ort: "osx-x86_64-$ORTV.tgz",      lib: "lib/libonnxruntime.$ORTV.dylib"}
-          - {plat: windows-x86_64, os: windows-2022,     ort: "win-x64-$ORTV.zip",         lib: "lib/onnxruntime.dll"}
+          - {plat: linux-x86_64,    os: ubuntu-24.04}
+          - {plat: linux-arm64,     os: ubuntu-24.04-arm}
+          - {plat: macos-universal, os: macos-15}
+          - {plat: windows-x86_64,  os: windows-2022}
     runs-on: ${{ matrix.os }}
     defaults: {run: {shell: bash}}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: model}
+      - name: the model
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh release download "${{ inputs.model_release }}" -p scunet256.onnx --repo "${{ github.repository }}"
       - name: onnxruntime
         run: |
-          f="onnxruntime-${{ matrix.ort }}"; f="${f/\$ORTV/$ORTV}"
-          curl -sSL -o ort.pkg "https://github.com/microsoft/onnxruntime/releases/download/v$ORTV/$f"
+          case "${{ matrix.plat }}" in
+            linux-x86_64)    f=onnxruntime-linux-x64-$ORTV.tgz;;
+            linux-arm64)     f=onnxruntime-linux-aarch64-$ORTV.tgz;;
+            macos-universal) f=onnxruntime-osx-universal2-$ORTV.tgz;;
+            windows-x86_64)  f=onnxruntime-win-x64-$ORTV.zip;;
+          esac
+          curl -sSL --fail -o ort.pkg "https://github.com/microsoft/onnxruntime/releases/download/v$ORTV/$f"
           case "$f" in *.zip) unzip -q ort.pkg;; *) tar xzf ort.pkg;; esac
           mv "${f%.tgz}" ort 2>/dev/null || mv "${f%.zip}" ort
+          ls ort ort/lib
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
       - name: build the helper
         run: |
-          mkdir -p dist/${{ matrix.plat }}
+          D=dist/${{ matrix.plat }}; mkdir -p $D
           case "${{ matrix.plat }}" in
-            windows-*) cl /nologo /O2 /std:c++17 /EHsc /Iort/include qsstv-scunet.cpp ort/lib/onnxruntime.lib /Fe:dist/${{ matrix.plat }}/qsstv-scunet.exe
-                       cp ort/lib/onnxruntime.dll dist/${{ matrix.plat }}/ ;;
-            macos-*)   clang++ -O2 -std=c++17 -Iort/include qsstv-scunet.cpp -Lort/lib -lonnxruntime -Wl,-rpath,@executable_path -o dist/${{ matrix.plat }}/qsstv-scunet
-                       cp -L ort/lib/libonnxruntime.$ORTV.dylib dist/${{ matrix.plat }}/libonnxruntime.$ORTV.dylib ;;
-            *)         g++ -O2 -std=c++17 -Iort/include qsstv-scunet.cpp -Lort/lib -lonnxruntime -Wl,-rpath,'$ORIGIN' -o dist/${{ matrix.plat }}/qsstv-scunet
-                       cp -L ort/lib/libonnxruntime.so.$ORTV dist/${{ matrix.plat }}/libonnxruntime.so.1 ;;
+            windows-*)
+              cl -nologo -O2 -std:c++17 -EHsc -MD -Iort/include qsstv-scunet.cpp -Fe:$D/qsstv-scunet.exe -link ort/lib/onnxruntime.lib
+              cp ort/lib/*.dll $D/ ;;
+            macos-*)
+              clang++ -O2 -std=c++17 -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -Iort/include qsstv-scunet.cpp -Lort/lib -lonnxruntime -Wl,-rpath,@executable_path -o $D/qsstv-scunet
+              cp -L ort/lib/libonnxruntime.$ORTV.dylib $D/
+              codesign --force -s - $D/libonnxruntime.$ORTV.dylib $D/qsstv-scunet ;;
+            *)
+              g++ -O2 -std=c++17 -Iort/include qsstv-scunet.cpp -Lort/lib -lonnxruntime -Wl,-rpath,'$ORIGIN' -o $D/qsstv-scunet
+              cp -L ort/lib/libonnxruntime.so.$ORTV $D/libonnxruntime.so.1 ;;
           esac
-          cp scunet256.onnx dist/${{ matrix.plat }}/
-          cp ort/LICENSE dist/${{ matrix.plat }}/LICENSE-onnxruntime.txt
-          cp LICENSE-SCUNet.txt dist/${{ matrix.plat }}/
+          cp scunet256.onnx $D/
+          cp ort/LICENSE $D/LICENSE-onnxruntime.txt
+          cp LICENSE-SCUNet.txt $D/
+          ls -l $D
+      - name: smoke test (the helper cleans a picture of random noise)
+        run: |
+          D=dist/${{ matrix.plat }}
+          { printf 'P6\n300 200\n255\n'; head -c 180000 /dev/urandom; } > in.ppm
+          exe=$D/qsstv-scunet; [ -f $exe.exe ] && exe=$exe.exe
+          $exe --version
+          $exe in.ppm out.ppm --threads 2 | tail -1
+          [ "$(wc -c < in.ppm)" = "$(wc -c < out.ppm)" ] && echo "output has the size of the input"
       - uses: actions/upload-artifact@v4
         with: {name: "dist-${{ matrix.plat }}", path: "dist/${{ matrix.plat }}"}
   publish:
@@ -61,12 +76,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {pattern: "dist-*", path: dist}
+        with: {pattern: "dist-*", path: tmp}
       - run: |
-          for d in dist/dist-*; do mv "$d" "dist/${d#dist/dist-}"; done
+          mkdir dist; for d in tmp/dist-*; do mv "$d" "dist/${d#tmp/dist-}"; done
           python3 make_manifest.py "${{ inputs.version }}" dist | tee assets.txt
-          mkdir out; while read -r a _ p; do [ -n "$p" ] && cp "$p" "out/$a"; done < <(grep '<-' assets.txt)
+          mkdir out
+          grep '<-' assets.txt | while read -r a _ p; do cp "$p" "out/$a"; done
           cp dist/manifest.json out/
-          cd out && sha256sum * > SHA256SUMS
+          chmod -x out/*; (cd out && sha256sum * > SHA256SUMS; ls -l)
       - env: {GH_TOKEN: "${{ github.token }}"}
-        run: gh release create "scunet-${{ inputs.version }}" out/* --title "SCUNet module ${{ inputs.version }}" --notes "Module for the High Quality denoise of QSSTV-Experimental"
+        run: |
+          gh release create "scunet-${{ inputs.version }}" out/* --title "SCUNet module ${{ inputs.version }}" --notes "SCUNet module for the High Quality noise reduction of QSSTV-Experimental: helper + ONNX Runtime ${ORTV} + scunet256.onnx for Linux x86_64 and arm64, Windows x64 and macOS (Intel and Apple silicon). The program downloads it from its Quality Enhance dialog; manifest.json lists the files with sizes and SHA-256." --latest

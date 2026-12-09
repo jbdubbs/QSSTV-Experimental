@@ -22,12 +22,52 @@
 #endif
 
 #ifdef _WIN32
+#define NOMINMAX
 #include <windows.h>
+#include <shellapi.h>
+#ifdef _MSC_VER
+#pragma comment(lib,"shell32.lib")
+#endif
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#include <limits.h>
 #endif
 
 static const char *MODULE_VERSION="1";
 static const int TILE=256;
 static const int OVERLAP=32;
+
+#ifdef _WIN32
+// Windows hands a program its arguments in the ANSI code page; the program works in UTF-8 and opens files by wide name, so a user name with
+// accents in the temporary folder works
+static std::wstring widen(const std::string &s)
+{
+  int n=MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,nullptr,0);
+  std::wstring w(n>0?n:1,L'\0');
+  if(n>0) MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,&w[0],n);
+  w.resize(n>0?n-1:0);
+  return w;
+}
+static std::vector<std::string> utf8Args()
+{
+  int n=0;
+  LPWSTR *a=CommandLineToArgvW(GetCommandLineW(),&n);
+  std::vector<std::string> v;
+  for(int i=0;i<n;i++)
+    {
+      int len=WideCharToMultiByte(CP_UTF8,0,a[i],-1,nullptr,0,nullptr,nullptr);
+      std::string s(len,0);
+      WideCharToMultiByte(CP_UTF8,0,a[i],-1,&s[0],len,nullptr,nullptr);
+      s.resize(len-1);
+      v.push_back(s);
+    }
+  LocalFree(a);
+  return v;
+}
+#define OPEN_PATH(x) widen(x)
+#else
+#define OPEN_PATH(x) (x)
+#endif
 
 static std::string exeDir(const char *argv0)
 {
@@ -44,8 +84,14 @@ static std::string exeDir(const char *argv0)
   return s;
 #else
   char buf[4096];
+  std::string p(argv0);
+#ifdef __APPLE__
+  uint32_t size=sizeof(buf);
+  if(_NSGetExecutablePath(buf,&size)==0) p=buf;
+#else
   ssize_t n=readlink("/proc/self/exe",buf,sizeof(buf)-1);
-  std::string p=(n>0)?std::string(buf,n):std::string(argv0);
+  if(n>0) p=std::string(buf,n);
+#endif
   size_t q=p.find_last_of('/');
   return (q==std::string::npos)?std::string("."):p.substr(0,q);
 #endif
@@ -53,7 +99,7 @@ static std::string exeDir(const char *argv0)
 
 static bool readPpm(const std::string &file,int &w,int &h,std::vector<unsigned char> &rgb)
 {
-  std::ifstream f(file,std::ios::binary);
+  std::ifstream f(OPEN_PATH(file),std::ios::binary);
   if(!f) return false;
   std::string magic;
   int maxv=0;
@@ -67,7 +113,7 @@ static bool readPpm(const std::string &file,int &w,int &h,std::vector<unsigned c
 
 static bool writePpm(const std::string &file,int w,int h,const std::vector<unsigned char> &rgb)
 {
-  std::ofstream f(file,std::ios::binary);
+  std::ofstream f(OPEN_PATH(file),std::ios::binary);
   if(!f) return false;
   f<<"P6\n"<<w<<" "<<h<<"\n255\n";
   f.write(reinterpret_cast<const char*>(rgb.data()),rgb.size());
@@ -98,12 +144,17 @@ int main(int argc,char **argv)
 {
   std::string in,out,model;
   int threads=0;
+  std::vector<std::string> args(argv,argv+argc);
+#ifdef _WIN32
+  args=utf8Args();
+#endif
+  argc=(int)args.size();
   for(int i=1;i<argc;i++)
     {
-      std::string a=argv[i];
+      std::string a=args[i];
       if(a=="--version") {std::printf("%s\n",MODULE_VERSION); return 0;}
-      else if(a=="--threads" && i+1<argc) threads=std::atoi(argv[++i]);
-      else if(a=="--model" && i+1<argc) model=argv[++i];
+      else if(a=="--threads" && i+1<argc) threads=std::atoi(args[++i].c_str());
+      else if(a=="--model" && i+1<argc) model=args[++i];
       else if(in.empty()) in=a;
       else if(out.empty()) out=a;
     }
@@ -119,12 +170,7 @@ int main(int argc,char **argv)
       if(threads>0) so.SetIntraOpNumThreads(threads);
       so.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
 #ifdef _WIN32
-      std::wstring wm(model.begin(),model.end());
-      int wl=MultiByteToWideChar(CP_UTF8,0,model.c_str(),-1,nullptr,0);
-      wm.assign(wl,L'\0');
-      MultiByteToWideChar(CP_UTF8,0,model.c_str(),-1,&wm[0],wl);
-      wm.resize(wl-1);
-      Ort::Session session(env,wm.c_str(),so);
+      Ort::Session session(env,widen(model).c_str(),so);
 #else
       Ort::Session session(env,model.c_str(),so);
 #endif

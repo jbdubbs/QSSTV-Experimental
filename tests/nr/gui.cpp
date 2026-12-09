@@ -324,8 +324,8 @@ int main(int argc, char **argv)
           else if (it->layout() && it->layout()->count() && it->layout()->itemAt(0)->widget()) order << it->layout()->itemAt(0)->widget()->objectName();
         }
     order.removeAll(QString());
-    check(order.mid(0, 9) == QStringList({"noiseBlankerCheckBox", "avgPhaseCheckBox", "scunetWidget", "autoCleanCopyCheckBox", "nrSmoothingCheckBox", "nrEdgeSharpenCheckBox", "nrLineFillCheckBox", "nrFlatCleanCheckBox", "nrTintFixCheckBox"}),
-          "the dialog: Noise Blanker, Av. Phase, SCUNet module row, Denoise, Smoothing, Edge Sharpen, Line Fill, Flat Clean, Tint Fix (" + order.join(",") + ")");
+    check(order.mid(0, 9) == QStringList({"noiseBlankerCheckBox", "avgPhaseCheckBox", "autoCleanCopyCheckBox", "scunetWidget", "nrSmoothingCheckBox", "nrEdgeSharpenCheckBox", "nrLineFillCheckBox", "nrFlatCleanCheckBox", "nrTintFixCheckBox"}),
+          "the dialog: Noise Blanker, Av. Phase, Denoise, SCUNet module row, Smoothing, Edge Sharpen, Line Fill, Flat Clean, Tint Fix (" + order.join(",") + ")");
     // the steps only work while Denoise is checked
     QCheckBox *dn = rxWidgetPtr->findChild<QCheckBox *>("autoCleanCopyCheckBox");
     const QStringList steps = {"nrSmoothingCheckBox", "nrEdgeSharpenCheckBox", "nrLineFillCheckBox", "nrFlatCleanCheckBox", "nrTintFixCheckBox"};
@@ -418,6 +418,23 @@ int main(int argc, char **argv)
     auto stepsShown = [&](bool want) {for (const QString &n : steps) {QCheckBox *c = rxWidgetPtr->findChild<QCheckBox *>(n); if (!c || c->isHidden() == want) return false;} return true;};
     auto waitDone = [&](int ms) {for (int t = 0; t < ms && !scunetModule::isInstalled() && !(status && status->text().startsWith("Download failed")); t += 50) QTest::qWait(50);};
     if (dlg) {dlg->show(); QTest::qWait(100);}
+    QCheckBox *dnBox = rxWidgetPtr->findChild<QCheckBox *>("autoCleanCopyCheckBox");
+    QHBoxLayout *drow = nullptr;      // the line of Denoise holds its check box and then the Fast / High Quality box
+    for (QHBoxLayout *l : dlg->findChildren<QHBoxLayout *>()) if (dnBox && l->indexOf(dnBox) >= 0) drow = l;
+    check(drow && mode && drow->indexOf(mode) == drow->indexOf(dnBox) + 1, "Fast / High Quality is on the line of Denoise, to the right of its label");
+    check(!dlg->findChildren<QLabel *>().isEmpty() && [&]() {for (QLabel *l : dlg->findChildren<QLabel *>()) if (l->buddy() == mode || l->text().startsWith("Denoise Quality")) return false; return true;}(), "and has no label of its own");
+    if (dnBox && mode)
+      {
+        const bool wasOn = dnBox->isChecked();
+        if (!wasOn) dnBox->click();
+        QTest::qWait(100);
+        const bool enabledOn = mode->isEnabled();
+        dnBox->click(); QTest::qWait(100);
+        const bool enabledOff = mode->isEnabled();
+        dnBox->click(); QTest::qWait(100);
+        check(enabledOn && !enabledOff && mode->isEnabled(), "available while Denoise is checked, greyed out when it is not");
+        if (!wasOn) {dnBox->click(); QTest::qWait(100);}
+      }
     check(mode && mode->count() == 2 && mode->itemText(0) == "Fast" && mode->itemText(1) == "High Quality", "the choice is Fast / High Quality");
     check(mode && mode->currentIndex() == 0 && noiseReduce::qualityMode() == 0 && row && row->isHidden() && stepsShown(true), "Fast at first: no module row, all the steps");
     const QImage in = noisyPicture();
