@@ -410,18 +410,48 @@ bool sstvRx::adaptiveFilterMode(esstvMode m)
 static const double videoTrackBound[VIDEOTRACKS-1]={180,110,68};
 
 /**
+  \brief the narrowest track a picture is read from, from the Picture filter setting (issue #235): standard 0, sharp 1, sharpest 2
+
+  MMSSTV's edges are 35 to 40 % narrower than the standard filter's on a clean Martin, Scottie or PD picture. The setting reads every mode through
+  one of the wider filters from the start (a mode that is not adaptiveFilterMode()), or keeps the choice of the adaptive modes from going narrower.
+*/
+
+int sstvRx::pictureFilterTrack()
+{
+  static const int track[3]={0,1,2};
+  int s=rxPictureFilter;
+  if(s<0) s=0;
+  if(s>2) s=2;
+  return track[s];
+}
+
+/// whether the wider tracks run for a picture of this mode: its mode is adaptive, or the Picture filter setting (or a test) asks for a wider filter
+bool sstvRx::wideTracksWanted(esstvMode m) const
+{
+  return adaptiveFilterMode(m) || pictureFilterTrack()>0 || forcedTrack>=0;
+}
+
+/**
   \brief choose the video filter track for the picture being received from the noise on its sync pulses
 */
 
 void sstvRx::updateVideoTrack()
 {
   int want=0;
-  if(forcedTrack==-2 || syncProcPtr==NULL || syncProcPtr->currentModePtr==NULL || !adaptiveFilterMode(syncProcPtr->getMode()))
+  if(forcedTrack==-2 || syncProcPtr==NULL || syncProcPtr->currentModePtr==NULL)
     {
       videoTrack=0;
       return;
     }
+  const int floorTrack=forcedTrack==-1?pictureFilterTrack():0;      // the Picture filter setting: no narrower than this
+  if(!adaptiveFilterMode(syncProcPtr->getMode()))
+    {
+      // a mode that is not limited by the picture filter is read from one fixed track: the setting's (or a test's), the first one otherwise
+      videoTrack=forcedTrack>=0?(forcedTrack<VIDEOTRACKS?forcedTrack:VIDEOTRACKS-1):floorTrack;
+      return;
+    }
   if(forcedTrack>=0) videoTrack=forcedTrack<VIDEOTRACKS?forcedTrack:VIDEOTRACKS-1;      // tests
+  else if(videoTrack<floorTrack) videoTrack=floorTrack;
   modeBase *m=syncProcPtr->currentModePtr;
   unsigned int lines=m->syncNoiseMeasurements();
   if(lines<noiseLinesSeen) noiseLinesSeen=0;       // the picture was set up again (a new clock): its lines come again, the noise history stays
@@ -437,7 +467,8 @@ void sstvRx::updateVideoTrack()
   if(forcedTrack>=0) want=forcedTrack<VIDEOTRACKS?forcedTrack:VIDEOTRACKS-1;      // tests: the noise is measured and logged, the track is the one asked for
   else
   while(want<VIDEOTRACKS-1 && sigma<videoTrackBound[want]*0.9) want++;
-  if(forcedTrack<0) while(want>0 && sigma>videoTrackBound[want-1]*1.1) want--;
+  if(forcedTrack<0) while(want>floorTrack && want>0 && sigma>videoTrackBound[want-1]*1.1) want--;
+  if(want<floorTrack && forcedTrack<0) want=floorTrack;
   if(rxTraceOn())
     {
       rxTrace("VIDEOFILTER",QString("%1\tmode=%2\tline=%3\tsigma_hz=%4\ttrack=%5\tchanged=%6").arg(((double)syncProcPtr->sampleCounter-rxTraceLatency())/SAMPLERATE,0,'f',2)
@@ -545,7 +576,7 @@ void sstvRx::process()
       videoTrack=0;                // a new picture starts with the narrow filter until its sync pulses say how noisy it is
       noiseLinesSeen=0;
       noiseVariances.clear();
-      altWanted=adaptiveFilterMode(syncProcPtr->getMode());      // the wider filters are started by the rewind to the picture's start (demodRewind)
+      altWanted=wideTracksWanted(syncProcPtr->getMode());      // the wider filters are started by the rewind to the picture's start (demodRewind)
       switchState(SLANTADJUST); // for logging
       // clear the call received via fskID
       emit (resetCall());

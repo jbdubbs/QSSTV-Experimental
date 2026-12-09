@@ -24,6 +24,8 @@
 #include <QHBoxLayout>
 #include <QDialog>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QLabel>
 #include <QPushButton>
 #include <QDialogButtonBox>
 #include <QVBoxLayout>
@@ -100,6 +102,7 @@ void rxWidget::init()
   connect(autoCleanCopyCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
   connect(noiseBlankerCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
   connect(avgPhaseCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
+  connect(pictureFilterComboBox,SIGNAL(currentIndexChanged(int)),SLOT(slotGetParams()));
   for(QCheckBox *cb:{nrSmoothingCheckBox,nrEdgeSharpenCheckBox,nrLineFillCheckBox,nrFlatCleanCheckBox,nrTintFixCheckBox})
     connect(cb,SIGNAL(clicked()),SLOT(slotDenoiseStepChanged()));
   // Quality Enhance (exp): the button opens the dialog with the experimental options (it does not block the window: the choices work at once)
@@ -149,6 +152,7 @@ void rxWidget::readSettings()
   autoCleanCopy=qSettings.value("autoCleanCopy",false).toBool();
   rxNoiseBlanker=qSettings.value("noiseBlanker",true).toBool();
   rxAvgPhase=qSettings.value("avgPhase",true).toBool();
+  rxPictureFilter=qBound(0,qSettings.value("pictureFilter",0).toInt(),2);
   sensitivity=qSettings.value("sensitivity",1).toInt();
   if(sensitivity<0 || sensitivity>=NUMBEROFSENSITIVITIES) sensitivity=1;   // an index into a table: a damaged settings file must not read past it (#221)
   sstvModeIndexRx=(esstvMode)qSettings.value("sstvModeIndexRx",0).toInt();
@@ -171,6 +175,7 @@ void rxWidget::writeSettings()
   qSettings.setValue("autoCleanCopy",autoCleanCopy);
   qSettings.setValue("noiseBlanker",rxNoiseBlanker);
   qSettings.setValue("avgPhase",rxAvgPhase);
+  qSettings.setValue("pictureFilter",rxPictureFilter);
   const nr::Steps st=noiseReduce::steps();
   qSettings.setValue("nrSmoothing",st.bilateral);
   qSettings.setValue("nrEdgeSharpen",st.correction);
@@ -192,6 +197,7 @@ void rxWidget::getParams()
   getValue(autoCleanCopy,autoCleanCopyCheckBox);
   getValue(rxNoiseBlanker,noiseBlankerCheckBox);
   getValue(rxAvgPhase,avgPhaseCheckBox);
+  getIndex(rxPictureFilter,pictureFilterComboBox);
   nr::Steps st;
   getValue(st.bilateral,nrSmoothingCheckBox);
   getValue(st.correction,nrEdgeSharpenCheckBox);
@@ -214,6 +220,7 @@ void rxWidget::setParams()
   setValue(autoCleanCopy,autoCleanCopyCheckBox);
   setValue(rxNoiseBlanker,noiseBlankerCheckBox);
   setValue(rxAvgPhase,avgPhaseCheckBox);
+  setIndex(rxPictureFilter,pictureFilterComboBox);
   const nr::Steps st=noiseReduce::steps();
   setValue(st.bilateral,nrSmoothingCheckBox);
   setValue(st.correction,nrEdgeSharpenCheckBox);
@@ -325,6 +332,20 @@ void rxWidget::buildQualityDialog()
   };
   add(noiseBlankerCheckBox,"noiseBlankerCheckBox",tr("Noise Blanker (audio chain)"),tr("Cut bursts of static from the audio"),
       tr("Cut bursts of static (crackle, lightning) out of the audio before the receiver filters it"),true,false);
+  {
+    // the width of the filter the picture is read through (#235): Standard keeps today's behavior
+    QHBoxLayout *row=new QHBoxLayout();
+    QLabel *label=new QLabel(tr("Filter (audio chain)"),qualityDlg);
+    pictureFilterComboBox=new QComboBox(qualityDlg);
+    pictureFilterComboBox->setObjectName("pictureFilterComboBox");
+    pictureFilterComboBox->addItems({tr("Standard"),tr("Sharp"),tr("Sharpest")});
+    pictureFilterComboBox->setToolTip(tr("Width of the picture filter"));
+    pictureFilterComboBox->setStatusTip(tr("Sharp and Sharpest read the picture through a wider filter: sharper edges on a clean signal, more noise on a weak one"));
+    label->setBuddy(pictureFilterComboBox);
+    row->addWidget(label);
+    row->addWidget(pictureFilterComboBox,1);
+    lay->addLayout(row);
+  }
   add(avgPhaseCheckBox,"avgPhaseCheckBox",tr("Av. Phase (audio chain)"),tr("Average the tone over a few samples"),
       tr("Read the picture from the tone averaged over a few samples: cleaner on weak signals (not used for Robot and B/W modes)"),true,false);
   add(autoCleanCopyCheckBox,"autoCleanCopyCheckBox",tr("Denoise (image chain)"),tr("Show and save a noise-reduced copy of every received picture"),
@@ -343,15 +364,17 @@ void rxWidget::buildQualityDialog()
   connect(buttons,&QDialogButtonBox::rejected,qualityDlg,&QDialog::hide);
   lay->addWidget(buttons);
   connect(autoCleanCopyCheckBox,&QCheckBox::toggled,this,&rxWidget::updateQualityEnabled);
+  connect(pictureFilterComboBox,QOverload<int>::of(&QComboBox::currentIndexChanged),this,&rxWidget::updateQualityEnabled);
   updateQualityEnabled();
 }
 
-//! the five steps of Denoise only work while Denoise is checked
+//! the five steps of Denoise only work while Denoise is checked; Av. Phase only while the filter is Standard
 void rxWidget::updateQualityEnabled()
 {
   const bool on=autoCleanCopyCheckBox->isChecked();
   for(QCheckBox *cb:{nrSmoothingCheckBox,nrEdgeSharpenCheckBox,nrLineFillCheckBox,nrFlatCleanCheckBox,nrTintFixCheckBox})
     cb->setEnabled(on);
+  avgPhaseCheckBox->setEnabled(pictureFilterComboBox->currentIndex()==0);   // Sharp and Sharpest read the picture without Av. Phase (#235); it keeps its choice
 }
 
 /**

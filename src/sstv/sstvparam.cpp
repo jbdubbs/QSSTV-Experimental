@@ -30,6 +30,7 @@ bool autoSave;
 bool autoCleanCopy;   //!< also save a noise-reduced copy (<name>_clean) of every saved analog picture (#218)
 bool rxNoiseBlanker=true;   //!< cut bursts of static out of the received audio (dsp/noiseblanker.h, #218)
 bool rxAvgPhase=true;       //!< read pictures from the phase steps averaged over a few samples (filter::avgWindow, #218)
+int rxPictureFilter=0;      //!< 0 standard, 1 sharp, 2 sharpest: the width of the video filter pictures of every mode are read through at least (#235)
 int sensitivity;
 int filterIndex;
 

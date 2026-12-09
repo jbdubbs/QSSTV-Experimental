@@ -63,6 +63,8 @@ private:
   void updateVideoTrack();
   modeBase::eModeBase processMode(unsigned int syncPos,bool goToSync,unsigned int rxPos);
   static bool adaptiveFilterMode(esstvMode m);
+  static int pictureFilterTrack();
+  bool wideTracksWanted(esstvMode m) const;
   void demodSkip(unsigned int n);
   void demodRewind(unsigned int n);
   void demodSetReadIndex(unsigned int idx);
@@ -97,7 +99,7 @@ private:
   // track that fits the noise measured on its sync pulses (updateVideoTrack). Sync detection always uses the first track.
   videoFilter *videoFilterAltPtr[VIDEOTRACKS-1];
   buffer<quint16,22> *bufferVideoDemodAlt[VIDEOTRACKS-1];
-  // The wider tracks cost as much as the first, so they run only while a picture of an adaptive mode is being received (altWanted, set when
+  // The wider tracks cost as much as the first, so they run only while a picture of an adaptive mode (or any mode, with the Picture filter setting on Sharp or Sharpest, #235) is being received (altWanted, set when
   // the mode is known): their buffers are then filled from the audio history (bufferInputAudio), back to where the picture may be read from
   // again (altValidBack samples before the write index are valid), and from there on live (altLive). Otherwise only their write index follows
   // the first track's, so that all the tracks share their read and write indices (issue #224).

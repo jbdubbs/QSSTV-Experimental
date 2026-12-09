@@ -42,6 +42,7 @@ class RxController : public QObject
   Q_PROPERTY(bool autoSave READ autoSave WRITE setAutoSave NOTIFY optionsChanged)     //!< save a picture when it is complete
   Q_PROPERTY(bool autoSlant READ autoSlant WRITE setAutoSlant NOTIFY optionsChanged)  //!< straighten pictures from an off clock
   Q_PROPERTY(bool cleanCopy READ cleanCopy WRITE setCleanCopy NOTIFY optionsChanged)  //!< also save a noise-reduced copy of every saved picture
+  Q_PROPERTY(int pictureFilter READ pictureFilter WRITE setPictureFilter NOTIFY optionsChanged)  //!< 0 standard, 1 sharp, 2 sharpest: the width of the filter the picture is read through
   Q_PROPERTY(int sensitivity READ sensitivity WRITE setSensitivity NOTIFY optionsChanged)     //!< 0 low, 1 normal, 2 high, 3 DX: how readily a signal starts a picture
   Q_PROPERTY(int minCompletion READ minCompletion WRITE setMinCompletion NOTIFY optionsChanged)   //!< a picture is saved when this many percent of it came in (0 to 100)
   Q_PROPERTY(int mode READ mode WRITE setMode NOTIFY optionsChanged)     //!< the analog mode the receiver is set to: -1 = Auto (any mode), else an esstvMode
@@ -52,6 +53,8 @@ public:
   static RxController *create(QQmlEngine *,QJSEngine *);
 
   int sensitivity() const;
+  int pictureFilter() const;
+  void setPictureFilter(int f);
   void setSensitivity(int s);
   int minCompletion() const;
   void setMinCompletion(int percent);

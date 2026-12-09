@@ -169,6 +169,7 @@ extern bool autoSave;
 extern bool autoCleanCopy;
 extern bool rxNoiseBlanker;
 extern bool rxAvgPhase;
+extern int rxPictureFilter;
 #define NUMBEROFSENSITIVITIES 4   // the rows of sensitivityArray (syncprocessor.cpp): sensitivity is an index into it
 extern int sensitivity;
 extern esstvMode sstvModeIndexRx;

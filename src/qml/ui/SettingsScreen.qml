@@ -44,6 +44,7 @@ Rectangle {
         else if (dataBitsDialog.open) dataBitsDialog.open = false
         else if (handshakeDialog.open) handshakeDialog.open = false
         else if (sensitivityDialog.open) sensitivityDialog.open = false
+        else if (pictureFilterDialog.open) pictureFilterDialog.open = false
         else if (page === 6 || page === 17) page = 5
         else if (page === 7 || page === 8 || page === 9 || page === 13 || page === 15) page = 4
         else if (page === 14) page = 13
@@ -52,7 +53,7 @@ Rectangle {
         else close()
         return true
     }
-    onVisibleChanged: { formatDialog.open = false; coordDialog.open = false; micDialog.open = false; speakerDialog.open = false; presetDialog.open = false; adapterDialog.open = false; pttDialog.open = false; baudDialog.open = false; sensitivityDialog.open = false; wfFontSheet.open = false; polarityDialog.open = false; parityDialog.open = false; stopBitsDialog.open = false; dataBitsDialog.open = false; handshakeDialog.open = false; if (visible) page = 0; else Calibration.leave() }
+    onVisibleChanged: { formatDialog.open = false; coordDialog.open = false; micDialog.open = false; speakerDialog.open = false; presetDialog.open = false; adapterDialog.open = false; pttDialog.open = false; baudDialog.open = false; sensitivityDialog.open = false; pictureFilterDialog.open = false; wfFontSheet.open = false; polarityDialog.open = false; parityDialog.open = false; stopBitsDialog.open = false; dataBitsDialog.open = false; handshakeDialog.open = false; if (visible) page = 0; else Calibration.leave() }
     function openFormat() { formatDialog.open = true }   // the screenshots
     function openWfFont() { wfFontSheet.open = true }   // the screenshots
     function openMic() { presetDialog.open = true }
@@ -388,6 +389,11 @@ Rectangle {
                 onToggled: (on) => RxController.autoSlant = on
             }
             PreferenceRow {
+                icon: Icons.tune; title: qsTr("Picture filter"); chevron: true
+                summary: RxController.pictureFilter === 1 ? qsTr("Sharp") : RxController.pictureFilter === 2 ? qsTr("Sharpest") : qsTr("Standard")
+                onClicked: pictureFilterDialog.open = true
+            }
+            PreferenceRow {
                 icon: Icons.autoFix; title: qsTr("Denoise (experimental)"); summary: qsTr("Shows a noise-reduced picture when reception ends and saves a copy; the original is kept")
                 checkable: true; checked: RxController.cleanCopy
                 onToggled: (on) => RxController.cleanCopy = on
@@ -695,6 +701,16 @@ Rectangle {
             {text: qsTr("DX (weak signals)"), hint: qsTr("Weakest signals, more false starts")}]
         current: RxController.sensitivity
         onPicked: (i) => RxController.sensitivity = i
+    }
+    ChoiceDialog {
+        id: pictureFilterDialog
+        title: qsTr("Picture filter")
+        options: [
+            {text: qsTr("Standard"), hint: qsTr("Cleanest on weak signals")},
+            {text: qsTr("Sharp"), hint: qsTr("Sharper edges, a little more noise")},
+            {text: qsTr("Sharpest"), hint: qsTr("As sharp as MMSSTV, for clean signals")}]
+        current: RxController.pictureFilter
+        onPicked: (i) => RxController.pictureFilter = i
     }
     ChoiceDialog {
         id: coordDialog

@@ -142,6 +142,7 @@ int main(int argc, char **argv)
   QCheckBox *autoSave = rxw->findChild<QCheckBox *>("autoSaveCheckBox"), *autoSlant = rxw->findChild<QCheckBox *>("autoSlantAdjustCheckBox");
   QCheckBox *cleanCopy = rxw->findChild<QCheckBox *>("autoCleanCopyCheckBox");   // also save a noise-reduced copy (#218)
   QCheckBox *blanker = rxw->findChild<QCheckBox *>("noiseBlankerCheckBox"), *avgPhase = rxw->findChild<QCheckBox *>("avgPhaseCheckBox");   // #218
+  QComboBox *pictureFilter = rxw->findChild<QComboBox *>("pictureFilterComboBox");   // Standard / Sharp / Sharpest (#235)
   QSpinBox *complete = rxw->findChild<QSpinBox *>("completeSpinBox");
   // the steps of the denoise chain (#218): Smoothing (off at first) is turned on, Line Fill and Tint Fix off, the other two stay on
   QCheckBox *nrSmooth = rxw->findChild<QCheckBox *>("nrSmoothingCheckBox"), *nrSharpen = rxw->findChild<QCheckBox *>("nrEdgeSharpenCheckBox");
@@ -231,6 +232,10 @@ int main(int argc, char **argv)
       check(blanker && avgPhase && blanker->isChecked() && avgPhase->isChecked() && ::rxNoiseBlanker && ::rxAvgPhase, "(the noise blanker and the averaged phase are on until the user turns them off)");
       if (blanker) blanker->click();
       if (avgPhase) avgPhase->click();
+      check(pictureFilter && pictureFilter->currentIndex() == 0 && ::rxPictureFilter == 0, "(the picture filter is Standard until the user chooses another)");
+      check(avgPhase && avgPhase->isEnabled(), "(Av. Phase can be changed while the filter is Standard)");
+      if (pictureFilter) pictureFilter->setCurrentIndex(2);
+      check(avgPhase && !avgPhase->isEnabled() && !avgPhase->isChecked(), "Av. Phase is disabled (and keeps its choice) while the filter is Sharp or Sharpest");
       {
         const nr::Steps st = noiseReduce::steps();
         check(nrBoxes && !nrSmooth->isChecked() && nrSharpen->isChecked() && nrFill->isChecked() && nrFlat->isChecked() && nrTint->isChecked()
@@ -270,6 +275,7 @@ int main(int argc, char **argv)
       check(qs.value("MAIN/transmissionModeIndex").toInt() == TRXDRM, "the SSTV / DRM tab");
       check(qs.value("RX/sensitivity").toInt() == 3 && !qs.value("RX/autoSave").toBool() && qs.value("RX/autoSlantAdjust").toBool(), "the receiver: sensitivity, auto save, auto slant");
       check(qs.value("RX/autoCleanCopy").toBool(), "the receiver: also save a cleaned copy");
+      check(qs.value("RX/pictureFilter").toInt() == 2, "the receiver: the picture filter (Sharpest)");
       check(qs.contains("RX/noiseBlanker") && !qs.value("RX/noiseBlanker").toBool() && qs.contains("RX/avgPhase") && !qs.value("RX/avgPhase").toBool(),
             "the receiver: noise blanker and averaged phase off");
       check(qs.value("RX/nrSmoothing", false).toBool() && qs.value("RX/nrEdgeSharpen", false).toBool() && !qs.value("RX/nrLineFill", true).toBool()
@@ -319,6 +325,8 @@ int main(int argc, char **argv)
   check(sensitivity->currentIndex() == 3 && !autoSave->isChecked() && autoSlant->isChecked(), "the receiver: sensitivity, auto save, auto slant");
   check(complete->value() == 60 && rxFormat->currentIndex() == rxFormatPick && rxMode->currentIndex() == rxModePick, "the receiver: save if complete, picture format, mode");
   check(cleanCopy->isChecked() && ::autoCleanCopy, "the receiver: also save a cleaned copy");
+  check(pictureFilter && pictureFilter->currentIndex() == 2 && ::rxPictureFilter == 2, "the receiver: the picture filter (Sharpest)");
+  check(avgPhase && !avgPhase->isEnabled(), "after a restart Av. Phase is still disabled under Sharpest");
   check(blanker && avgPhase && !blanker->isChecked() && !avgPhase->isChecked() && !::rxNoiseBlanker && !::rxAvgPhase, "the receiver: noise blanker and averaged phase off");
   {
     const nr::Steps st = noiseReduce::steps();

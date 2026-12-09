@@ -1942,6 +1942,24 @@ int main(int argc, char **argv)
           if (rx->mode() != -1 || rx->modeName() != QStringLiteral("Auto") || int(sstvModeIndexRx) != 0) fail("Auto did not come back");
           printf("  mode  Auto -> %s -> Auto\n", qPrintable(QString(SSTVTable[M1].name)));
         }
+      if (scene == "rx-picture-filter")
+        {
+          // the Picture filter row of the Receive settings (#235): the page's box gets it, the receiver's setting follows, it is saved, a value out of range is refused
+          auto fail = [&](const char *what) {fprintf(stderr, "FAIL: rx-picture-filter: %s\n", what); exitCode = 1;};
+          if (rx->pictureFilter() != 0 || ::rxPictureFilter != 0) fail("not Standard to begin with");
+          QSignalSpy changed(rx, &RxController::optionsChanged);
+          rx->setPictureFilter(2);
+          if (::rxPictureFilter != 2 || rx->pictureFilter() != 2) fail("Sharpest was not taken");
+          if (changed.isEmpty()) fail("no optionsChanged");
+          rx->setPictureFilter(7);
+          rx->setPictureFilter(-1);
+          if (rx->pictureFilter() != 2) fail("a value out of range was taken");
+          QTest::qWait(1500);   // the page writes its settings a second after the change
+          if (QSettings().value("RX/pictureFilter").toInt() != 2) fail("the choice is not in the settings file");
+          rx->setPictureFilter(0);
+          if (rx->pictureFilter() != 0 || ::rxPictureFilter != 0) fail("Standard did not come back");
+          printf("  picture filter  Standard -> Sharpest -> Standard\n");
+        }
       if (scene == "rx-listen")
         {
           // the Listening / Stopped chip under the picture is the start / stop switch (#181): no button at the bottom, the waterfall reaches down

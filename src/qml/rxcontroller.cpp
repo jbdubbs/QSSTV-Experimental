@@ -94,6 +94,15 @@ void RxController::setCleanCopy(bool on)
   emit optionsChanged();
 }
 
+int RxController::pictureFilter() const {return ::rxPictureFilter;}
+
+void RxController::setPictureFilter(int f)
+{
+  if(rxWidgetPtr && f>=0 && f<=2)
+    if(QComboBox *box=rxWidgetPtr->findChild<QComboBox *>("pictureFilterComboBox")) box->setCurrentIndex(f);   // the page saves it
+  emit optionsChanged();
+}
+
 int RxController::sensitivity() const {return ::sensitivity;}
 int RxController::minCompletion() const {return ::minCompletion;}
 

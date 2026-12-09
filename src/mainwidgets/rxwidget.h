@@ -100,6 +100,7 @@ private:
   void updateQualityEnabled();     //!< the steps under Denoise follow the Denoise box
   QDialog *qualityDlg=nullptr;
   QCheckBox *noiseBlankerCheckBox=nullptr,*avgPhaseCheckBox=nullptr,*autoCleanCopyCheckBox=nullptr;
+  QComboBox *pictureFilterComboBox=nullptr;   //!< Standard / Sharp / Sharpest (rxPictureFilter, #235)
   QCheckBox *nrSmoothingCheckBox=nullptr,*nrEdgeSharpenCheckBox=nullptr,*nrLineFillCheckBox=nullptr,*nrFlatCleanCheckBox=nullptr,*nrTintFixCheckBox=nullptr;
   //! a choice on the tab changed: it is written a moment later, so it survives a shutdown, kill or crash as well as a quit
   void scheduleSettingsSave();
