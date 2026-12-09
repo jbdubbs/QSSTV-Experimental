@@ -16,6 +16,10 @@ for v in "" "-DQSSTV_NO_WAIT_CURSOR"; do
   eval /usr/bin/c++ $CXXF $FLAGS $INCS $v -I"$UTILS" -fPIC "$HERE/unit.cpp" -o "$SCRATCH/unit" -lQt6Gui -lQt6Core
   "$SCRATCH/unit"
 done
+for v in "" "-DQSSTV_NO_WAIT_CURSOR"; do     # safecursor.h (#237) and Qt's tool bar handle cursor
+  eval /usr/bin/c++ $CXXF $FLAGS $INCS $v -I"$UTILS" -fPIC "$HERE/safecursor.cpp" -o "$SCRATCH/safe" -lQt6Widgets -lQt6Gui -lQt6Core
+  "$SCRATCH/safe"
+done
 eval /usr/bin/c++ $CXXF $FLAGS $INCS -I"$UTILS" -isystem /usr/include/qt6/QtTest -fPIC -c "$HERE/app.cpp" -o "$SCRATCH/app.o"
 LINK=$(sed "s# CMakeFiles/qsstv.dir/main.cpp.o # $SCRATCH/app.o #; s#-o qsstv-experimental#-o $SCRATCH/app#; s#-Wl,--dependency-file=CMakeFiles/qsstv.dir/link.d##" CMakeFiles/qsstv.dir/link.txt)
 eval $LINK /usr/lib64/libQt6Test.so

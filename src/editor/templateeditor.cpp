@@ -491,6 +491,11 @@ void TemplateEditor::createToolBars()
   viewBar->addAction(previewMacrosAct);
   viewBar->addAction(previewPictureAct);
   viewBar->addAction(canvasSizeAct);
+#ifdef Q_OS_MACOS
+  // A movable tool bar sets the move cursor (a bitmap on macOS) when the pointer is over its handle; that crashes inside CoreGraphics on some
+  // installs (#237). The tool bars stay where they are on macOS.
+  for(QToolBar *tb:findChildren<QToolBar *>()) tb->setMovable(false);
+#endif
 }
 
 void TemplateEditor::createDocks()

@@ -1,4 +1,5 @@
 #include "editorcanvas.h"
+#include "utils/safecursor.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -1268,11 +1269,11 @@ void EditorCanvas::updateCursor(const QPoint &viewPt)
       if (a >= 22.5 && a < 67.5) shape = Qt::SizeFDiagCursor;
       else if (a >= 67.5 && a < 112.5) shape = Qt::SizeVerCursor;
       else if (a >= 112.5 && a < 157.5) shape = Qt::SizeBDiagCursor;
-      viewport()->setCursor(shape);
+      viewport()->setCursor(safeCursorShape(shape));
       return;
     }
   const QString hit = hitTest(mapToScene(viewPt));
-  viewport()->setCursor(!hit.isEmpty() && selected.contains(hit) ? Qt::SizeAllCursor : Qt::ArrowCursor);
+  viewport()->setCursor(safeCursorShape(!hit.isEmpty() && selected.contains(hit) ? Qt::SizeAllCursor : Qt::ArrowCursor));
 }
 
 void EditorCanvas::focusOutEvent(QFocusEvent *e)
