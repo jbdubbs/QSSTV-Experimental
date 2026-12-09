@@ -782,7 +782,7 @@ if(WIN32)
     get_filename_component(_ico_native "${_ico}" ABSOLUTE)
     # 64-bit installer into Program Files (CPack's template elevates via UAC and installs for all
     # users); the wizard lets the user pick another folder.
-    set(CPACK_NSIS_INSTALL_ROOT "$PROGRAMFILES64")
+    set(CPACK_NSIS_INSTALL_ROOT "$PROGRAMFILES")   # the 64-bit installer's own Program Files
     # InstallDirRegKey: an upgrade proposes the folder the previous install was put in (the
     # installer writes it to this key, but CPack's template never reads it back; #231).
     # LaunchAsUser: the installer runs elevated (admin), and the finish-page "Run" would start the program elevated too, where Windows
@@ -814,6 +814,13 @@ if(WIN32)
       if(_silent_at GREATER -1)
         # a silent install (/S) keeps the silent uninstall, so it never waits for a click
         string(REPLACE "${_silent}" "IfSilent uninst_quietly\n  ExecWait '\"$0\" _?=$3'\n  Goto uninst_ran\nuninst_quietly:\n  ${_silent}\nuninst_ran:" _nsis_text "${_nsis_text}")
+        # The old uninstaller runs with _?= (it stays where it is), so it cannot delete itself or its folder: do it here once it has ended,
+        # so a canceled upgrade leaves nothing behind (RMDir only takes an empty folder).
+        string(REPLACE "  IfErrors uninst_failed inst\n"
+               "  IfErrors uninst_failed 0\n  Delete \"$3\\@CPACK_NSIS_UNINSTALL_NAME@.exe\"\n  RMDir \"$3\"\n  Goto inst\n" _nsis_text "${_nsis_text}")
+        # an old install in the 32-bit Program Files (the default of the first installers) moves to Program Files; another folder stays
+        string(REPLACE "  StrCpy $IS_DEFAULT_INSTALLDIR 0\n"
+               "  ReadEnvStr $R9 \"ProgramFiles(x86)\"\n  StrCmp \"$R9\" \"\" +3\n  StrCmp \"$INSTDIR\" \"$R9\\@CPACK_PACKAGE_INSTALL_DIRECTORY@\" 0 +2\n    StrCpy $INSTDIR \"@CPACK_NSIS_INSTALL_ROOT@\\@CPACK_PACKAGE_INSTALL_DIRECTORY@\"\n  StrCpy $IS_DEFAULT_INSTALLDIR 0\n" _nsis_text "${_nsis_text}")
         file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/nsis-template")
         file(WRITE "${CMAKE_BINARY_DIR}/nsis-template/NSIS.template.in" "${_nsis_text}")
         set(CPACK_MODULE_PATH "${CMAKE_BINARY_DIR}/nsis-template")
@@ -832,7 +839,7 @@ if(WIN32)
     set(CPACK_NSIS_MUI_FINISHPAGE_RUN "qsstv-experimental.exe")
     # Uninstall: offer to delete saved settings (QSettings registry key); default No keeps them.
     set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
-        "MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 'Also delete QSSTV-Experimental settings?$\\\\n$\\\\nChoose No to keep them for a future reinstall.' /SD IDNO IDNO +2\n  DeleteRegKey HKCU 'Software\\\\qsstv-experimental'")
+        "MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 'Also delete QSSTV-Experimental settings?$\\\\n$\\\\nChoose No to keep them for a future reinstall.' /SD IDNO IDNO +2\n  DeleteRegKey HKCU 'Software\\\\qsstv-experimental'\n  DeleteRegKey HKLM 'Software\\\\QSSTV-Experimental'")
   else()
     message(WARNING "makensis not found (Fedora: dnf install mingw64-nsis) -- CPack will only produce a ZIP, which is not a release artifact")
   endif()
