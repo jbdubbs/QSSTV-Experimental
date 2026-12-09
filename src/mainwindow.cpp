@@ -391,6 +391,12 @@ void mainWindow::init()
   if(!headless && !appImageIntegration::available())
     QTimer::singleShot(6000,this,&mainWindow::offerUpdateCheck);
 #endif
+  // an elevated program gets no drag and drop from a normal Explorer window or the desktop (the no-drop cursor): say why
+  if(!headless && runningElevated())
+    QTimer::singleShot(1500,this,[this]
+    {
+      statusBar()->showMessage(tr("Running as administrator: Windows does not allow dragging files from Explorer onto the program. Start it without administrator rights."),60000);
+    });
 #ifdef Q_OS_ANDROID
   // Android may end the process while the app is in the background, with no clean exit (and so no writeSettings() from
   // shutdown()): save the settings whenever the app leaves the foreground

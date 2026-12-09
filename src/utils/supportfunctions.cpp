@@ -30,6 +30,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QMimeData>
+#include <QDropEvent>
 #include <QUrl>
 #include <QSet>
 #include <QToolButton>
@@ -401,6 +402,16 @@ QStringList droppedTemplateFiles(const QMimeData *md)
   return files;
 }
 
+void acceptDropAsCopy(QDropEvent *e)
+{
+  if(e->possibleActions()&Qt::CopyAction)
+    {
+      e->setDropAction(Qt::CopyAction);
+      e->accept();
+    }
+  else e->acceptProposedAction();
+}
+
 QStringList droppedPictureFiles(const QMimeData *md)
 {
   QStringList files;
@@ -531,3 +542,19 @@ QString imageNameFilter(const QString &extra)
   groups.append("All files (*)");
   return groups.join(";;");
 }
+
+#ifdef Q_OS_WIN
+#include <windows.h>     // last: its macros stay out of the rest of the file
+bool runningElevated()
+{
+  HANDLE token=nullptr;
+  if(!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token)) return false;
+  TOKEN_ELEVATION te;
+  DWORD size=sizeof(te);
+  const bool ok=GetTokenInformation(token,TokenElevation,&te,sizeof(te),&size) && te.TokenIsElevated;
+  CloseHandle(token);
+  return ok;
+}
+#else
+bool runningElevated() {return false;}
+#endif

@@ -18,6 +18,7 @@
 
 class QToolButton;
 class QMimeData;
+class QDropEvent;
 
 
 /** \file */
@@ -95,6 +96,11 @@ bool isPictureFile(const QString &path);
 bool pictureReadable(const QString &path);
 /** the local files of a drag or paste that look like pictures (isPictureFile), in order; web addresses are left out */
 QStringList droppedPictureFiles(const QMimeData *md);
+/** accept a drag as a copy: the files stay where they are. Windows File Explorer and the desktop propose Move on the same drive and then expect the
+    target to have moved the file; when Copy is among the possible actions it is chosen, otherwise the proposed one is taken (#230) */
+void acceptDropAsCopy(QDropEvent *e);
+/** Windows: the program runs with administrator rights (an elevated process gets no drops from a normal Explorer window, UIPI); false elsewhere */
+bool runningElevated();
 /** the local files of a drag that are templates by their suffix: .qtempl, the legacy .templ and MMSSTV's .mtm (case does not matter) */
 QStringList droppedTemplateFiles(const QMimeData *md);
 

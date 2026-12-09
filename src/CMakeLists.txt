@@ -785,7 +785,12 @@ if(WIN32)
     set(CPACK_NSIS_INSTALL_ROOT "$PROGRAMFILES64")
     # InstallDirRegKey: an upgrade proposes the folder the previous install was put in (the
     # installer writes it to this key, but CPack's template never reads it back; #231).
-    set(CPACK_NSIS_DEFINES "Target amd64-unicode\n  InstallDirRegKey HKLM 'Software\\\\QSSTV-Experimental\\\\QSSTV-Experimental' ''")
+    # LaunchAsUser: the installer runs elevated (admin), and the finish-page "Run" would start the program elevated too, where Windows
+    # (UIPI) refuses every drag and drop from a normal Explorer window or the desktop (the no-drop cursor). explorer.exe starts it
+    # with the token of the person who is logged in, as the Start menu does.
+    file(WRITE "${CMAKE_BINARY_DIR}/launchasuser.nsh"
+"Function LaunchAsUser\n  Exec '$\\\"$WINDIR\\explorer.exe$\\\" $\\\"$INSTDIR\\qsstv-experimental.exe$\\\"'\nFunctionEnd\n!define MUI_FINISHPAGE_RUN_FUNCTION LaunchAsUser\n")
+    set(CPACK_NSIS_DEFINES "Target amd64-unicode\n  InstallDirRegKey HKLM 'Software\\\\QSSTV-Experimental\\\\QSSTV-Experimental' ''\n  !include ${CMAKE_BINARY_DIR}/launchasuser.nsh")
     set(CPACK_NSIS_MUI_ICON "${_ico_native}")
     set(CPACK_NSIS_MUI_UNIICON "${_ico_native}")
     set(CPACK_NSIS_INSTALLED_ICON_NAME "qsstv-experimental.exe")

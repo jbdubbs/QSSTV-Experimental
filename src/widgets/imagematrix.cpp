@@ -381,7 +381,7 @@ bool imageMatrix::dropIsUsable(const QMimeData *md) const
 void imageMatrix::dragEnterEvent(QDragEnterEvent *e)
 {
   if(!dropIsUsable(e->mimeData())) {e->ignore(); return;}
-  e->acceptProposedAction();
+  acceptDropAsCopy(e);
   if(statusBarPtr)
     {
       statusBarPtr->showMessage(matrixType==imageViewer::TEMPLATETHUMB ? tr("Drop to add the templates") : tr("Drop to add the pictures to TX Stock"));
@@ -390,7 +390,7 @@ void imageMatrix::dragEnterEvent(QDragEnterEvent *e)
 
 void imageMatrix::dragMoveEvent(QDragMoveEvent *e)
 {
-  if(dropIsUsable(e->mimeData())) e->acceptProposedAction();
+  if(dropIsUsable(e->mimeData())) acceptDropAsCopy(e);
   else e->ignore();
 }
 
@@ -404,7 +404,7 @@ void imageMatrix::dropEvent(QDropEvent *e)
 {
   if(statusBarPtr) statusBarPtr->clearMessage();
   if(!dropIsUsable(e->mimeData())) {e->ignore(); return;}
-  e->acceptProposedAction();
+  acceptDropAsCopy(e);
   addDropped(e->mimeData());
 }
 

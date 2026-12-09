@@ -2333,7 +2333,7 @@ void imageViewer::dragEnterEvent(QDragEnterEvent *e)
   // a drag of files that are no pictures is refused (no drop cursor); one with picture data and no URLs is taken
   const bool ok=md && (!droppedPictureFiles(md).isEmpty() || (!md->hasUrls() && md->hasImage()));
   if(!ok) {e->ignore(); return;}
-  e->acceptProposedAction();
+  acceptDropAsCopy(e);
   dropCell=gridActive() ? segmentAt(e->position().toPoint()) : 0;
   update();
 }
@@ -2341,7 +2341,7 @@ void imageViewer::dragEnterEvent(QDragEnterEvent *e)
 void imageViewer::dragMoveEvent(QDragMoveEvent *e)
 {
   if(dropCell<0) {e->ignore(); return;}
-  e->acceptProposedAction();
+  acceptDropAsCopy(e);
   const int cell=gridActive() ? segmentAt(e->position().toPoint()) : 0;
   if(cell!=dropCell)
     {
@@ -2375,7 +2375,7 @@ void imageViewer::dropEvent(QDropEvent *e)
         }
     }
   if(files.isEmpty()) {e->ignore(); return;}
-  e->acceptProposedAction();
+  acceptDropAsCopy(e);
   addToLog(QString("picture drop %1 file(s), cell %2: %3").arg(files.count()).arg(cell).arg(files.first()),LOGIMAG);
   emit picturesDropped(files,cell);
 }
