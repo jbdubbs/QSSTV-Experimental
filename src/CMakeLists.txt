@@ -803,6 +803,24 @@ if(WIN32)
     set(CPACK_NSIS_COMPRESSOR "/SOLID lzma")
     # Upgrade in place; never touch PATH.
     set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
+    # CPack's template runs the old uninstaller silently (/S): "Yes" to "uninstall the old version?" then goes straight on to the install
+    # with nothing to see. Use the template of this CMake with that one switch taken out, so the uninstaller shows its own window (unless the
+    # installer itself is silent), with its progress and its question about the settings. Looked for first through CPACK_MODULE_PATH.
+    set(_nsis_template "${CMAKE_ROOT}/Modules/Internal/CPack/NSIS.template.in")
+    if(EXISTS "${_nsis_template}")
+      file(READ "${_nsis_template}" _nsis_text)
+      set(_silent "ExecWait '\"$0\" /S _?=$3'")
+      string(FIND "${_nsis_text}" "${_silent}" _silent_at)
+      if(_silent_at GREATER -1)
+        # a silent install (/S) keeps the silent uninstall, so it never waits for a click
+        string(REPLACE "${_silent}" "IfSilent uninst_quietly\n  ExecWait '\"$0\" _?=$3'\n  Goto uninst_ran\nuninst_quietly:\n  ${_silent}\nuninst_ran:" _nsis_text "${_nsis_text}")
+        file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/nsis-template")
+        file(WRITE "${CMAKE_BINARY_DIR}/nsis-template/NSIS.template.in" "${_nsis_text}")
+        set(CPACK_MODULE_PATH "${CMAKE_BINARY_DIR}/nsis-template")
+      else()
+        message(WARNING "CPack's NSIS template has no silent uninstall call to change: the old version is uninstalled without a window")
+      endif()
+    endif()
     set(CPACK_NSIS_MODIFY_PATH OFF)
     # Start-menu entry (the wizard also offers a desktop icon) and a GitHub link.
     set(CPACK_PACKAGE_EXECUTABLES "qsstv-experimental" "QSSTV-Experimental")
