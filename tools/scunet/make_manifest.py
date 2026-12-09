@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write manifest.json for a release of the SCUNet module (issue #236).
 
-    python3 make_manifest.py VERSION DIST_DIR
+    python3 make_manifest.py VERSION DIST_DIR [EXISTING_MANIFEST]
 
 DIST_DIR has one folder per platform key the app knows (linux-x86_64, linux-arm64, windows-x86_64, macos-arm64, macos-x86_64), each with the
 files of the module (qsstv-scunet[.exe], the onnxruntime library, scunet256.onnx, LICENSE files). The release assets are flat, so every file is
@@ -13,6 +13,8 @@ import hashlib, json, os, sys
 version, dist = sys.argv[1], sys.argv[2]
 EXEC = {'qsstv-scunet', 'qsstv-scunet.exe'}
 platforms, assets = {}, {}
+if len(sys.argv) > 3:      # add to a release that exists: keep its platforms, replace only those built now
+    platforms = json.load(open(sys.argv[3]))['platforms']
 for plat in sorted(os.listdir(dist)):
     d = os.path.join(dist, plat)
     if not os.path.isdir(d):

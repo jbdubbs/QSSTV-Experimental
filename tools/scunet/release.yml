@@ -7,18 +7,31 @@ on:
     inputs:
       version:       {description: "module version (the number in manifest.json); the release is named scunet-<version>", required: true}
       model_release: {description: "release that holds scunet256.onnx", default: "scunet-1"}
+      only:          {description: "build only this platform (linux-x86_64, linux-arm64, macos-universal, windows-x86_64); empty = all", default: ""}
+      publish:       {description: "publish the release (off: only the build artifacts are kept)", type: boolean, default: true}
 env:
   ORTV: "1.22.0"
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env: {ONLY: "${{ inputs.only }}"}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          every = [{"plat": "linux-x86_64", "os": "ubuntu-24.04"}, {"plat": "linux-arm64", "os": "ubuntu-24.04-arm"},
+                   {"plat": "macos-universal", "os": "macos-15"}, {"plat": "windows-x86_64", "os": "windows-2022"}]
+          only = os.environ.get("ONLY", "")
+          print("matrix=" + json.dumps({"include": [e for e in every if not only or e["plat"] == only]}))
+          PY
   build:
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - {plat: linux-x86_64,    os: ubuntu-24.04}
-          - {plat: linux-arm64,     os: ubuntu-24.04-arm}
-          - {plat: macos-universal, os: macos-15}
-          - {plat: windows-x86_64,  os: windows-2022}
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     defaults: {run: {shell: bash}}
     steps:
@@ -70,7 +83,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: "dist-${{ matrix.plat }}", path: "dist/${{ matrix.plat }}"}
   publish:
-    needs: build
+    needs: [plan, build]
+    if: ${{ inputs.publish }}
     runs-on: ubuntu-24.04
     permissions: {contents: write}
     steps:
