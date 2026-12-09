@@ -22,6 +22,16 @@ galleryWidget::galleryWidget(QWidget *parent) :
 {
   ui->setupUi(this);
   ui->tabWidget->setCurrentIndex(0);
+#ifdef Q_OS_MACOS
+  // the Gallery's tabs (RX SSTV, RX DRM, ...) sit inside the Gallery tab of the main window and looked like a second row of the same tabs:
+  // flat, left aligned, with an underline on the one shown, so they read as sub-tabs (the colors follow the light or dark palette)
+  ui->tabWidget->setStyleSheet(
+    "QTabWidget::tab-bar { alignment: left; }"
+    "QTabWidget::pane { border: none; border-top: 1px solid palette(mid); }"
+    "QTabBar::tab { background: transparent; border: none; border-bottom: 2px solid transparent; padding: 3px 12px 4px 12px; margin: 0 2px 0 0; color: palette(window-text); }"
+    "QTabBar::tab:hover:!selected { border-bottom-color: palette(mid); }"
+    "QTabBar::tab:selected { border-bottom-color: palette(highlight); }");
+#endif
   ui->templateMatrix->setSortFlag(QDir::Name);
   // behind the Qt Quick interface this page is never shown (it only holds the pictures' state): the pages are built when asked for, not 96 viewers at the start
   if(uiMode::qml())

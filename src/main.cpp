@@ -43,6 +43,7 @@
 #include "uimode.h"
 #include "qmlui.h"
 #include "touchpage.h"
+#include "lefttabsstyle.h"
 #include "appglobal.h"
 #include "mainwindow.h"
 #include "platformfiles.h"
@@ -381,6 +382,10 @@ int main( int argc, char ** argv )
   openWith openFilter;   // "Open with QSSTV-Experimental" for an audio recording
 #endif
   applySchemeAwareFusionPalette();
+#ifdef Q_OS_MACOS
+  // the macOS style centers every tab bar: start them at the left edge, as on the other systems (the style underneath stays)
+  if(!uiMode::touch()) QApplication::setStyle(new leftTabsStyle(QApplication::style()->name()));
+#endif
   if(uiMode::touch())
     {
       QApplication::setStyle(new touchStyle(QApplication::style()->name()));   // controls big enough for a finger
