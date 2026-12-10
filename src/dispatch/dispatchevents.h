@@ -23,6 +23,7 @@ enum dispatchEventType
   rxSSTVStatus,     //! shows message in sstv tab
   rxDRMStatus,     //! shows message in drm tab
   rxDRMMicE,       //!< shows a received Mic-E burst in the drm tab (#84)
+  rxMicE,          //!< a Mic-E burst was received (SSTV or DRM): it is the position of the picture before it (#84)
   txDRMNotify,  //! shows text in tx notifications box
   txDRMNotifyAppend,
   txPrepareComplete, //!< tx preparations (uploading etc) complete
@@ -122,6 +123,19 @@ public:
   QString getStr() const { return str; }
 private:
   QString str;
+};
+
+class rxMicEEvent : public baseEvent
+{
+public:
+  rxMicEEvent(QByteArray r):baseEvent( (QEvent::Type)rxMicE ), rec(r)
+  {
+    description="rxMicEEvent";
+  }
+  /** the burst for the file next to the picture (picturePosition::record) */
+  QByteArray getRecord() const { return rec; }
+private:
+  QByteArray rec;
 };
 
 class rxDRMMicEEvent : public baseEvent

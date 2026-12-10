@@ -1,4 +1,5 @@
 #include "noisereduce.h"
+#include "pictureposition.h"
 #include "nrnet.h"
 #include "nrpost.h"
 #include "supportfunctions.h"
@@ -265,6 +266,7 @@ QString cleanFile(const QString &inFile,const QString &outFile,const QImage &con
   QString suffix=QFileInfo(outFile).suffix().toLower();
   if(suffix.isEmpty()) suffix="png";
   if(!saveImageFile(res,outFile,suffix)) return QObject::tr("Cannot write %1").arg(outFile);
+  picturePosition::copy(inFile,outFile);   // the Mic-E burst of the picture (#84), if it has one
   return QString();
 }
 

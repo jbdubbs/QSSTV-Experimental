@@ -47,6 +47,7 @@ It also starts, stops and synchronizes the threads.
 #include "ftpfunctions.h"
 #include "filedecoder.h"
 #include "nmeaparser.h"
+#include "pictureposition.h"
 #include "imageviewer.h"
 #ifndef Q_OS_ANDROID   // the Qt Quick screens have their own template editor (#215)
 #include "templateeditor.h"
@@ -198,6 +199,7 @@ void dispatcher::customEvent( QEvent * e )
       rxWidgetPtr->getImageViewerPtr()->createImage( ((startImageRXEvent*)e)->getSize(),imageBackGroundColor,imageStretch);
       qmlUi::rxImageStarted(((startImageRXEvent*)e)->getSize().width(),((startImageRXEvent*)e)->getSize().height());
       lastCallsign="";
+      positionNewPicture();
       break;
     case lineDisplay:
       {
@@ -209,6 +211,7 @@ void dispatcher::customEvent( QEvent * e )
       }
       break;
     case endSSTVImageRX:
+      if(((endImageSSTVRXEvent*)e)->getMode()!=NOTVALID) positionPictureEnded();
       if(calibrationRx)
         {
           // the calibration dialog measures the picture: no saving, repeater or gallery handling
@@ -230,9 +233,13 @@ void dispatcher::customEvent( QEvent * e )
     case rxDRMStatus:
       drmStatusText=((rxDRMStatusEvent*)e)->getStr();
       rxWidgetPtr->setDRMStatusText(drmStatusText);
-      if(drmStatusText.isEmpty()) drmMicEText.clear();   // a new file begins: the burst of the last one is over
+      if(drmStatusText.isEmpty()) {drmMicEText.clear(); positionNewPicture();}   // a new file begins: the burst of the last one is over
       if(drmMicEText.isEmpty()) rxWidgetPtr->setDRMMicEText(QString());
       qmlUi::rxStatus(true,drmMicEText.isEmpty() ? drmStatusText : drmStatusText+"  |  "+QString(drmMicEText).replace('\n',"  |  "));
+      break;
+
+    case rxMicE:
+      positionBurst(((rxMicEEvent*)e)->getRecord());
       break;
 
     case rxDRMMicE:
@@ -334,6 +341,7 @@ void dispatcher::customEvent( QEvent * e )
         QString info;
         ((saveDRMImageEvent*)e)->getFilename(fn);
         ((saveDRMImageEvent*)e)->getInfo(info);
+        positionPictureEnded();
         if(fileDecoderPtr && fileDecoderPtr->isBatch())
           {
             // headless decode from file: just keep the file, none of the gallery / repeater / FTP handling
@@ -636,8 +644,42 @@ void dispatcher::saveRxSSTVImage(esstvMode mode)
   if(autoCleanCopy) rxWidgetPtr->getImageViewerPtr()->denoiseReceived(autoSave && QFileInfo::exists(fileName) ? fileName : QString());
 }
 
+// --- the position of a picture: the Mic-E burst after it (#84) ---
+
+void dispatcher::positionNewPicture()
+{
+  positionOpen=false;
+  positionPicture.clear();
+  positionRecord.clear();
+}
+
+void dispatcher::positionPictureEnded()
+{
+  positionPicture.clear();   // the file of the picture that ends is not known yet (saveImage() / pictureFile() tell)
+  positionRecord.clear();
+  positionOpen=true;
+  positionSince.start();
+}
+
+// The burst follows the picture (behind the FSK ID and the CW), at most a couple of minutes later: a burst that comes much later, or
+// before any picture, is somebody else's. It is held until the picture has a file (not saved yet, or saved by hand later).
+void dispatcher::positionBurst(const QByteArray &record)
+{
+  if(!positionOpen || positionSince.hasExpired(120000)) return;
+  positionRecord=record;
+  if(!positionPicture.isEmpty() && !picturePosition::write(positionPicture,record))
+    addToLog(QString("dispatcher: cannot write %1").arg(picturePosition::sidecarName(positionPicture)),LOGDISPATCH);
+}
+
+void dispatcher::pictureFile(const QString &file)
+{
+  positionPicture=file;
+  if(!positionRecord.isEmpty()) picturePosition::write(file,positionRecord);
+}
+
 void dispatcher::saveImage(QString fileName, QString infotext)
 {
+  pictureFile(fileName);
 #ifdef Q_OS_ANDROID
   platformFiles::exportToGallery(fileName);   // the picture also shows up in the phone's gallery (Pictures/QSSTV-Experimental)
 #endif

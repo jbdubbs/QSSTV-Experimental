@@ -24,9 +24,10 @@ public:
 
 signals:
   /*!
-    \a call the call sign without the SSID, \a text the line of describe(). Emitted from the thread that calls process().
+    \a call the call sign without the SSID, \a text the lines of describe(), \a record the burst for the file next to the picture
+    (picturePosition::record, #84). Emitted from the thread that calls process().
   */
-  void micEReceived(QString call,QString text);
+  void micEReceived(QString call,QString text,QByteArray record);
 
 private:
   afskRx rx1200;              //!< VHF / UHF FM

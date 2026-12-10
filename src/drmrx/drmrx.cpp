@@ -14,9 +14,10 @@ drmRx::drmRx(QObject *parent) : QObject(parent),iqFilter(RXSTRIPE)
   srcDecoder=new sourceDecoder;
   demodulatorPtr=new demodulator;
   // direct: runs in the thread that receives, which posts it to the window like the other messages of the receiver
-  connect(&micE,&micEReceiver::micEReceived,this,[](QString,QString text)
+  connect(&micE,&micEReceiver::micEReceived,this,[](QString,QString text,QByteArray record)
     {
       QApplication::postEvent(dispatcherPtr,new rxDRMMicEEvent(text));   // Qt will delete it when done
+      QApplication::postEvent(dispatcherPtr,new rxMicEEvent(record));
     },Qt::DirectConnection);
 }
 

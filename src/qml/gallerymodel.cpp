@@ -1,7 +1,10 @@
 #include "gallerymodel.h"
 #include "appmodel.h"
 #include "directoriesconfig.h"
+#include "gpsconfig.h"
+#include "nmeaparser.h"
 #include "noisereduce.h"
+#include "pictureposition.h"
 #include "platformfiles.h"
 #include "supportfunctions.h"
 #include "thumbnailprovider.h"
@@ -298,6 +301,16 @@ QVariantList GalleryModel::info(int index) const
           if(loadImageAutoRotate(im,it.path)) s=im.size();   // AVIF without the Qt plugin (Android)
         }
       if(s.isValid()) add(tr("Picture"),tr("%1 x %2 pixels").arg(s.width()).arg(s.height()));
+      // where it was sent from: the Mic-E burst that followed it (#84)
+      miceInfo mi;
+      QDateTime heard;
+      if(picturePosition::read(it.path,mi,heard))
+        {
+          add(tr("Station"),mi.source.text()+QStringLiteral(" (")+miceMessageName(mi.message,mi.customNumber)+QStringLiteral(")"));
+          add(tr("Position"),formatCoordinate(mi.lat,true,gpsCoordFormat)+QStringLiteral(" ")+formatCoordinate(mi.lon,false,gpsCoordFormat));
+          if(mi.speedKnots>0) add(tr("Speed"),tr("%1 kn, course %2°").arg(mi.speedKnots).arg(mi.courseDegrees));
+          if(!mi.text.isEmpty()) add(tr("Position text"),mi.text);
+        }
     }
   add(tr("File size"),QLocale().formattedDataSize(fi.size()));
   add(tr("Folder"),fi.absolutePath());

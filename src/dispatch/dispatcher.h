@@ -7,6 +7,7 @@
 #include "txfunctions.h"
 #include "ftpfunctions.h"
 #include <QPointer>
+#include <QElapsedTimer>
 class TemplateEditor;
 class imageViewer;
 
@@ -44,6 +45,8 @@ public:
   //  void startDRMHybridText(QString txt);
   //  void sendSweepTone(double duration,double lowerFreq,double upperFreq);
   void saveImage(QString fileName, QString infotext);
+  /** the picture that was just received is in this file (saveImage() says so itself; the decode from file does not go through it): its position is written next to it when a Mic-E burst follows (#84) */
+  void pictureFile(const QString &file);
   void uploadToRXServer(QString remoteDir, QString fn);
   void logSSTV(QString call, bool fromFSKID);
   void showOffLine();
@@ -78,6 +81,15 @@ private:
   bool missedPicture=false;
 #endif
   void saveRxSSTVImage(esstvMode mode);
+  // The Mic-E burst after a picture is its position (#84): <picture file>.json next to the picture. The burst comes after the
+  // picture was saved, or before it is when the picture is saved by hand later.
+  void positionNewPicture();                    //!< a picture begins: what was held for the last one is over
+  void positionPictureEnded();                  //!< a picture is complete: a burst that follows is its position
+  void positionBurst(const QByteArray &record); //!< a burst was heard
+  QString positionPicture;                      //!< the file of the picture that ended, once it is saved
+  QByteArray positionRecord;                    //!< the burst heard after it
+  QElapsedTimer positionSince;                  //!< since the picture ended
+  bool positionOpen=false;
   bool inList(QList <QUrlInfo> lst,QString fn);
   void timerEvent(QTimerEvent *event);
   bool calibrationRx=false;

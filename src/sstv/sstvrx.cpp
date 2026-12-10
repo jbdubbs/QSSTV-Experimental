@@ -42,7 +42,7 @@ const QString stateStr[sstvRx::END+1]=
 sstvRx::sstvRx(QObject *parent) : QObject(parent),syncNarrowProc(true),syncWideProc(false)
 {
   // direct: the slot runs in the thread that processes the audio, which is the only one that touches lastMicEText
-  connect(&syncWideProc,SIGNAL(micEReceived(QString,QString)),SLOT(slotMicE(QString,QString)),Qt::DirectConnection);
+  connect(&syncWideProc,SIGNAL(micEReceived(QString,QString,QByteArray)),SLOT(slotMicE(QString,QString,QByteArray)),Qt::DirectConnection);
   syncFilterPtr=NULL;
   videoFilterPtr=NULL;
   for(int k=0;k<VIDEOTRACKS-1;k++)
@@ -448,10 +448,11 @@ void sstvRx::updateVideoTrack()
 }
 
 /// a Mic-E burst was heard (#84): the status line shows it until the next picture starts, and the Call box gets the call sign
-void sstvRx::slotMicE(QString call,QString text)
+void sstvRx::slotMicE(QString call,QString text,QByteArray record)
 {
   lastMicEText=text;
   emit micECallReceived(call);
+  QApplication::postEvent(dispatcherPtr,new rxMicEEvent(record));   // the position of the picture (the file next to it); Qt will delete it when done
 }
 
 void sstvRx::advanceBuffers()

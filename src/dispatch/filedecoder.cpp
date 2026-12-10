@@ -397,6 +397,7 @@ void fileDecoder::imageDecoded(esstvMode mode)
       printf("%s -> %s (%s, %dx%d)\n",sourceName().toLocal8Bit().constData(),name.toLocal8Bit().constData(),
              getSSTVModeNameShort(mode).toLatin1().constData(),size.width(),size.height());
       if(confidence) noiseReduce::saveConfidence(rxWidgetPtr->getImageViewerPtr()->confidenceMap(),name);
+      dispatcherPtr->pictureFile(name);   // a Mic-E burst after the picture is written next to it (#84)
       if(cleanCopy)
         {
           const QString cleaned=noiseReduce::cleanedName(name);
@@ -443,6 +444,7 @@ void fileDecoder::drmImageDecoded(const QString &file,const QString &info)
     }
   if(listening) imagesTotal++;
   QSize size=QImageReader(name).size();
+  if(size.isValid()) dispatcherPtr->pictureFile(name);   // a Mic-E burst after the picture is written next to it (#84)
   printf("%s -> %s (DRM, %dx%d) %s\n",sourceName().toLocal8Bit().constData(),name.toLocal8Bit().constData(),
          size.width(),size.height(),info.toLocal8Bit().constData());
   fflush(stdout);

@@ -23,6 +23,7 @@
 #include "appglobal.h"
 #include "avifenc.h"
 #include "jp2io.h"
+#include "pictureposition.h"
 #include <QDateTime>
 #include <QDebug>
 #include <QImageReader>
@@ -323,9 +324,10 @@ bool trash(QString filename,bool forceDelete)
   // it only describes that picture, so it is deleted, not trashed
   const QFileInfo fi(filename);
   const QString map=fi.path()+"/.confidence/"+fi.completeBaseName()+".png";
-  if(QFile::moveToTrash(filename)) {QFile::remove(map); return true;}
+  // the position that came with it (<file>.json, the Mic-E burst of #84) as well
+  if(QFile::moveToTrash(filename)) {QFile::remove(map); picturePosition::remove(filename); return true;}
   errorOut() << QString("Could not move %1 to the trash").arg(filename);
-  if(forceDelete && QFile::remove(filename)) QFile::remove(map);
+  if(forceDelete && QFile::remove(filename)) {QFile::remove(map); picturePosition::remove(filename);}
   return false;
 }
 

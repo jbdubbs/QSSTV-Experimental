@@ -163,7 +163,7 @@ public slots:
 
 signals:
   void callReceived(QString);
-  void micEReceived(QString call,QString text);   //!< a Mic-E burst was heard (wide processor only)
+  void micEReceived(QString call,QString text,QByteArray record);   //!< a Mic-E burst was heard (wide processor only)
 
 private:
   quint32 maxLineSamples;

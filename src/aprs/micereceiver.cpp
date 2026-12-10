@@ -2,6 +2,7 @@
 #include "ax25.h"
 #include "gpsconfig.h"
 #include "nmeaparser.h"
+#include "pictureposition.h"
 #include "appdefs.h"
 #include <QStringList>
 
@@ -16,7 +17,7 @@ micEReceiver::micEReceiver() : rx1200(SAMPLERATE,1200), rx300(SAMPLERATE,300)
       if(!ax25Parse(frame,p) || !miceDecode(p,m)) return;
       lastFrame=frame;
       lastAt=samples;
-      emit micEReceived(m.source.call,describe(m));
+      emit micEReceived(m.source.call,describe(m),picturePosition::record(m,QDateTime::currentDateTimeUtc()));
     };
   rx1200.setFrameCallback(onFrame);
   rx300.setFrameCallback(onFrame);

@@ -20,6 +20,10 @@
 #include "txfunctions.h"
 #include "filedecoder.h"
 #include "rxwidget.h"
+#include "extviewer.h"
+#include "directoriesconfig.h"
+#include "pictureposition.h"
+#include "supportfunctions.h"
 #include "ui_txwidget.h"
 #define private public
 #include "txwidget.h"
@@ -294,6 +298,87 @@ int main(int argc,char **argv)
     check(r.statusWithMicE.isEmpty(),"nor does one that had no position to send: \""+r.statusWithMicE+"\"");
   }
 
+  printf("== the position is kept next to the picture\n");
+  {
+    // a picture received and saved by itself: the burst that follows writes <picture>.json
+    const QString dir=scratch+"/rx";
+    QDir().mkpath(dir);
+    rxSSTVImagesPath=dir;
+    autoSave=true;
+    auto pictures=[&]{return QDir(dir).entryList(QStringList()<<"*.png",QDir::Files,QDir::Name);};
+    auto wait=[&](int ms){QTest::qWait(ms);};
+    for(const QString &f:pictures()) QFile::remove(dir+"/"+f);
+    receive(scratch+"/with.wav");
+    QStringList p=pictures();
+    check(p.size()==1,"one picture was saved: "+p.join(", "));
+    const QString pic=p.isEmpty()?QString():dir+"/"+p.first();
+    check(QFile::exists(pic+".json"),"and the sidecar is right next to it: "+QFileInfo(pic+".json").fileName());
+    miceInfo mi;
+    QDateTime heard;
+    check(picturePosition::read(pic,mi,heard) && mi.source.text()=="W1AW-7" && mi.message==MICE_ENROUTE && qAbs(mi.lat-33.42733)<0.0001 &&
+          qAbs(mi.lon+112.129)<0.0001 && mi.text=="QSSTV-E" && heard.isValid(),"it holds the station, message, position and text");
+    check(QDir(dir).entryList(QStringList()<<"*.json",QDir::Files).size()==1,"and the Gallery's picture list does not change (only the picture counts)");
+    {
+      QFile f(pic+".json");
+      f.open(QIODevice::ReadOnly);
+      const QByteArray j=f.readAll();
+      check(j.contains("\"station\": \"W1AW-7\"") && j.contains("\"messageName\": \"En Route\"") && j.contains("\"heard\""),"a person can read it too");
+    }
+    check(picturePosition::oneLine(pic).startsWith("Mic-E W1AW-7  |  En Route  |  33.42733 -112.12900"),"as a line: "+picturePosition::oneLine(pic));
+
+    // the viewer shows it under the name and the size
+    {
+      extViewer v;
+      v.setup(pic);
+      QLineEdit *name=v.findChild<QLineEdit *>("lineEdit");
+      QLabel *pos=v.findChild<QLabel *>("positionLabel");
+      check(name && name->text().startsWith(QFileInfo(pic).fileName()+" ") && name->text().contains("x"),"the viewer has the name and the size: "+(name?name->text():QString()));
+      check(pos && !pos->isHidden() && pos->text().contains("W1AW-7") && pos->text().contains("33.42733"),"and the position under them: "+(pos?pos->text():QString()));
+      v.show();
+      wait(100);
+      check(pos && name && pos->geometry().top()>=name->geometry().bottom(),"under, not beside");
+      v.grab().save(qEnvironmentVariable("HOME")+"/viewer-position.png");   // for looking at
+    }
+
+    // a picture without a burst does not get the position of the one before
+    receive(scratch+"/off.wav");
+    p=pictures();
+    check(p.size()==2,"a second picture (no burst) was saved: "+p.join(", "));
+    int sidecars=0;
+    for(const QString &f:p) if(QFile::exists(dir+"/"+f+".json")) sidecars++;
+    check(sidecars==1,"and it has no sidecar, the first one is the only one");
+    {
+      extViewer v;
+      v.setup(dir+"/"+p.last());
+      QLabel *pos=v.findChild<QLabel *>("positionLabel");
+      check(pos && pos->isHidden(),"its viewer has no position line");
+    }
+
+    // not saved by itself (Auto save off): the burst is held and written when the picture is saved by hand
+    for(const QString &f:pictures()) {QFile::remove(dir+"/"+f);QFile::remove(dir+"/"+f+".json");}
+    autoSave=false;
+    receive(scratch+"/with.wav");
+    check(pictures().isEmpty(),"with Auto save off nothing is saved");
+    const QString hand=dir+"/by_hand.png";
+    rxWidgetPtr->getImageViewerPtr()->save(hand,"png",true,false);
+    dispatcherPtr->saveImage(hand,QString());
+    check(QFile::exists(hand+".json") && picturePosition::read(hand,mi,heard) && mi.source.text()=="W1AW-7","saved by hand afterwards, the picture gets the position");
+    autoSave=true;
+
+    // the position goes with the picture: a noise-reduced copy shows it, and deleting the picture deletes it
+    picturePosition::copy(hand,dir+"/by_hand_clean.png");
+    check(QFile::exists(dir+"/by_hand_clean.png.json"),"a copy of the picture can be given the position");
+    QFile::remove(dir+"/by_hand_clean.png.json");
+    check(picturePosition::exists(dir+"/by_hand_clean.png"),"a noise-reduced copy (name_clean) without its own file finds the one of the picture");
+    QFile::copy(hand,dir+"/doomed.png");
+    picturePosition::copy(hand,dir+"/doomed.png");
+    trash(dir+"/doomed.png",true);
+    check(!QFile::exists(dir+"/doomed.png.json"),"deleting the picture deletes its sidecar");
+    check(QFile::exists(hand+".json"),"and only its own");
+    autoSave=false;
+    for(const QString &f:QDir(dir).entryList(QDir::Files)) QFile::remove(dir+"/"+f);
+  }
+
   printf("== DRM transmission with the burst\n");
   {
     miceEnabled=true;
@@ -334,6 +419,19 @@ int main(int argc,char **argv)
     check(lines.size()==4 && lines[0]=="Mic-E W1AW-7" && lines[1]=="En Route" && lines[2]=="33.42733 -112.12900" && lines[3]=="QSSTV-E",
           "the DRM tab shows the burst, a line for each part: "+lines.join(" / "));
     rxWidgetPtr->grab().save(qEnvironmentVariable("HOME")+"/receive-drm-mice.png");   // for looking at
+    {
+      // the DRM picture gets its sidecar too
+      int pics=0,withPos=0;
+      for(const QFileInfo &fi:QDir(rxDRMImagesPath).entryInfoList(QDir::Files))
+        {
+          if(fi.suffix()=="json") continue;
+          pics++;
+          miceInfo mi;
+          QDateTime heard;
+          if(picturePosition::read(fi.absoluteFilePath(),mi,heard) && mi.source.text()=="W1AW-7" && qAbs(mi.lat-33.42733)<0.0001) withPos++;
+        }
+      check(pics>=1 && withPos==pics,QString("the DRM picture has its position next to it (%1 of %2)").arg(withPos).arg(pics));
+    }
   }
 
   printf("\n%d passed, %d failed\n",passed,failed);

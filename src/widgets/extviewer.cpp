@@ -1,6 +1,7 @@
 #include "extviewer.h"
 #include "ui_extviewer.h"
 #include "noisereduce.h"
+#include "pictureposition.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QThread>
@@ -15,6 +16,7 @@ extViewer::extViewer(QWidget *parent) :   QDialog(parent),   ui(new Ui::extViewe
   ui->setupUi(this);
   activeMovie=false;
   ui->denoiseCheckBox->setVisible(false);
+  ui->positionLabel->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Maximum);   // only as tall as its text
   connect(ui->denoiseCheckBox,&QCheckBox::toggled,this,&extViewer::slotDenoise);
   setModal(false);
   setWindowFlags(windowFlags() | Qt::WindowMaximizeButtonHint | Qt::WindowMinimizeButtonHint | Qt::WindowCloseButtonHint);
@@ -40,6 +42,10 @@ void extViewer::setup(QString fn)
   fh=ui->imViewer->getImagePtr()->height();
   baseText=QString("%1 %2x%3").arg(fi.fileName()).arg(fw).arg(fh);
   ui->lineEdit->setText(baseText);
+  // under the name and size: where the picture was sent from, when a Mic-E burst came with it (#84)
+  const QString position=picturePosition::oneLine(fn);
+  ui->positionLabel->setText(position);
+  ui->positionLabel->setVisible(!position.isEmpty());
   original=*ui->imViewer->getImagePtr();
   restoreSize(fw,fh);
 }
@@ -52,6 +58,7 @@ void extViewer::setup(const QImage &img,const QString &title)
   fileName.clear();
   baseText=QString("%1 %2x%3").arg(title).arg(img.width()).arg(img.height());
   ui->lineEdit->setText(baseText);
+  ui->positionLabel->setVisible(false);
   original=img;
   restoreSize(img.width(),img.height());
 }
