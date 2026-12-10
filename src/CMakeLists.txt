@@ -188,6 +188,10 @@ set(QSSTV_SOURCES
     template/templaterender.cpp
     template/templatevars.cpp
     gps/nmeaparser.cpp
+    aprs/ax25.cpp
+    aprs/mice.cpp
+    aprs/afskrx.cpp
+    aprs/micereceiver.cpp
     gps/gpsreader.cpp
     gps/locationsource.h
     gps/placelookup.cpp
@@ -457,7 +461,7 @@ if(WIN32 OR APPLE)
 endif()
 
 target_include_directories(qsstv PRIVATE
-    config dispatch drmrx drmtx dsp editor gps logbook mainwidgets
+    aprs config dispatch drmrx drmtx dsp editor gps logbook mainwidgets
     rig scope sound sstv template utils widgets xmlrpc videocapt android qml nr
 )
 

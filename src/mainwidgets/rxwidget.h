@@ -83,6 +83,7 @@ private slots:
   void slotTransmissionMode(int rxtxMode);
   void slotNewCall(QString);
   void slotResetCall();
+  void slotMicECall(QString call);
   void slotLogCall();
   void slotErase();
   void slotSave();

@@ -418,7 +418,7 @@ int main(int argc, char **argv)
           app_->setScreen(0);
           AppModel::instance()->setSettingsOpen(true);
           QQuickItem *st = findItem(win->contentItem(), "settingsScreen");
-          const int page = scene == "settings-operator" || scene == "settings-grid" ? 1 : scene == "settings-pictures" || scene == "settings-format" ? 2 : scene == "settings-position" || scene.startsWith("settings-location") ? 3 : scene == "settings-advanced" ? 4 : scene == "settings-audio" || scene == "settings-channels" || scene == "settings-audio-mismatch" || scene == "settings-mic" || scene == "speaker-many" ? 5 : scene == "settings-radios" ? 6 : scene == "settings-receive" ? 7 : scene == "settings-cw" || scene == "settings-wf-font" ? 8 : scene == "settings-radio-details" ? 17 : scene == "settings-appearance" ? 16 : 0;
+          const int page = scene == "settings-operator" || scene == "settings-grid" ? 1 : scene == "settings-pictures" || scene == "settings-format" ? 2 : scene == "settings-position" || scene == "settings-mice" || scene.startsWith("settings-location") ? 3 : scene == "settings-advanced" ? 4 : scene == "settings-audio" || scene == "settings-channels" || scene == "settings-audio-mismatch" || scene == "settings-mic" || scene == "speaker-many" ? 5 : scene == "settings-radios" ? 6 : scene == "settings-receive" ? 7 : scene == "settings-cw" || scene == "settings-wf-font" ? 8 : scene == "settings-radio-details" ? 17 : scene == "settings-appearance" ? 16 : 0;
           if (st) st->setProperty("page", page);
           if (scene == "settings-position")
             {
@@ -453,6 +453,37 @@ int main(int argc, char **argv)
                 }
               sc->setGpsOn(false);
               gpsPort = port0;
+            }
+          if (scene == "settings-mice")
+            {
+              // the Mic-E burst (#84): the rows follow the switch, the values are kept in the settings of the program, a path that cannot be sent is refused
+              auto fail = [&](const char *what) {fprintf(stderr, "FAIL: settings-mice: %s\n", what); exitCode = 1;};
+              SettingsController *sc = SettingsController::instance();
+              myCallsign = "W1AW";
+              sc->setMiceOn(true);
+              sc->setMiceSsid(9);
+              sc->setMiceMessage(1);
+              sc->setMiceSymbol(1);
+              sc->setMiceBaudIndex(1);
+              if (miceBaud != 300) fail("the baud rate was not taken");
+              sc->setMiceBaudIndex(0);
+              if (miceBaud != 1200) fail("the baud rate was not taken back");
+              sc->setMicePath("wide2-2");
+              if (!miceEnabled || miceSsid != 9 || miceMessage != 1 || miceSymbolIndex != 1 || micePath != "WIDE2-2") fail("the settings of the program do not have the values");
+              sc->setMicePath("NOT A PATH!");
+              if (micePath != "WIDE2-2") fail("a path that cannot be sent was taken");
+              sc->setMiceSsid(40);
+              if (miceSsid != 15) fail("the SSID is not limited to 15");
+              sc->setMiceMessage(7);
+              if (miceMessage != 6) fail("Emergency can be chosen");
+              sc->setMiceSsid(9);
+              sc->setMiceMessage(1);
+              QSettings qs;
+              if (!qs.value("GPS/miceEnabled").toBool() || qs.value("GPS/miceSsid").toInt() != 9 || qs.value("GPS/micePath").toString() != "WIDE2-2") fail("the values are not in the settings file");
+              if (sc->miceMessages().size() != 7 || sc->miceSymbols().isEmpty()) fail("the lists of the dialogs");
+              QTest::qWait(300);
+              if (st && !shownText(st, "Mic-E position burst")) fail("the group is not on the page");
+              if (st && !shownText(st, "Message")) fail("the rows of the burst are not shown while it is on");
             }
           if (scene == "settings-advanced")
             {

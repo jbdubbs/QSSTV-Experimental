@@ -6,7 +6,13 @@ extern bool    gpsEnabled;
 extern QString gpsPort;
 extern int     gpsBaud;
 extern bool    gpsPlaceLookup;     //!< look up the city and state of a position on the internet (%g)
-extern int     gpsCoordFormat;     //!< how Lat / Long are shown (coordinateFormat in nmeaparser.h): decimal degrees or DD MM.mm
+extern int     gpsCoordFormat;
+extern bool    miceEnabled;        //!< send a Mic-E position burst after a transmission (#84)
+extern int     miceBaud;           //!< 1200 (VHF / UHF FM) or 300 (HF single sideband)
+extern int     miceSsid;           //!< SSID of the call sign in the burst, 0 to 15
+extern int     miceMessage;        //!< standard Mic-E message, miceMessage in mice.h (never Emergency)
+extern int     miceSymbolIndex;    //!< index into miceSymbols in mice.h
+extern QString micePath;           //!< digipeater path of the burst, as typed     //!< how Lat / Long are shown (coordinateFormat in nmeaparser.h): decimal degrees or DD MM.mm
 
 namespace Ui {
 class gpsConfig;
@@ -28,6 +34,8 @@ private slots:
   void slotRescanPorts();
   void slotCheckPort();
   void slotTest();
+  void slotCheckMicePath();
+  void slotMiceToggled(bool on);
 
 private:
   QString portConflict(const QString &port) const;

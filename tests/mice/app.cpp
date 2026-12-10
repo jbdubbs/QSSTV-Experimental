@@ -1,0 +1,269 @@
+// The Mic-E burst at the end of a transmission, inside the REAL application objects, offscreen: sets Configuration > GPS and the position
+// boxes of the Transmit tab, transmits a small picture through the normal SSTV TX path into a wav file and leaves the wav for the
+// decoders of run-app.sh. Also checks that Configuration > GPS saves and reloads the settings.
+//   app <scratch-dir>
+#include <QtTest>
+#include <QtWidgets>
+#include <cstdio>
+#include <cstdlib>
+#include "appglobal.h"
+#include "configparams.h"
+#include "configdialog.h"
+#include "dispatcher.h"
+#include "imageviewer.h"
+#include "mainwindow.h"
+#include "gpsconfig.h"
+#include "operatorconfig.h"
+#include "cwconfig.h"
+#include "sound/soundbase.h"
+#include "txfunctions.h"
+#include "filedecoder.h"
+#include "rxwidget.h"
+#include "ui_txwidget.h"
+#define private public
+#include "txwidget.h"
+#undef private
+
+static int passed=0,failed=0;
+static void check(bool ok,const QString &what)
+{
+  printf("  %s %s\n",ok?"ok  ":"FAIL",qPrintable(what));
+  ok?passed++:failed++;
+}
+
+// one transmission into a wav file; false when it did not finish
+static bool transmit(const QString &wav,const QImage &img)
+{
+  bool done=false;
+  QMetaObject::Connection c=QObject::connect(txWidgetPtr,&txWidget::calibrationTxFinished,[&done]{done=true;});
+  soundBase::txFileName=wav;
+  QFile::remove(wav);
+  if(!txWidgetPtr->sendCalibrationImage(esstvMode(M2),img)) {QObject::disconnect(c);return false;}
+  for(int t=0;t<300000 && !done;t+=100) QTest::qWait(100);
+  QObject::disconnect(c);
+  return done;
+}
+
+// decodes a wav file through the receiver of the GUI; says what the Call box and the status line showed on the way
+struct rxResult {QString call,statusWithMicE,lastStatus;};
+static rxResult receive(const QString &wav)
+{
+  rxResult r;
+  QLineEdit *call=rxWidgetPtr->findChild<QLineEdit *>("callLineEdit");
+  QLabel *status=rxWidgetPtr->findChild<QLabel *>("sstvStatusLineEdit");
+  fileDecoderPtr->decodeFiles(QStringList()<<wav);
+  QTest::qWait(300);
+  for(int t=0;t<240000 && fileDecoderPtr->isActive();t+=50)
+    {
+      QTest::qWait(50);
+      if(status->text().contains("Mic-E")) r.statusWithMicE=status->text();
+      if(!call->text().isEmpty()) r.call=call->text();
+    }
+  for(int t=0;t<3000;t+=50)   // the file ends; the receiver goes on listening for a moment
+    {
+      QTest::qWait(50);
+      if(status->text().contains("Mic-E")) r.statusWithMicE=status->text();
+      if(!call->text().isEmpty()) r.call=call->text();
+    }
+  r.lastStatus=status->text();
+  return r;
+}
+
+int main(int argc,char **argv)
+{
+  setvbuf(stdout,nullptr,_IOLBF,0);
+  const QString scratch=argv[1];
+  qputenv("HOME",scratch.toLocal8Bit());
+  qputenv("XDG_CONFIG_HOME",(scratch+"/config").toLocal8Bit());
+  qputenv("XDG_DATA_HOME",(scratch+"/data").toLocal8Bit());
+  qputenv("QT_QPA_PLATFORM","offscreen");
+  qputenv("PIPEWIRE_REMOTE","qsstv-test-no-such-server");
+  qputenv("PULSE_SERVER","unix:/nonexistent/qsstv-test");
+  QCoreApplication::setOrganizationName("qsstv-app-test");
+  QCoreApplication::setApplicationName("qsstv-app-test");
+  QApplication app(argc,argv);
+  QSettings::setDefaultFormat(QSettings::IniFormat);
+  QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,scratch+"/settings");
+  {
+    QSettings qs;
+    qs.setValue("update/asked",true);
+    qs.setValue("update/autoCheck",false);
+    qs.setValue("appimage/integrationAsked",true);
+  }
+  globalInit();
+  mainWindowPtr=new mainWindow;
+  QTest::qWait(300);
+  mainWindowPtr->init();
+  mainWindowPtr->hide();
+  mainWindowPtr->startRunning(true);
+  QTest::qWait(300);
+  if(transmissionModeIndex!=TRXSSTV) mainWindowPtr->switchMode(TRXSSTV);
+
+  QImage img(160,120,QImage::Format_RGB32);
+  img.fill(Qt::darkGray);
+
+  printf("== Configuration > GPS keeps the Mic-E settings\n");
+  {
+    gpsConfig *cfg=configDialogPtr->findChild<gpsConfig *>();
+    check(cfg!=nullptr,"the page exists");
+    QGroupBox *box=cfg->findChild<QGroupBox *>("miceGroupBox");
+    QSpinBox *ssid=cfg->findChild<QSpinBox *>("miceSsidSpinBox");
+    QComboBox *msg=cfg->findChild<QComboBox *>("miceMessageComboBox");
+    QComboBox *sym=cfg->findChild<QComboBox *>("miceSymbolComboBox");
+    QLineEdit *path=cfg->findChild<QLineEdit *>("micePathLineEdit");
+    QComboBox *baud=cfg->findChild<QComboBox *>("miceBaudComboBox");
+    check(box && ssid && msg && sym && path && baud,"the Mic-E widgets are there");
+    check(baud->count()==2 && baud->currentIndex()==0 && miceBaud==1200,"the baud rate is 1200 by default, 300 is the other choice");
+    check(msg->count()==7,"seven messages, Emergency is not among them");
+    check(sym->count()>=5,"a list of symbols");
+    check(!box->isChecked() && ssid->value()==1 && msg->currentIndex()==2 && path->text()=="WIDE1-1,WIDE2-1","defaults: off, SSID 1, In Service, WIDE1-1,WIDE2-1");
+    box->setChecked(true);
+    cfg->findChild<QCheckBox *>("enableCheckBox")->setChecked(true);
+    // the whole Configuration dialog on the GPS tab, for the User's Guide
+    if(QTabWidget *tabs=configDialogPtr->findChild<QTabWidget *>())
+      {
+        for(QWidget *pg=cfg;pg;pg=pg->parentWidget()) if(tabs->indexOf(pg)>=0) {tabs->setCurrentWidget(pg);break;}   // the page may sit in a scroll area
+        configDialogPtr->resize(818,500);
+        configDialogPtr->show();
+        QTest::qWait(300);
+        configDialogPtr->grab().save(scratch+"/gpsconfig.png");
+        configDialogPtr->hide();
+      }
+    cfg->findChild<QCheckBox *>("enableCheckBox")->setChecked(false);
+    box->setChecked(true);
+    ssid->setValue(7);
+    msg->setCurrentIndex(1);
+    sym->setCurrentIndex(1);
+    path->setText("wide2-2");
+    baud->setCurrentIndex(1);
+    cfg->getParams();
+    check(miceEnabled && miceSsid==7 && miceMessage==1 && miceSymbolIndex==1 && micePath=="WIDE2-2" && miceBaud==300,"getParams takes them over (path upper-cased)");
+    check(cfg->hasChanged(),"and notices the change");
+    cfg->writeSettings();
+    miceEnabled=false;miceSsid=0;miceMessage=0;miceSymbolIndex=0;micePath.clear();miceBaud=1200;
+    cfg->readSettings();
+    check(miceEnabled && miceSsid==7 && miceMessage==1 && miceSymbolIndex==1 && micePath=="WIDE2-2" && miceBaud==300,"written and read back");
+    miceBaud=1200;
+  }
+
+  printf("== ticking the option with a call sign that cannot be sent\n");
+  {
+    gpsConfig *cfg=configDialogPtr->findChild<gpsConfig *>();
+    QGroupBox *box=cfg->findChild<QGroupBox *>("miceGroupBox");
+    QLineEdit *callEdit=configDialogPtr->findChild<QLineEdit *>("callsignLineEdit");
+    check(callEdit!=nullptr,"the Operator page has a call sign box");
+    QString warned;
+    QTimer closer;
+    QObject::connect(&closer,&QTimer::timeout,[&]{
+      if(QMessageBox *mb=qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {warned=mb->text();mb->close();}
+    });
+    closer.start(50);
+    configDialogPtr->show();
+    QTest::qWait(200);
+    box->setChecked(false);
+    callEdit->setText("NOCALL");
+    box->setChecked(true);
+    QTest::qWait(300);
+    check(warned.contains("the call sign is NOCALL"),"a warning says why: "+warned.section('\n',0,0));
+    warned.clear();
+    box->setChecked(false);
+    callEdit->setText("W1AW/P");
+    box->setChecked(true);
+    QTest::qWait(300);
+    check(warned.contains("W1AW/P") && warned.contains("cannot be sent"),"also for a call sign that is not an APRS call sign: "+warned.section('\n',0,0));
+    warned.clear();
+    box->setChecked(false);
+    callEdit->setText("W1AW");
+    box->setChecked(true);
+    QTest::qWait(300);
+    check(warned.isEmpty(),"and none for a good one");
+    box->setChecked(false);
+    configDialogPtr->hide();
+    callEdit->setText("NOCALL");   // as it was
+  }
+
+  printf("== transmit with the burst\n");
+  myCallsign="W1AW";
+  useCW=false;
+  miceEnabled=true;miceSsid=7;miceMessage=1;miceSymbolIndex=0;micePath="WIDE1-1,WIDE2-1";
+  QLineEdit *lat=txWidgetPtr->findChild<QLineEdit *>("latLineEdit");
+  QLineEdit *lon=txWidgetPtr->findChild<QLineEdit *>("lonLineEdit");
+  lat->setText("33 25.64N");
+  lon->setText("112 07.74W");
+  txWidgetPtr->slotGetParams();
+  check(transmit(scratch+"/with.wav",img),"the picture was sent");
+
+  printf("== transmit at 300 baud\n");
+  miceBaud=300;
+  check(transmit(scratch+"/with300.wav",img),"the picture was sent");
+  miceBaud=1200;
+
+  printf("== transmit without the option\n");
+  miceEnabled=false;
+  check(transmit(scratch+"/off.wav",img),"the picture was sent");
+
+  printf("== transmit without a position\n");
+  miceEnabled=true;
+  lat->clear();lon->clear();
+  txWidgetPtr->slotGetParams();
+  check(transmit(scratch+"/nopos.wav",img),"the picture was sent");
+  {
+    const QString m=statusBarPtr->currentMessage();
+    check(m.startsWith("Mic-E burst not sent: there is no position"),"the status bar says why nothing was sent: \""+m+"\"");
+  }
+
+  printf("== transmit with a call sign that cannot be sent\n");
+  lat->setText("33 25.64N");
+  lon->setText("112 07.74W");
+  txWidgetPtr->slotGetParams();
+  statusBarPtr->clearMessage();
+  myCallsign="NOCALL";
+  check(transmit(scratch+"/nocall.wav",img),"the picture was sent");
+  {
+    const QString m=statusBarPtr->currentMessage();
+    check(m.startsWith("Mic-E burst not sent: the call sign is NOCALL"),"the status bar says why: \""+m+"\"");
+  }
+  statusBarPtr->clearMessage();
+  myCallsign="W1AW";
+  miceEnabled=false;
+  check(transmit(scratch+"/quiet.wav",img),"the picture was sent");
+  check(statusBarPtr->currentMessage().isEmpty(),"with the option off nothing is said: \""+statusBarPtr->currentMessage()+"\"");
+  miceEnabled=true;
+
+  printf("== receive\n");
+  {
+    rxResult r=receive(scratch+"/with.wav");
+    check(r.call=="W1AW","the Call box shows the call sign without the SSID: \""+r.call+"\"");
+    check(r.statusWithMicE.contains("Mic-E W1AW-7: En Route") && r.statusWithMicE.contains("QSSTV-E"),"the status line shows the burst: "+r.statusWithMicE);
+    check(r.statusWithMicE.contains("No sync"),"next to the No sync / last: text: "+r.statusWithMicE);
+    r=receive(scratch+"/with300.wav");
+    check(r.call=="W1AW" && r.statusWithMicE.contains("Mic-E W1AW-7: En Route") && r.statusWithMicE.contains("QSSTV-E"),"a 300 baud burst is read as well: "+r.statusWithMicE);
+    r=receive(scratch+"/off.wav");
+    check(r.statusWithMicE.isEmpty(),"a transmission without the burst shows no Mic-E in the status: \""+r.statusWithMicE+"\"");
+    check(r.call=="W1AW","(its Call box has the FSK ID: \""+r.call+"\")");
+    r=receive(scratch+"/nopos.wav");
+    check(r.statusWithMicE.isEmpty(),"nor does one that had no position to send: \""+r.statusWithMicE+"\"");
+  }
+
+  printf("== DRM transmission with the burst\n");
+  {
+    miceEnabled=true;
+    lat->setText("33 25.64N");
+    lon->setText("112 07.74W");
+    txWidgetPtr->slotGetParams();
+    mainWindowPtr->switchMode(TRXDRM);
+    bool done=false;
+    QMetaObject::Connection c=QObject::connect(txWidgetPtr,&txWidget::calibrationTxFinished,[&done]{done=true;});
+    soundBase::txFileName=scratch+"/drm.wav";
+    QFile::remove(soundBase::txFileName);
+    useCW=false;
+    check(txWidgetPtr->sendDrmTestImage(drmParams,img,0,-1),"the DRM transmission started");
+    for(int t=0;t<600000 && !done;t+=100) QTest::qWait(100);
+    QObject::disconnect(c);
+    check(done,"and ended");
+  }
+
+  printf("\n%d passed, %d failed\n",passed,failed);
+  fflush(stdout);
+  _exit(failed?1:0);
+}

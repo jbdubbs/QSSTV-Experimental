@@ -46,6 +46,8 @@ It also starts, stops and synchronizes the threads.
 #include "dirdialog.h"
 #include "ftpfunctions.h"
 #include "filedecoder.h"
+#include "nmeaparser.h"
+#include "imageviewer.h"
 #ifndef Q_OS_ANDROID   // the Qt Quick screens have their own template editor (#215)
 #include "templateeditor.h"
 #include "editorsetup.h"
@@ -232,7 +234,8 @@ void dispatcher::customEvent( QEvent * e )
       break;
 
     case statusBarMsg:
-      statusBarPtr->showMessage(((statusBarMsgEvent*)e)->getStr());
+      statusBarPtr->showMessage(((statusBarMsgEvent*)e)->getStr(),((statusBarMsgEvent*)e)->getTimeout());
+      if(((statusBarMsgEvent*)e)->isNotice()) qmlUi::notice(((statusBarMsgEvent*)e)->getStr());
       break;
     case callEditor:
       addToLog(QString("editor: filename %1").arg(((callEditorEvent*)e)->getFilename()),LOGDISPATCH);
@@ -475,6 +478,13 @@ bool dispatcher::startTX(txFunctions::etxState state)
       return false;
     }
   rigControllerPtr->activatePTT(true);
+  {
+    // the position the Mic-E burst at the end reports: taken here, on the GUI thread (the GPS keeps rewriting the boxes)
+    double lat=0,lon=0;
+    imageViewer *iv=txWidgetPtr->getImageViewerPtr();
+    const bool ok=iv!=nullptr && parseCoordinateText(iv->latitude,true,lat) && parseCoordinateText(iv->longitude,false,lon);
+    txWidgetPtr->functionsPtr()->setMicEPosition(ok,lat,lon);
+  }
   txWidgetPtr->functionsPtr()->startTX(state);
   return true;
 }

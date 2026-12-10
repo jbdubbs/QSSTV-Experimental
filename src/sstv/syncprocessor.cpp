@@ -232,6 +232,7 @@ syncProcessor::syncProcessor(bool narrow, QObject *parent) :  QObject(parent),st
   if(!detectNarrow)
   {
     connect(streamDecode.getFskDecoderPtr(),SIGNAL(callReceived(QString)),SLOT(slotNewCall(QString)));
+    connect(streamDecode.getMicEPtr(),SIGNAL(micEReceived(QString,QString)),SIGNAL(micEReceived(QString,QString)));
     connect(streamDecode.getToneVisPtr(),SIGNAL(visCodeWideDetected(int,uint)),SLOT(slotVisCodeDetected(int,uint)));
   }
   else

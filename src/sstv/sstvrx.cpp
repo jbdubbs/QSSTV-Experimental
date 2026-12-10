@@ -41,6 +41,8 @@ const QString stateStr[sstvRx::END+1]=
 
 sstvRx::sstvRx(QObject *parent) : QObject(parent),syncNarrowProc(true),syncWideProc(false)
 {
+  // direct: the slot runs in the thread that processes the audio, which is the only one that touches lastMicEText
+  connect(&syncWideProc,SIGNAL(micEReceived(QString,QString)),SLOT(slotMicE(QString,QString)),Qt::DirectConnection);
   syncFilterPtr=NULL;
   videoFilterPtr=NULL;
   for(int k=0;k<VIDEOTRACKS-1;k++)
@@ -445,6 +447,13 @@ void sstvRx::updateVideoTrack()
   videoTrack=forcedTrack>=0?(forcedTrack<VIDEOTRACKS?forcedTrack:VIDEOTRACKS-1):pictureFilterTrack();
 }
 
+/// a Mic-E burst was heard (#84): the status line shows it until the next picture starts, and the Call box gets the call sign
+void sstvRx::slotMicE(QString call,QString text)
+{
+  lastMicEText=text;
+  emit micECallReceived(call);
+}
+
 void sstvRx::advanceBuffers()
 {
   syncWideProc.sampleCounter+=RXSTRIPE;
@@ -531,7 +540,11 @@ void sstvRx::process()
     case HUNTING:
       if(syncProcPtr==NULL)
         {
-          stce= new rxSSTVStatusEvent(lastModeLongStr.isEmpty() ? QString("No sync") : QString("No sync (last: ")+lastModeLongStr+")");
+          {
+            QString idle=lastModeLongStr.isEmpty() ? QString("No sync") : QString("No sync (last: ")+lastModeLongStr+")";
+            if(!lastMicEText.isEmpty()) idle+="  |  "+lastMicEText;
+            stce= new rxSSTVStatusEvent(idle);
+          }
           QApplication::postEvent( dispatcherPtr, stce );  // Qt will delete it when done
           advanceBuffers();
           break; // no sync
@@ -550,6 +563,7 @@ void sstvRx::process()
       }      // the wider filters are started by the rewind to the picture's start (demodRewind)
       switchState(SLANTADJUST); // for logging
       // clear the call received via fskID
+      lastMicEText.clear();
       emit (resetCall());
 
     case SLANTADJUST:

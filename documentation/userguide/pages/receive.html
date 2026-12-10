@@ -114,6 +114,9 @@ The <em>audio chain</em> options, Noise Blanker, Av. Phase and Filter, work on t
 <dt>Call and LOG QSO</dt><dd>When the sender includes an FSK ID, the callsign is filled in here and logged automatically. You can type a
  callsign yourself and press <span class="ui">LOG QSO</span>. The log entry is broadcast as an ADIF record over UDP to
  <code>localhost</code>, port 2333 by default, which logging programs with an ADIF UDP listener can pick up.</dd>
+<dt id="mice">Mic-E burst</dt><dd>A <a href="configuration.html#mice">Mic-E position burst</a> after a picture, sent by this program or by an APRS radio, is decoded. The call sign (without the SSID) goes in the <em>Call</em> box when the FSK ID has not put one there,
+ and the status line shows what the packet said, next to the last mode: <em>No sync (last: Martin 2) | Mic-E W1AW-7: En Route, 33 25.64N 112 07.74W, QSSTV-E</em>. It stays there until the next picture starts. The burst is not logged by itself, press
+ <span class="ui">LOG QSO</span> for that. Both speeds, 1200 and 300 baud, are read. Only Mic-E packets are shown, and only in SSTV: a burst after a DRM picture is not decoded.</dd>
 </dl>
 
 <h2 id="noise">Noise reduction (experimental)</h2>

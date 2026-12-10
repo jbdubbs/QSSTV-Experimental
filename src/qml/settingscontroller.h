@@ -36,6 +36,16 @@ class SettingsController : public QObject
   Q_PROPERTY(bool placeLookup READ placeLookup WRITE setPlaceLookup NOTIFY positionChanged)   //!< the position is sent to OpenStreetMap to find city and state
   Q_PROPERTY(int coordFormat READ coordFormat WRITE setCoordFormat NOTIFY positionChanged)    //!< 0 decimal degrees, 1 degrees and minutes
   Q_PROPERTY(QString positionSummary READ positionSummary NOTIFY positionChanged)
+  // Mic-E position burst at the end of a transmission (#84)
+  Q_PROPERTY(bool miceOn READ miceOn WRITE setMiceOn NOTIFY positionChanged)
+  Q_PROPERTY(int miceBaud READ miceBaudIndex WRITE setMiceBaudIndex NOTIFY positionChanged)       //!< 0: 1200 baud, 1: 300 baud
+  Q_PROPERTY(int miceSsid READ miceSsidValue WRITE setMiceSsid NOTIFY positionChanged)
+  Q_PROPERTY(int miceMessage READ miceMessageValue WRITE setMiceMessage NOTIFY positionChanged)   //!< index in miceMessages
+  Q_PROPERTY(int miceSymbol READ miceSymbolValue WRITE setMiceSymbol NOTIFY positionChanged)      //!< index in miceSymbols
+  Q_PROPERTY(QString micePath READ micePathValue WRITE setMicePath NOTIFY positionChanged)
+  Q_PROPERTY(QStringList miceMessages READ miceMessages CONSTANT)
+  Q_PROPERTY(QStringList miceSymbols READ miceSymbols CONSTANT)
+  Q_PROPERTY(QString miceSummary READ miceSummary NOTIFY positionChanged)
   Q_PROPERTY(int gpsState READ gpsState NOTIFY positionChanged)                        //!< 0 off, 1 waiting for a position, 2 position known, 3 cannot get one
   Q_PROPERTY(QString gpsReason READ gpsReason NOTIFY positionChanged)                  //!< why not (permission, service off ...)
   Q_PROPERTY(QString positionText READ positionText NOTIFY positionChanged)            //!< the position now, in the chosen format
@@ -112,6 +122,21 @@ public:
   int coordFormat() const;
   void setCoordFormat(int f);
   QString positionSummary() const;
+  bool miceOn() const;
+  void setMiceOn(bool on);
+  int miceBaudIndex() const;
+  void setMiceBaudIndex(int i);
+  int miceSsidValue() const;
+  void setMiceSsid(int ssid);
+  int miceMessageValue() const;
+  void setMiceMessage(int m);
+  int miceSymbolValue() const;
+  void setMiceSymbol(int s);
+  QString micePathValue() const;
+  void setMicePath(const QString &path);
+  QStringList miceMessages() const;
+  QStringList miceSymbols() const;
+  QString miceSummary() const;
   int gpsState() const;
   QString gpsReason() const {return m_gpsReason;}
   QString positionText() const;

@@ -834,7 +834,11 @@ void streamDecoder::process(quint16 *freqPtr , const float *audioPtr, unsigned i
 
     fskCoder.extract(syncSampleCtr,isNarrow);
     if(isNarrow) visCoder.extract(syncSampleCtr,true);      // the narrow code is still read from the frequency
-    else toneVisCoder.process(audioPtr,syncSampleCtr);
+    else
+      {
+        toneVisCoder.process(audioPtr,syncSampleCtr);
+        micECoder.process(audioPtr,RXSTRIPE);
+      }
   //  retracer.extract();
 }
 

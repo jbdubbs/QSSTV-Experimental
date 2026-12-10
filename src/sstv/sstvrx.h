@@ -51,6 +51,9 @@ public:
 
 signals:
   void resetCall();
+  void micECallReceived(QString call);   //!< a Mic-E burst was heard: the call sign without the SSID
+private slots:
+  void slotMicE(QString call,QString text);
 private:
   //  void getData();
   void process();
@@ -115,6 +118,7 @@ private:
   unsigned int bufferCounter;
   QString lastUsedModeStr;
   QString lastModeLongStr;
+  QString lastMicEText;     //!< the Mic-E burst heard since the last picture started (#84), shown with the status while no picture is received
   unsigned int bufferIdx;
   unsigned int currentIdx;
   bool usingWide;

@@ -122,7 +122,7 @@ With CAT working, the status bar shows the rig frequency.</p>
 <p>The time in seconds between keying the transmitter and starting the audio, for radios that need a moment to switch.</p>
 
 <h2 id="gps">GPS</h2>
-<figure><img src="../images/cfg-gps.png" alt="The GPS configuration page with enable checkbox, serial port, baud rate, position format, city and state lookup option and a Test button" loading="lazy"><figcaption>GPS page.</figcaption></figure>
+<figure><img src="../images/cfg-gps.png" alt="The GPS configuration page with enable checkbox, serial port, baud rate, position format, city and state lookup option, a Test button and the Mic-E position burst settings" loading="lazy"><figcaption>GPS page.</figcaption></figure>
 
 <p>Reads the position of the station from a GPS receiver that sends NMEA sentences over a serial port (most USB GPS receivers do). The position goes into the <em>Lat</em> and
 <em>Long</em> boxes on the Transmit tab and from there into the <code>%a</code> and <code>%b</code> template macros; see <a href="transmit.html#gps">GPS position</a>.</p>
@@ -142,6 +142,23 @@ kilometer of the last one is not asked again, so a station that stays put makes 
 With no connection the <em>Place</em> box keeps its text. A place longer than 25 characters is shortened, see <a href="transmit.html#gps">GPS position</a>.</p>
 <p><strong>Test</strong> reads the position now, with the port and baud rate shown on the page (they do not need to be saved first), and shows the result or the reason it failed. With the lookup ticked it also shows the place. A receiver that sends data
 but has no fix yet, for example indoors, is reported as such. On Linux your user must be allowed to read the serial port (usually the <code>dialout</code> group).</p>
+
+<h3 id="mice">Mic-E position burst</h3>
+<p><strong>Send a Mic-E position burst at the end of a transmission</strong> follows a picture with a short <a href="https://en.wikipedia.org/wiki/Automatic_Packet_Reporting_System">APRS</a> packet, about a second of 1200 baud tones,
+that carries your call sign, your position and a status. An APRS receiver on the same channel (a radio with APRS, or a TNC and a map program) puts a marker for the station on its map, so the picture can be shown next to where it was sent from.
+The format is Mic-E, the compact position packet of Kenwood and Yaesu APRS radios. It comes in two speeds: 1200 baud for a VHF or UHF FM channel, the speed of APRS radios, and 300 baud for HF single sideband, the speed of HF APRS.</p>
+<p>The burst is sent after the picture and after its FSK ID or CW ID (they work as before), for an SSTV picture and for a picture or file sent with DRM. It is not sent after a test tone, a CW or waterfall ID on its own, or the DRM fixed and BSR frames. Nothing is sent, and the status bar says why at the end of the transmission (on Android a short message does), when the call sign of
+<a href="#operator">Configuration &gt; Operator</a> is empty, <code>NOCALL</code> or cannot be an APRS call sign (1 to 6 letters and digits, so no <code>/P</code>), or when the <em>Lat</em> and <em>Long</em> boxes of the Transmit tab are empty or are not a position.
+Ticking the option with such a call sign warns you at once. The position is the one in the boxes when the transmission starts, so a GPS that follows you (the <strong>GPS</strong> button) sends where you were at that moment.</p>
+<dl>
+<dt>Speed</dt><dd><em>1200 baud</em> (tones of 1200 and 2200 Hz, the default) takes about a second and is what APRS radios and TNCs on VHF and UHF FM expect. <em>300 baud</em> (tones of 1600 and 1800 Hz) is the HF APRS mode:
+it fits a single sideband passband and is more robust there, but the packet takes about three seconds. Choose the speed of the receiver you send to; this program reads both. A 300 baud burst on an SSTV frequency is heard by another QSSTV and by an APRS station that listens there. The APRS-IS gateways of HF APRS listen on their own frequency, 10.1476 MHz upper sideband, and not on the SSTV calling frequencies.</dd>
+<dt>SSID</dt><dd>0 to 15, sent as <code>CALL-7</code>. The default is 1. APRS programs show stations with different SSIDs as different stations; 0 sends the call sign alone.</dd>
+<dt>Message</dt><dd>The Mic-E status shown by the receiving program: Off Duty, En Route, In Service (the default), Returning, Committed, Special or Priority. The Emergency message of Mic-E radios is not offered.</dd>
+<dt>Symbol</dt><dd>The icon on the APRS map (a car, a person, a house, a bicycle and some more).</dd>
+<dt>Path</dt><dd>The digipeaters that may repeat the packet, separated by commas: <code>WIDE1-1,WIDE2-1</code> is the usual setting in the United States. Leave it empty for none, and use the path of your area or network if it is different (on HF many stations use none).</dd>
+</dl>
+<p>The status text of the packet is always <code>QSSTV-E</code>. On Android the same settings are on <em>Settings &gt; Position &gt; Mic-E position burst</em>. The program also reads such a burst, see <a href="receive.html#mice">Receive</a>.</p>
 
 <h2 id="cw">CW</h2>
 <figure><img src="../images/cfg-cw.png" alt="The CW configuration page with words per minute, text to send and tone" loading="lazy"><figcaption>CW page.</figcaption></figure>

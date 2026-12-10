@@ -4,6 +4,7 @@
 #include <QObject>
 #include "sstvparam.h"
 #include "tonefilters.h"
+#include "micereceiver.h"
 
 
 #define FSKMIN1500 ((SAMPLERATE*100)/1000)
@@ -192,12 +193,14 @@ public:
   fskIdDecoder *getFskDecoderPtr() {return &fskCoder;}
   visDecoder *getVisDecoderPtr() {return &visCoder;}
   visToneDecoder *getToneVisPtr() {return &toneVisCoder;}
+  micEReceiver *getMicEPtr() {return &micECoder;}
 private:
   DSPFLOAT avgFreq;
   DSPFLOAT avgBuffer[RXSTRIPE];
   fskIdDecoder fskCoder;
   visDecoder visCoder;
   visToneDecoder toneVisCoder;
+  micEReceiver micECoder;     //!< the Mic-E burst after a picture (#84); the wide processor only
 //  retraceDetector retracer;
   quint16 freqPtr();
   bool isNarrow;

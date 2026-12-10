@@ -43,6 +43,9 @@
 #include "drmtx.h"
 #include "fixform.h"
 #include "mainwindow.h"
+#include "gpsconfig.h"
+#include "mice.h"
+#include "afskrx.h"
 
 
 
@@ -107,6 +110,7 @@ void txFunctions::run()
 {
   double waterfallTime;
   bool cwAtEnd=false;
+  bool micEAtEnd=false;
   QString startWFTxt,endWFTxt;
 
 
@@ -208,6 +212,8 @@ void txFunctions::run()
               initCW(cwText);
               waterfallTime+=0.5+getCWDuration(); // silence gap + morse
             }
+          micEAtEnd=!endWFTxt.isEmpty();   // a picture or a file, not the BSR and FIX frames
+          if(micEAtEnd) waterfallTime+=micEDuration();
 
           startProgress(drmTxPtr->calcTxTime(waterfallTime+(useVOX?1.:0.))); // VOX: the 1 s tone below is sent after the bar has started
           addToLog("start of wf",LOGTXFUNC);
@@ -224,6 +230,7 @@ void txFunctions::run()
               synthesPtr->sendWFText();
               addToLog("end of wf",LOGTXFUNC);
               if(cwAtEnd) sendCW();
+              if(micEAtEnd) sendMicE();
               addToLog("txFunc: TXSENDDRM waiting for end",LOGTXFUNC);
               waitEnd();
             }
@@ -288,6 +295,7 @@ void txFunctions::run()
             {
               sendFSKID();
             }
+          sendMicE();
           waitEnd();
           switchTxState(TXRESTART);
           break;
@@ -600,6 +608,76 @@ void txFunctions:: sendFSKID()
 
   sendFSKChar(IDChar);
   synthesPtr->sendTone(0.1,2100.,0,true);
+}
+
+/*!
+  The Mic-E position burst at the end of a transmission (#84): an APRS packet (call sign and SSID of Configuration > Operator and
+  > GPS, the position of the Transmit tab as it was when the transmission started, message, symbol and path of Configuration >
+  GPS, the text QSSTV-E) as 1200 baud AFSK. false when it is not sent: it is off, there is no usable call sign or position, or the
+  path cannot be sent.
+*/
+bool txFunctions::micEBurst(QVector<bool> &tones,QString *why)
+{
+  if(why) why->clear();
+  if(!miceEnabled) return false;
+  auto skip=[&](const QString &reason)
+    {
+      addToLog("Mic-E burst not sent: "+reason,LOGTXFUNC);
+      if(why) *why=reason;
+      return false;
+    };
+  miceInfo info;
+  const QString problem=miceCallsignProblem(myCallsign);
+  if(!problem.isEmpty()) return skip(problem);
+  info.source.call=myCallsign.trimmed().toUpper().section('-',0,0);
+  info.source.ssid=miceSsid;
+  if(!micePosValid) return skip("there is no position (fill in Lat and Long on the Transmit tab)");
+  if(!ax25ParsePath(micePath,info.path)) return skip(QString("the path %1 cannot be sent (Configuration > GPS)").arg(micePath));
+  info.lat=micePosLat;
+  info.lon=micePosLon;
+  info.message=miceMessage;
+  const int sym=(miceSymbolIndex>=0 && miceSymbolIndex<miceSymbolCount)?miceSymbolIndex:0;
+  info.symbolTable=miceSymbols[sym].table;
+  info.symbolCode=miceSymbols[sym].code;
+  info.text="QSSTV-E";
+  QByteArray frame;
+  QString err;
+  if(!miceEncode(info,frame,&err)) return skip(err);
+  tones=ax25Tones(frame,afskPreambleFlags(miceBaud));
+  return true;
+}
+
+#define MICEGAP 0.2   // silence between the ID and the burst
+
+double txFunctions::micEDuration()
+{
+  QVector<bool> tones;
+  if(!micEBurst(tones)) return 0;
+  return MICEGAP+tones.size()/(double)afskModeFor(miceBaud).baud;
+}
+
+void txFunctions::sendMicE()
+{
+  QVector<bool> tones;
+  QString why;
+  if(synthesPtr->abortTone) return;
+  if(!micEBurst(tones,&why))
+    {
+      // said once, here (micEDuration() only wants the time): the person can fix a missing position or call sign (#84)
+      if(!why.isEmpty()) QApplication::postEvent(dispatcherPtr,new statusBarMsgEvent("Mic-E burst not sent: "+why,20000,true));   // Qt will delete it when done
+      return;
+    }
+  addToLog(QString("txFunc: Mic-E burst, %1 bits at %2 baud").arg(tones.size()).arg(miceBaud),LOGTXFUNC);
+  synthesPtr->sendSilence(MICEGAP);
+  const afskMode md=afskModeFor(miceBaud);
+  int i=0;
+  while(i<tones.size())
+    {
+      int j=i;
+      while(j<tones.size() && tones[j]==tones[i]) j++;
+      synthesPtr->sendTone((j-i)/(double)md.baud,tones[i]?md.spaceHz:md.markHz,0,true);   // phase continuous, the clock error is carried over by sendTone
+      i=j;
+    }
 }
 
 void txFunctions::sendBSR(QByteArray *p,drmTxParams dp)

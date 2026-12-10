@@ -2,6 +2,7 @@
 #define TXFUNCTIONS_H
 
 #include <QThread>
+#include <QVector>
 #include "appdefs.h"
 #include "drmparams.h"
 #include "testpattern.h"
@@ -70,6 +71,8 @@ public:
   int calcTxTime(bool binary, int overhead);
   void txTestPattern(imageViewer *ivPtr, etpSelect sel);
   bool txBusy();
+  //! The position the Mic-E burst at the end of this transmission reports (#84); set on the GUI thread when the transmission starts
+  void setMicEPosition(bool valid,double lat,double lon) {micePosValid=valid;micePosLat=lat;micePosLon=lon;}
 
 private:
   void waitTxOn();
@@ -80,6 +83,9 @@ private:
   void sendTestPattern();
   void syncBurst();
   void sendFSKChar(int IDChar);
+  bool micEBurst(QVector<bool> &tones,QString *why=nullptr);   //!< the tones of the Mic-E burst; false when none is to be sent, \a why then says why unless the option is off (logged too)
+  double micEDuration();                     //!< seconds the burst takes with its lead-in silence, 0 when none is sent
+  void sendMicE();
   void switchTxState(etxState newState);
   void startProgress(double duration);
   void prepareTXComplete(bool ok);
@@ -93,6 +99,8 @@ private:
   QString binaryFilename;
   sstvTx *sstvTxPtr;
   drmTx *drmTxPtr;
+  bool micePosValid=false;
+  double micePosLat=0,micePosLon=0;
   int lastDrmTxTime=0;   //!< what calcTxTime() last worked out, given back while a DRM transmission runs (#229)
 };
 

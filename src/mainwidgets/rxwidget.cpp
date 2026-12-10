@@ -60,6 +60,7 @@ rxWidget::rxWidget(QWidget *parent):QWidget(parent),ui(new Ui::rxWidget)
   ui->sensitivityComboBox->insertItems(0,strLst);
   connect(&rxFunctionsPtr->sstvRxPtr->syncWideProc,SIGNAL(callReceived(QString)),SLOT(slotNewCall(QString)));
   connect(rxFunctionsPtr->sstvRxPtr,SIGNAL(resetCall()),SLOT(slotResetCall()));
+  connect(rxFunctionsPtr->sstvRxPtr,SIGNAL(micECallReceived(QString)),SLOT(slotMicECall(QString)));
   connect(ui->logPushButton,SIGNAL(clicked()),SLOT(slotLogCall()));
   connect(ui->whoPushButton,SIGNAL(clicked()),SLOT(slotWho()));
   settingsSaveTimer.setSingleShot(true);
@@ -664,6 +665,13 @@ void rxWidget::slotNewCall(QString call)
 {
   ui->callLineEdit->setText(call);
   dispatcherPtr->logSSTV(call,true);
+}
+
+// the call sign of a Mic-E burst (#84) goes in the Call box unless the FSK ID has put one there; it is not logged by itself (the burst
+// comes after the time in which a logged call is matched to the picture), LOG QSO does that
+void rxWidget::slotMicECall(QString call)
+{
+  if(ui->callLineEdit->text().isEmpty()) ui->callLineEdit->setText(call);
 }
 
 void rxWidget::slotResetCall()

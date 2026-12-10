@@ -154,6 +154,42 @@ Rectangle {
                 chevron: true; enabledRow: SettingsController.gpsOn
                 onClicked: coordDialog.open = true
             }
+            PrefGroup { text: qsTr("Mic-E position burst") }
+            PreferenceRow {
+                icon: Icons.pin; title: qsTr("Send it after a transmission"); summary: qsTr("An APRS packet with your call sign and position, for an APRS receiver on the same channel. Needs a call sign and a position.")
+                checkable: true; checked: SettingsController.miceOn
+                onToggled: (on) => SettingsController.miceOn = on
+            }
+            PreferenceRow {
+                visible: SettingsController.miceOn
+                icon: Icons.tune; title: qsTr("Speed"); summary: SettingsController.miceBaud === 1 ? qsTr("300 baud, HF single sideband") : qsTr("1200 baud, VHF / UHF FM")
+                chevron: true
+                onClicked: miceBaudDialog.open = true
+            }
+            SliderRow {
+                visible: SettingsController.miceOn
+                title: qsTr("SSID"); from: 0; to: 15; stepSize: 1; value: SettingsController.miceSsid
+                valueText: "-" + SettingsController.miceSsid
+                onCommitted: (v) => SettingsController.miceSsid = v
+            }
+            PreferenceRow {
+                visible: SettingsController.miceOn
+                icon: Icons.tune; title: qsTr("Message"); summary: SettingsController.miceMessages[SettingsController.miceMessage]
+                chevron: true
+                onClicked: miceMessageDialog.open = true
+            }
+            PreferenceRow {
+                visible: SettingsController.miceOn
+                icon: Icons.tune; title: qsTr("Symbol"); summary: SettingsController.miceSymbols[SettingsController.miceSymbol]
+                chevron: true
+                onClicked: miceSymbolDialog.open = true
+            }
+            TextRow {
+                visible: SettingsController.miceOn
+                label: qsTr("Path"); hint: qsTr("Path, for example WIDE1-1,WIDE2-1"); capitalization: Qt.ImhUppercaseOnly | Qt.ImhNoAutoUppercase
+                text: SettingsController.micePath
+                onCommitted: (t) => SettingsController.micePath = t
+            }
         }
 
         // ---- advanced ----
@@ -711,6 +747,28 @@ Rectangle {
             {text: qsTr("Sharpest"), hint: qsTr("As sharp as MMSSTV, for clean signals")}]
         current: RxController.pictureFilter
         onPicked: (i) => RxController.pictureFilter = i
+    }
+    ChoiceDialog {
+        id: miceBaudDialog
+        title: qsTr("Speed")
+        options: [{text: qsTr("1200 baud"), hint: qsTr("VHF and UHF FM, tones of 1200 and 2200 Hz")},
+                  {text: qsTr("300 baud"), hint: qsTr("HF single sideband, tones of 1600 and 1800 Hz")}]
+        current: SettingsController.miceBaud
+        onPicked: (i) => SettingsController.miceBaud = i
+    }
+    ChoiceDialog {
+        id: miceMessageDialog
+        title: qsTr("Message")
+        options: SettingsController.miceMessages.map(function(t) {return {text: t}})
+        current: SettingsController.miceMessage
+        onPicked: (i) => SettingsController.miceMessage = i
+    }
+    ChoiceDialog {
+        id: miceSymbolDialog
+        title: qsTr("Symbol")
+        options: SettingsController.miceSymbols.map(function(t) {return {text: t}})
+        current: SettingsController.miceSymbol
+        onPicked: (i) => SettingsController.miceSymbol = i
     }
     ChoiceDialog {
         id: coordDialog

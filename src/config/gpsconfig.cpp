@@ -2,6 +2,9 @@
 #include "ui_gpsconfig.h"
 #include "appglobal.h"
 #include "gpsreader.h"
+#include "mice.h"
+#include "configdialog.h"
+#include "operatorconfig.h"
 #include "mainwindow.h"
 #include "nmeaparser.h"
 #include "placelookup.h"
@@ -15,6 +18,12 @@ QString gpsPort;
 int     gpsBaud;
 bool    gpsPlaceLookup;
 int     gpsCoordFormat;
+bool    miceEnabled;
+int     miceSsid;
+int     miceBaud;
+int     miceMessage;
+int     miceSymbolIndex;
+QString micePath;
 
 gpsConfig::gpsConfig(QWidget *parent) : baseConfig(parent), ui(new Ui::gpsConfig)
 {
@@ -24,6 +33,12 @@ gpsConfig::gpsConfig(QWidget *parent) : baseConfig(parent), ui(new Ui::gpsConfig
   connect(ui->portComboBox,SIGNAL(activated(int)),SLOT(slotCheckPort()));   // a port chosen or typed after the box was ticked
   if(ui->portComboBox->lineEdit()!=nullptr) connect(ui->portComboBox->lineEdit(),SIGNAL(editingFinished()),SLOT(slotCheckPort()));
   connect(ui->testPushButton,SIGNAL(clicked()),SLOT(slotTest()));
+  for(int i=0;i<miceSymbolCount;i++)
+    {
+      ui->miceSymbolComboBox->addItem(QString("%1  (%2%3)").arg(tr(miceSymbols[i].name)).arg(QLatin1Char(miceSymbols[i].table)).arg(QLatin1Char(miceSymbols[i].code)));
+    }
+  connect(ui->micePathLineEdit,SIGNAL(editingFinished()),SLOT(slotCheckMicePath()));
+  connect(ui->miceGroupBox,SIGNAL(toggled(bool)),SLOT(slotMiceToggled(bool)));
   if(gpsReaderPtr!=nullptr && gpsReaderPtr->usesLocationService())
     {
       // the phone's own position: there is no port to choose and no baud rate
@@ -58,6 +73,16 @@ void gpsConfig::readSettings()
   gpsPlaceLookup=qSettings.value("placeLookup",false).toBool();   // off: the position leaves the computer
   gpsCoordFormat=qSettings.value("coordinateFormat",COORDDECIMAL).toInt();
   if(gpsCoordFormat!=COORDDEGMIN) gpsCoordFormat=COORDDECIMAL;
+  miceEnabled=qSettings.value("miceEnabled",false).toBool();
+  miceBaud=qSettings.value("miceBaud",1200).toInt();
+  if(miceBaud!=300) miceBaud=1200;
+  miceSsid=qSettings.value("miceSsid",1).toInt();
+  if(miceSsid<0 || miceSsid>15) miceSsid=1;
+  miceMessage=qSettings.value("miceMessage",int(MICE_INSERVICE)).toInt();
+  if(miceMessage<MICE_OFFDUTY || miceMessage>MICE_PRIORITY) miceMessage=MICE_INSERVICE;   // Emergency is never offered
+  miceSymbolIndex=qSettings.value("miceSymbol",0).toInt();
+  if(miceSymbolIndex<0 || miceSymbolIndex>=miceSymbolCount) miceSymbolIndex=0;
+  micePath=qSettings.value("micePath",QString("WIDE1-1,WIDE2-1")).toString();
   qSettings.endGroup();
   setParams();
 }
@@ -93,6 +118,12 @@ void gpsConfig::writeSettings()
   qSettings.setValue("baud",gpsBaud);
   qSettings.setValue("placeLookup",gpsPlaceLookup);
   qSettings.setValue("coordinateFormat",gpsCoordFormat);
+  qSettings.setValue("miceEnabled",miceEnabled);
+  qSettings.setValue("miceBaud",miceBaud);
+  qSettings.setValue("miceSsid",miceSsid);
+  qSettings.setValue("miceMessage",miceMessage);
+  qSettings.setValue("miceSymbol",miceSymbolIndex);
+  qSettings.setValue("micePath",micePath);
   qSettings.endGroup();
 }
 
@@ -103,15 +134,29 @@ void gpsConfig::getParams()
   const int baudCopy=gpsBaud;
   const bool placeCopy=gpsPlaceLookup;
   const int formatCopy=gpsCoordFormat;
+  const bool miceCopy=miceEnabled;
+  const int miceBaudCopy=miceBaud;
+  const int ssidCopy=miceSsid;
+  const int messageCopy=miceMessage;
+  const int symbolCopy=miceSymbolIndex;
+  const QString pathCopy=micePath;
 
   getValue(gpsEnabled,ui->enableCheckBox);
   gpsPort=ui->portComboBox->currentText().trimmed();
   getValue(gpsBaud,ui->baudComboBox);
   getValue(gpsPlaceLookup,ui->placeCheckBox);
   getIndex(gpsCoordFormat,ui->formatComboBox);
+  miceEnabled=ui->miceGroupBox->isChecked();
+  miceBaud=ui->miceBaudComboBox->currentIndex()==1 ? 300 : 1200;
+  miceSsid=ui->miceSsidSpinBox->value();
+  getIndex(miceMessage,ui->miceMessageComboBox);
+  getIndex(miceSymbolIndex,ui->miceSymbolComboBox);
+  if(miceSymbolIndex<0) miceSymbolIndex=0;
+  micePath=ui->micePathLineEdit->text().trimmed().toUpper();
 
   changed=(enabledCopy!=gpsEnabled || portCopy!=gpsPort || baudCopy!=gpsBaud || placeCopy!=gpsPlaceLookup ||
-           formatCopy!=gpsCoordFormat);
+           formatCopy!=gpsCoordFormat || miceCopy!=miceEnabled || miceBaudCopy!=miceBaud || ssidCopy!=miceSsid || messageCopy!=miceMessage ||
+           symbolCopy!=miceSymbolIndex || pathCopy!=micePath);
 }
 
 void gpsConfig::setParams()
@@ -121,7 +166,37 @@ void gpsConfig::setParams()
   setValue(gpsBaud,ui->baudComboBox);
   setValue(gpsPlaceLookup,ui->placeCheckBox);
   setIndex(gpsCoordFormat,ui->formatComboBox);
+  ui->miceGroupBox->setChecked(miceEnabled);
+  ui->miceBaudComboBox->setCurrentIndex(miceBaud==300 ? 1 : 0);
+  ui->miceSsidSpinBox->setValue(miceSsid);
+  setIndex(miceMessage,ui->miceMessageComboBox);
+  setIndex(miceSymbolIndex,ui->miceSymbolComboBox);
+  ui->micePathLineEdit->setText(micePath);
   ui->resultLabel->clear();
+}
+
+// A call sign that cannot go into an APRS packet is told when the option is ticked, not when the first burst is skipped (#84). The call sign
+// is the one on the Operator page as it stands now (it may not have been saved yet), the saved one when that page cannot be found.
+void gpsConfig::slotMiceToggled(bool on)
+{
+  if(!on || !isVisible()) return;   // not while the page is being filled from the settings
+  QString call=myCallsign;
+  if(configDialogPtr!=nullptr)
+    {
+      if(QLineEdit *e=configDialogPtr->findChild<QLineEdit *>("callsignLineEdit")) call=e->text();
+    }
+  const QString problem=miceCallsignProblem(call);
+  if(!problem.isEmpty())
+    QMessageBox::warning(this,"Mic-E position burst",QString("The burst will not be sent: %1.\n\nIt is also skipped when the Lat and Long boxes of the Transmit tab hold no position.").arg(problem));
+}
+
+// a path that cannot be sent is told at once, not when the first burst is skipped
+void gpsConfig::slotCheckMicePath()
+{
+  QList<ax25Address> path;
+  if(ax25ParsePath(ui->micePathLineEdit->text(),path)) return;
+  QMessageBox::warning(this,"Configuration error",tr("The path must be up to 8 call signs of 1 to 6 letters or digits, each with an optional -0 to -15, separated by commas, for example WIDE1-1,WIDE2-1."));
+  ui->micePathLineEdit->setText(QString("WIDE1-1,WIDE2-1"));
 }
 
 void gpsConfig::slotRescanPorts()

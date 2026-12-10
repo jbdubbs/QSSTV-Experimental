@@ -240,6 +240,158 @@
     </layout>
    </item>
    <item>
+    <widget class="QGroupBox" name="miceGroupBox">
+     <property name="toolTip">
+      <string>After the picture and its ID, send the position as a Mic-E APRS packet (1200 baud, for FM)</string>
+     </property>
+     <property name="title">
+      <string>Send a Mic-E position burst at the end of a transmission</string>
+     </property>
+     <property name="checkable">
+      <bool>true</bool>
+     </property>
+     <property name="checked">
+      <bool>false</bool>
+     </property>
+     <layout class="QGridLayout" name="miceLayout">
+      <item row="0" column="0" colspan="4">
+       <widget class="QLabel" name="miceInfoLabel">
+        <property name="text">
+         <string>An APRS packet with your call sign, the Lat and Long of the Transmit tab and a status text, for an APRS receiver on the same channel. It is sent after the FSK ID or CW ID, and not at all without a call sign and a position.</string>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="0">
+       <widget class="QLabel" name="miceSsidLabel">
+        <property name="text">
+         <string>SSID</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="1">
+       <widget class="QSpinBox" name="miceSsidSpinBox">
+        <property name="toolTip">
+         <string>0 to 15, sent as CALL-n</string>
+        </property>
+        <property name="maximum">
+         <number>15</number>
+        </property>
+        <property name="value">
+         <number>1</number>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="2">
+       <widget class="QLabel" name="miceMessageLabel">
+        <property name="text">
+         <string>Message</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="3">
+       <widget class="QComboBox" name="miceMessageComboBox">
+        <property name="toolTip">
+         <string>The Mic-E status the receiving APRS program shows</string>
+        </property>
+        <item>
+         <property name="text">
+          <string>Off Duty</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>En Route</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>In Service</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Returning</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Committed</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Special</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Priority</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item row="2" column="0">
+       <widget class="QLabel" name="miceBaudLabel">
+        <property name="text">
+         <string>Speed</string>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="1" colspan="3">
+       <widget class="QComboBox" name="miceBaudComboBox">
+        <property name="toolTip">
+         <string>1200 for VHF and UHF FM, 300 for HF single sideband</string>
+        </property>
+        <item>
+         <property name="text">
+          <string>1200 baud, VHF / UHF FM (1200 and 2200 Hz)</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>300 baud, HF single sideband (1600 and 1800 Hz)</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item row="3" column="0">
+       <widget class="QLabel" name="miceSymbolLabel">
+        <property name="text">
+         <string>Symbol</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="1">
+       <widget class="QComboBox" name="miceSymbolComboBox">
+        <property name="toolTip">
+         <string>The icon on the APRS map</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="2">
+       <widget class="QLabel" name="micePathLabel">
+        <property name="text">
+         <string>Path</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="3">
+       <widget class="QLineEdit" name="micePathLineEdit">
+        <property name="toolTip">
+         <string>Digipeaters, comma separated (up to 8); empty for none</string>
+        </property>
+        <property name="text">
+         <string>WIDE1-1,WIDE2-1</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
     <spacer name="verticalSpacer">
      <property name="orientation">
       <enum>Qt::Vertical</enum>

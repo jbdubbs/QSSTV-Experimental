@@ -7,6 +7,8 @@
 #include "deviceclocks.h"
 #include "directoriesconfig.h"
 #include "gpsconfig.h"
+#include "mice.h"
+#include "qmlui.h"
 #include "cwconfig.h"
 #include "gpsreader.h"
 #include "waterfallconfig.h"
@@ -688,6 +690,60 @@ int SettingsController::cwTone() const {return ::cwTone;}
 int SettingsController::cwSpeed() const {return ::cwWPM;}
 int SettingsController::wfFontSize() const {return ::wfFontSize;}
 bool SettingsController::wfBold() const {return ::wfBold;}
+
+// ---- Mic-E position burst (#84): the same settings and keys as Configuration > GPS of the desktop
+bool SettingsController::miceOn() const {return ::miceEnabled;}
+void SettingsController::setMiceOn(bool on)
+{
+  ::miceEnabled=on;
+  saveKey("GPS","miceEnabled",on);
+  emit positionChanged();
+  // a call sign that cannot be sent is told now, not when the first burst is skipped (#84); the switch stays on
+  const QString problem=on ? miceCallsignProblem(myCallsign) : QString();
+  if(!problem.isEmpty()) qmlUi::notice(tr("The burst will not be sent: %1").arg(problem));
+}
+int SettingsController::miceBaudIndex() const {return ::miceBaud==300 ? 1 : 0;}
+void SettingsController::setMiceBaudIndex(int i) {::miceBaud=(i==1) ? 300 : 1200; saveKey("GPS","miceBaud",::miceBaud); emit positionChanged();}
+int SettingsController::miceSsidValue() const {return ::miceSsid;}
+void SettingsController::setMiceSsid(int ssid) {::miceSsid=qBound(0,ssid,15); saveKey("GPS","miceSsid",::miceSsid); emit positionChanged();}
+int SettingsController::miceMessageValue() const {return ::miceMessage;}
+void SettingsController::setMiceMessage(int m) {::miceMessage=qBound(int(MICE_OFFDUTY),m,int(MICE_PRIORITY)); saveKey("GPS","miceMessage",::miceMessage); emit positionChanged();}
+int SettingsController::miceSymbolValue() const {return ::miceSymbolIndex;}
+void SettingsController::setMiceSymbol(int s) {::miceSymbolIndex=qBound(0,s,miceSymbolCount-1); saveKey("GPS","miceSymbol",::miceSymbolIndex); emit positionChanged();}
+QString SettingsController::micePathValue() const {return ::micePath;}
+
+// a path that cannot be sent is not taken (the field shows the old one again)
+void SettingsController::setMicePath(const QString &path)
+{
+  QList<ax25Address> parsed;
+  const QString p=path.trimmed().toUpper();
+  if(ax25ParsePath(p,parsed))
+    {
+      ::micePath=p;
+      saveKey("GPS","micePath",::micePath);
+    }
+  emit positionChanged();
+}
+
+QStringList SettingsController::miceMessages() const
+{
+  QStringList l;
+  for(int i=MICE_OFFDUTY;i<=MICE_PRIORITY;i++) l<<miceMessageName(i);
+  return l;
+}
+
+QStringList SettingsController::miceSymbols() const
+{
+  QStringList l;
+  for(int i=0;i<miceSymbolCount;i++) l<<QString("%1  (%2%3)").arg(tr(::miceSymbols[i].name)).arg(QLatin1Char(::miceSymbols[i].table)).arg(QLatin1Char(::miceSymbols[i].code));
+  return l;
+}
+
+QString SettingsController::miceSummary() const
+{
+  if(!::miceEnabled) return tr("Off");
+  return tr("%1-%2, %3, %4 baud").arg(myCallsign.trimmed().toUpper().section('-',0,0).isEmpty() ? QStringLiteral("?") : myCallsign.trimmed().toUpper().section('-',0,0)).arg(::miceSsid).arg(miceMessageName(::miceMessage)).arg(::miceBaud);
+}
 
 void SettingsController::setCwText(const QString &t) {::cwText=t.trimmed(); saveKey("CW","cwtext",::cwText); emit identChanged();}
 void SettingsController::setCwTone(int hz) {::cwTone=qBound(200,hz,2000); saveKey("CW","cwtone",::cwTone); emit identChanged();}

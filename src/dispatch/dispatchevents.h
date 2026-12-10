@@ -455,14 +455,20 @@ class statusBarMsgEvent : public baseEvent
 {
 public:
   /** create event */
-  statusBarMsgEvent(QString t):baseEvent( (QEvent::Type)statusBarMsg ), str(t)
+  statusBarMsgEvent(QString t,int timeoutMs=0,bool notice=false):baseEvent( (QEvent::Type)statusBarMsg ), str(t), timeout(timeoutMs), phoneNotice(notice)
   {
     description="statusBarMsgEvent";
   }
   /** returns info string from the event */
   QString getStr() const { return str; }
+  /** milliseconds the message stays in the status bar, 0: until the next one */
+  int getTimeout() const { return timeout; }
+  /** also a short message on the Qt Quick screens (they have no status bar) */
+  bool isNotice() const { return phoneNotice; }
 private:
   QString str;
+  int timeout;
+  bool phoneNotice;
 };
 
 #endif
