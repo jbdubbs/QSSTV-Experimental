@@ -71,6 +71,7 @@ private slots:
   void slotRenameListing(bool err);
 
 private:
+  QString drmStatusText,drmMicEText;   // what the drm tab shows; the phone has one line for both (#84)
 #ifdef Q_OS_ANDROID
   QString missedSSTVStatus;    // the newest rxSSTVStatus text that came while the app was out of sight
   bool missedStatus=false;

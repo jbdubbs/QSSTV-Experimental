@@ -228,9 +228,17 @@ void dispatcher::customEvent( QEvent * e )
       break;
 
     case rxDRMStatus:
-      rxWidgetPtr->setDRMStatusText(((rxDRMStatusEvent*)e)->getStr());
-      qmlUi::rxStatus(true,((rxDRMStatusEvent*)e)->getStr());
+      drmStatusText=((rxDRMStatusEvent*)e)->getStr();
+      rxWidgetPtr->setDRMStatusText(drmStatusText);
+      if(drmStatusText.isEmpty()) drmMicEText.clear();   // a new file begins: the burst of the last one is over
+      if(drmMicEText.isEmpty()) rxWidgetPtr->setDRMMicEText(QString());
+      qmlUi::rxStatus(true,drmMicEText.isEmpty() ? drmStatusText : drmStatusText+"  |  "+QString(drmMicEText).replace('\n',"  |  "));
+      break;
 
+    case rxDRMMicE:
+      drmMicEText=((rxDRMMicEEvent*)e)->getStr();
+      rxWidgetPtr->setDRMMicEText(drmMicEText);
+      qmlUi::rxStatus(true,drmStatusText+"  |  "+QString(drmMicEText).replace('\n',"  |  "));
       break;
 
     case statusBarMsg:

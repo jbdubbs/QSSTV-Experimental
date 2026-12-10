@@ -52,6 +52,12 @@ public:
     ui->drmStatusLineEdit->clear();
     ui->drmStatusLineEdit->appendPlainText(txt);
   }
+  //! a Mic-E burst heard after a DRM transmission, a line for each part; empty hides it
+  void setDRMMicEText(const QString &txt)
+  {
+    ui->drmMicELabel->setText(txt);
+    ui->drmMicELabel->setVisible(!txt.isEmpty());
+  }
   void setOnlineStatus(bool online, QString info="");
   drmStatusFrame *statusWdg() {return ui->drmStatusWidget;}
   //  int getFilterIndex();

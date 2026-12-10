@@ -310,6 +310,30 @@ int main(int argc,char **argv)
     for(int t=0;t<600000 && !done;t+=100) QTest::qWait(100);
     QObject::disconnect(c);
     check(done,"and ended");
+
+    printf("== receive a DRM transmission with the burst\n");
+    QLabel *micE=rxWidgetPtr->findChild<QLabel *>("drmMicELabel");
+    check(micE!=nullptr && micE->isHidden(),"the Mic-E block of the DRM tab is hidden before a burst");
+    int boxes=0;
+    QTimer closer;   // a message box (a received file) must not stop the run
+    QObject::connect(&closer,&QTimer::timeout,[&]{ if(QWidget *w=QApplication::activeModalWidget()) {boxes++;w->close();} });
+    closer.start(100);
+    fileDecoderPtr->decodeFiles(QStringList()<<scratch+"/drm.wav");
+    QString seen;
+    for(int t=0;t<300000 && fileDecoderPtr->isActive();t+=50)
+      {
+        QTest::qWait(50);
+        if(micE && !micE->isHidden() && !micE->text().isEmpty()) seen=micE->text();
+      }
+    for(int t=0;t<3000;t+=50)
+      {
+        QTest::qWait(50);
+        if(micE && !micE->isHidden() && !micE->text().isEmpty()) seen=micE->text();
+      }
+    const QStringList lines=seen.split('\n');
+    check(lines.size()==4 && lines[0]=="Mic-E W1AW-7" && lines[1]=="En Route" && lines[2]=="33.42733 -112.12900" && lines[3]=="QSSTV-E",
+          "the DRM tab shows the burst, a line for each part: "+lines.join(" / "));
+    rxWidgetPtr->grab().save(qEnvironmentVariable("HOME")+"/receive-drm-mice.png");   // for looking at
   }
 
   printf("\n%d passed, %d failed\n",passed,failed);

@@ -116,7 +116,7 @@ The <em>audio chain</em> options, Noise Blanker, Av. Phase and Filter, work on t
  <code>localhost</code>, port 2333 by default, which logging programs with an ADIF UDP listener can pick up.</dd>
 <dt id="mice">Mic-E burst</dt><dd>A <a href="configuration.html#mice">Mic-E position burst</a> after a picture, sent by this program or by an APRS radio, is decoded. The call sign (without the SSID) goes in the <em>Call</em> box when the FSK ID has not put one there,
  and the status under the settings shows what the packet said, below the sync line, one line for each part: the station with its SSID (<em>Mic-E W1AW-7</em>), the message (<em>En Route</em>), the position (<em>33 25.64N 112 07.74W</em>), the speed and course when there are some, and the text (<em>QSSTV-E</em>). It stays there until the next picture starts. The burst is not logged by itself, press
- <span class="ui">LOG QSO</span> for that. Both speeds, 1200 and 300 baud, are read. Only Mic-E packets are shown, and only in SSTV: a burst after a DRM picture is not decoded.</dd>
+ <span class="ui">LOG QSO</span> for that. Both speeds, 1200 and 300 baud, are read. Only Mic-E packets are shown. After a DRM picture the DRM tab shows the same lines, in a box between the file name and the constellation plots; it goes away when the next file begins. (The Call box and the log are SSTV only: the DRM tab has the sender's call sign from the file itself.)</dd>
 </dl>
 
 <h2 id="noise">Noise reduction (experimental)</h2>

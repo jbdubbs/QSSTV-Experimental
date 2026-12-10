@@ -22,6 +22,7 @@ enum dispatchEventType
   progressTX,
   rxSSTVStatus,     //! shows message in sstv tab
   rxDRMStatus,     //! shows message in drm tab
+  rxDRMMicE,       //!< shows a received Mic-E burst in the drm tab (#84)
   txDRMNotify,  //! shows text in tx notifications box
   txDRMNotifyAppend,
   txPrepareComplete, //!< tx preparations (uploading etc) complete
@@ -118,6 +119,19 @@ public:
     description="rxSSTVStatusEvent";
   }
   /** returns info string from the event */
+  QString getStr() const { return str; }
+private:
+  QString str;
+};
+
+class rxDRMMicEEvent : public baseEvent
+{
+public:
+  rxDRMMicEEvent(QString t):baseEvent( (QEvent::Type)rxDRMMicE ), str(t)
+  {
+    description="rxDRMMicEEvent";
+  }
+  /** the burst in words, a line for each part (micEReceiver::describe) */
   QString getStr() const { return str; }
 private:
   QString str;

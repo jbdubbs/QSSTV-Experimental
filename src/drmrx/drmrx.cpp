@@ -13,6 +13,11 @@ drmRx::drmRx(QObject *parent) : QObject(parent),iqFilter(RXSTRIPE)
 {
   srcDecoder=new sourceDecoder;
   demodulatorPtr=new demodulator;
+  // direct: runs in the thread that receives, which posts it to the window like the other messages of the receiver
+  connect(&micE,&micEReceiver::micEReceived,this,[](QString,QString text)
+    {
+      QApplication::postEvent(dispatcherPtr,new rxDRMMicEEvent(text));   // Qt will delete it when done
+    },Qt::DirectConnection);
 }
 
 drmRx::~drmRx()
@@ -24,6 +29,7 @@ void drmRx::init()
 {
   avgMER=0;
   avgMERAvailable=false;
+  micE.reset();
   n = DRMBUFSIZE;
   /* initialisations */
   demodulatorPtr->init();
@@ -64,6 +70,8 @@ void drmRx::run(DSPFLOAT *dataPtr)
     {
       demodulatorPtr->demodulate(resamp_signal,0);
     }
+  for(int i=0;i<RXSTRIPE;i++) micEBuffer[i]=(float)dataPtr[i];
+  micE.process(micEBuffer,RXSTRIPE);   // the burst after the picture
   iqFilter.process(dataPtr,resamp_signal,RXSTRIPE);
   im=RXSTRIPE;
 

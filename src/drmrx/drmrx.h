@@ -42,6 +42,8 @@ struct drmRxStats
 };
 extern drmRxStats drmStats;
 
+#include "micereceiver.h"
+
 class drmRx : public QObject
 {
   Q_OBJECT
@@ -59,6 +61,8 @@ public slots:
   int n,im;
   float rRation;
   float resamp_signal[2 * DRMBUFSIZE];
+  micEReceiver micE;            //!< a Mic-E burst after the picture (#84), shown in the drm tab
+  float micEBuffer[RXSTRIPE];
   drmHilbertFilter iqFilter;
 };
 
