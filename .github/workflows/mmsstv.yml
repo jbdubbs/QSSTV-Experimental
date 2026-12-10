@@ -1,9 +1,9 @@
 name: MMSSTV template importer
+# Runs only when a release is published (or manually), not on every push.
 on:
-  push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
+  release:
+    types: [published]   # also fires for pre-releases
+  workflow_dispatch:     # manual run from the Actions tab
 permissions:
   contents: read
 jobs:
