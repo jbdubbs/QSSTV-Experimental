@@ -542,7 +542,7 @@ void sstvRx::process()
         {
           {
             QString idle=lastModeLongStr.isEmpty() ? QString("No sync") : QString("No sync (last: ")+lastModeLongStr+")";
-            if(!lastMicEText.isEmpty()) idle+="  |  "+lastMicEText;
+            if(!lastMicEText.isEmpty()) idle+="\n"+lastMicEText;   // under the sync line, a line for each part
             stce= new rxSSTVStatusEvent(idle);
           }
           QApplication::postEvent( dispatcherPtr, stce );  // Qt will delete it when done

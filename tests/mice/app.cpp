@@ -45,7 +45,7 @@ static bool transmit(const QString &wav,const QImage &img)
 }
 
 // decodes a wav file through the receiver of the GUI; says what the Call box and the status line showed on the way
-struct rxResult {QString call,statusWithMicE,lastStatus;};
+struct rxResult {QString call,statusWithMicE,lastStatus;int widthWithMicE=0,widthPlain=0;};
 static rxResult receive(const QString &wav)
 {
   rxResult r;
@@ -56,13 +56,20 @@ static rxResult receive(const QString &wav)
   for(int t=0;t<240000 && fileDecoderPtr->isActive();t+=50)
     {
       QTest::qWait(50);
-      if(status->text().contains("Mic-E")) r.statusWithMicE=status->text();
+      if(status->text().contains("Mic-E"))
+        {
+          if(r.statusWithMicE.isEmpty()) rxWidgetPtr->grab().save(qEnvironmentVariable("HOME")+"/receive-mice.png");   // for looking at
+          r.statusWithMicE=status->text();
+          r.widthWithMicE=std::max(r.widthWithMicE,rxWidgetPtr->minimumSizeHint().width());
+        }
+      else r.widthPlain=std::max(r.widthPlain,rxWidgetPtr->minimumSizeHint().width());
       if(!call->text().isEmpty()) r.call=call->text();
     }
   for(int t=0;t<3000;t+=50)   // the file ends; the receiver goes on listening for a moment
     {
       QTest::qWait(50);
-      if(status->text().contains("Mic-E")) r.statusWithMicE=status->text();
+      if(status->text().contains("Mic-E")) {r.statusWithMicE=status->text();r.widthWithMicE=std::max(r.widthWithMicE,rxWidgetPtr->minimumSizeHint().width());}
+      else r.widthPlain=std::max(r.widthPlain,rxWidgetPtr->minimumSizeHint().width());
       if(!call->text().isEmpty()) r.call=call->text();
     }
   r.lastStatus=status->text();
@@ -254,10 +261,12 @@ int main(int argc,char **argv)
   {
     rxResult r=receive(scratch+"/with.wav");
     check(r.call=="W1AW","the Call box shows the call sign without the SSID: \""+r.call+"\"");
-    check(r.statusWithMicE.contains("Mic-E W1AW-7: En Route") && r.statusWithMicE.contains("QSSTV-E"),"the status line shows the burst: "+r.statusWithMicE);
-    check(r.statusWithMicE.contains("No sync"),"next to the No sync / last: text: "+r.statusWithMicE);
+    const QStringList lines=r.statusWithMicE.split('\n');
+    check(lines.size()==5 && lines[0].startsWith("No sync") && lines[1]=="Mic-E W1AW-7" && lines[2]=="En Route" && lines[3]=="33.42733 -112.12900" && lines[4]=="QSSTV-E",
+          "the burst is under the sync line, a line for each part: "+lines.join(" / "));
+    check(r.widthWithMicE>0 && r.widthWithMicE<=r.widthPlain,QString("and does not make the receive tab wider (%1 px with it, %2 without)").arg(r.widthWithMicE).arg(r.widthPlain));
     r=receive(scratch+"/with300.wav");
-    check(r.call=="W1AW" && r.statusWithMicE.contains("Mic-E W1AW-7: En Route") && r.statusWithMicE.contains("QSSTV-E"),"a 300 baud burst is read as well: "+r.statusWithMicE);
+    check(r.call=="W1AW" && r.statusWithMicE.contains("Mic-E W1AW-7\nEn Route") && r.statusWithMicE.endsWith("QSSTV-E"),"a 300 baud burst is read as well: "+r.statusWithMicE);
     r=receive(scratch+"/off.wav");
     check(r.statusWithMicE.isEmpty(),"a transmission without the burst shows no Mic-E in the status: \""+r.statusWithMicE+"\"");
     check(r.call=="W1AW","(its Call box has the FSK ID: \""+r.call+"\")");

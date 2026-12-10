@@ -19,7 +19,7 @@ public:
   //! one stripe of audio at the sample rate of the SSTV receiver
   void process(const float *audio,int count);
   void reset();
-  //! One line for the status line: "Mic-E W1AW-7: En Route, 33 25.64N 112 07.74W, QSSTV-E"
+  //! The burst in words, one line for each part: "Mic-E W1AW-7", "En Route", "33 25.64N 112 07.74W", the speed and course when there are some, the text
   static QString describe(const miceInfo &m);
 
 signals:

@@ -3,6 +3,7 @@
 #include "gpsconfig.h"
 #include "nmeaparser.h"
 #include "appdefs.h"
+#include <QStringList>
 
 micEReceiver::micEReceiver() : rx1200(SAMPLERATE,1200), rx300(SAMPLERATE,300)
 {
@@ -36,9 +37,12 @@ void micEReceiver::process(const float *audio,int count)
 
 QString micEReceiver::describe(const miceInfo &m)
 {
-  QString s=QString("Mic-E %1: %2, %3 %4").arg(m.source.text(),miceMessageName(m.message,m.customNumber),
-                                                formatCoordinate(m.lat,true,gpsCoordFormat),formatCoordinate(m.lon,false,gpsCoordFormat));
-  if(m.speedKnots>0) s+=QString(", %1 kn %2°").arg(m.speedKnots).arg(m.courseDegrees);
-  if(!m.text.isEmpty()) s+=", "+m.text;
-  return s;
+  // one line for each part, so that the status of the Receive tab does not get wider with them
+  QStringList l;
+  l<<QString("Mic-E %1").arg(m.source.text());
+  l<<miceMessageName(m.message,m.customNumber);
+  l<<QString("%1 %2").arg(formatCoordinate(m.lat,true,gpsCoordFormat),formatCoordinate(m.lon,false,gpsCoordFormat));
+  if(m.speedKnots>0) l<<QString("%1 kn %2°").arg(m.speedKnots).arg(m.courseDegrees);
+  if(!m.text.isEmpty()) l<<m.text;
+  return l.join('\n');
 }

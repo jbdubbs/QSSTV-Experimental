@@ -189,7 +189,7 @@ void dispatcher::customEvent( QEvent * e )
       break;
     case rxSSTVStatus:
       rxWidgetPtr->setSSTVStatusText(((rxSSTVStatusEvent*)e)->getStr());
-      qmlUi::rxStatus(false,((rxSSTVStatusEvent*)e)->getStr());
+      qmlUi::rxStatus(false,QString(((rxSSTVStatusEvent*)e)->getStr()).replace('\n',"  |  "));   // the phone's status is one line
       break;
 
     case startImageRX:
