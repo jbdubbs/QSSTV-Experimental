@@ -293,13 +293,6 @@
        </property>
       </widget>
      </item>
-     <item>
-      <widget class="QCheckBox" name="pttToneCheckBox">
-       <property name="text">
-        <string>PTT tone on other audio channel</string>
-       </property>
-      </widget>
-     </item>
     </layout>
    </item>
    <item>
@@ -347,6 +340,26 @@
       </spacer>
      </item>
     </layout>
+   </item>
+   <item>
+    <widget class="QCheckBox" name="voxCheckBox">
+     <property name="toolTip">
+      <string>Send a leading tone before a transmission so VOX keys the radio</string>
+     </property>
+     <property name="text">
+      <string>VOX</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QCheckBox" name="pttToneCheckBox">
+     <property name="toolTip">
+      <string>A tone in the channel that has no picture audio, for interfaces that take PTT from audio. Not with Send audio to both channels.</string>
+     </property>
+     <property name="text">
+      <string>PTT tone on other audio channel</string>
+     </property>
+    </widget>
    </item>
    <item>
     <spacer name="verticalSpacer">

@@ -50,6 +50,7 @@ bool alsaSelected;
 bool swapChannel;
 bool duplicateChannel;
 bool pttToneOtherChannel;
+bool useVOX;
 QString inputAudioDevice;
 QString outputAudioDevice;
 soundBase::edataSrc soundRoutingInput;
@@ -141,7 +142,8 @@ void soundConfig::showEvent(QShowEvent *e)
 }
 #endif
 
-// Swap and PTT-tone-on-other-channel have no meaning when both channels carry the same audio (issue #88)
+// Swap and PTT-tone-on-other-channel have no meaning when both channels carry the same audio (issue #88). The PTT tone does not depend
+// on VOX: VOX is a leading tone before the picture, the PTT tone is on the other channel for the whole transmission.
 void soundConfig::updateChannelEnables()
 {
   bool dup=ui->duplicateChannelCheckBox->isChecked();
@@ -211,6 +213,7 @@ void soundConfig::readSettings()
   pulseSelected=qSettings.value("pulseSelected",false).toBool();
   swapChannel=qSettings.value("swapChannel",false).toBool();
   pttToneOtherChannel=qSettings.value("pttToneOtherChannel",false).toBool();
+  useVOX=qSettings.value("useVOX",QSettings().value("TX/useVOX",false)).toBool();   // the check box used to be on the Transmit tab
   // Default on, except for existing configs that rely on the PTT tone channel (duplicate overrides it)
   duplicateChannel=qSettings.value("duplicateChannel",!pttToneOtherChannel).toBool();
   soundRoutingInput=  (soundBase::edataSrc)qSettings.value("soundRoutingInput",  0 ).toInt();
@@ -242,6 +245,7 @@ void soundConfig::writeSettings()
   qSettings.setValue("swapChannel",swapChannel);
   qSettings.setValue("duplicateChannel",duplicateChannel);
   qSettings.setValue("pttToneOtherChannel",pttToneOtherChannel);
+  qSettings.setValue("useVOX",useVOX);
   qSettings.setValue ("soundRoutingInput", soundRoutingInput );
   qSettings.setValue ("soundRoutingOutput",soundRoutingOutput );
   qSettings.setValue ("recordingSize",recordingSize );
@@ -262,6 +266,7 @@ void soundConfig::setParams()
   setValue(swapChannel,ui->swapChannelCheckBox);
   setValue(duplicateChannel,ui->duplicateChannelCheckBox);
   setValue(pttToneOtherChannel,ui->pttToneCheckBox);
+  setValue(useVOX,ui->voxCheckBox);
   updateChannelEnables();
   if(soundRoutingInput==soundBase::SNDINCARD) ui->inFromCard->setChecked(true);
   else if (soundRoutingInput==soundBase::SNDINFROMFILE) ui->inFromFile->setChecked(true);
@@ -303,6 +308,7 @@ void soundConfig::getParams()
   getValue(swapChannel,ui->swapChannelCheckBox);
   getValue(duplicateChannel,ui->duplicateChannelCheckBox);
   getValue(pttToneOtherChannel,ui->pttToneCheckBox);
+  getValue(useVOX,ui->voxCheckBox);
 
   if (ui->inFromCard->isChecked()) soundRoutingInput=soundBase::SNDINCARD;
   else if(ui->inFromFile->isChecked()) soundRoutingInput=soundBase::SNDINFROMFILE;

@@ -12,6 +12,7 @@ extern bool alsaSelected;
 extern bool swapChannel;
 extern bool duplicateChannel;
 extern bool pttToneOtherChannel;
+extern bool useVOX;   //!< send a leading tone before a transmission, so that a VOX keyed transmitter is on when the picture starts
 extern QString inputAudioDevice;
 extern QString outputAudioDevice;
 extern soundBase::edataSrc soundRoutingInput;

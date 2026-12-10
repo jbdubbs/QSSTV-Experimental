@@ -127,7 +127,6 @@ txWidget::txWidget(QWidget *parent) :  QWidget(parent), ui(new Ui::txWidget)
 #endif
   connect(ui->templateCheckBox,SIGNAL(toggled(bool)),SLOT(slotGetParams()));
   connect(ui->refreshPushButton,SIGNAL(clicked()),SLOT(slotGetParams()));
-  connect(ui->voxCheckBox,SIGNAL(toggled(bool)),SLOT(slotGetTXParams()));
   connect(ui->toCallLineEdit,SIGNAL(editingFinished ()),SLOT(slotGetParams()));
   connect(ui->operatorLineEdit,SIGNAL(editingFinished ()),SLOT(slotGetParams()));
   connect(ui->rsvLineEdit,SIGNAL(editingFinished ()),SLOT(slotGetParams()));
@@ -288,7 +287,6 @@ void txWidget::readSettings()
   templateName=qSettings.value("templateName").toString();   // an older file has only the index
   useTemplate=qSettings.value("useTemplate",false).toBool();
 
-  useVOX=qSettings.value("useVOX",false).toBool();
   useHybrid=qSettings.value("useHybrid",false).toBool();
   qualityStep=drmClampStep(qSettings.value("drmQuality",DRMQUALITYDEFAULT).toInt());
   scaleIndex=qBound(0,qSettings.value("drmScale",DRMSCALEAUTO).toInt(),drmScaleCount()-1);
@@ -329,7 +327,6 @@ void txWidget::saveSettings()
   qSettings.setValue( "templateIndex", qMax(0,templateIndex));   // -1 while the list is empty
   qSettings.setValue( "templateName", templateName);
   qSettings.setValue( "useTemplate", useTemplate);
-  qSettings.setValue( "useVOX", useVOX);
   qSettings.setValue( "useHybrid", useHybrid);
   qSettings.setValue("drmBandWith",drmParams.bandwith);
   qSettings.setValue("drmInterLeaver",drmParams.interleaver);
@@ -371,7 +368,6 @@ void txWidget::slotGetTXParams()
   int temp=0;
   getIndex(temp,ui->sstvModeComboBox);
   sstvModeIndexTx=txModeList[temp];
-  getValue(useVOX,ui->voxCheckBox);
   getIndex(drmParams.bandwith,ui->drmTxBandwidthComboBox);
   getIndex(drmParams.interleaver,ui->drmTxInterleaveComboBox);
   getIndex(drmParams.protection,ui->drmTxProtectionComboBox);
@@ -426,11 +422,6 @@ void txWidget::setParams()
   setValue(useTemplate,ui->templateCheckBox);
   ui->templateCheckBox->blockSignals(false);
   ui->templatesComboBox->blockSignals(false);
-  {
-    // a box that toggles reads all the others back (slotGetTXParams): the DRM options, not shown yet, would be lost
-    QSignalBlocker voxBlocker(ui->voxCheckBox);
-    setValue(useVOX,ui->voxCheckBox);
-  }
   setValue(useHybrid,ui->hybridCheckBox);
   setValue(imageViewerPtr->latitude,ui->latLineEdit);
   setValue(imageViewerPtr->longitude,ui->lonLineEdit);
@@ -941,7 +932,6 @@ void txWidget::enableButtons(bool enable)
   ui->sstvResizeComboBox->setEnabled(enable);
   ui->drmResizeComboBox->setEnabled(enable && !drmSingleImage);
   ui->drmGridComboBox->setEnabled(enable);
-  ui->voxCheckBox->setEnabled(enable);
   ui->templateCheckBox->setEnabled(enable);
   ui->templatesComboBox->setEnabled(enable);
   ui->refreshPushButton->setEnabled(enable);

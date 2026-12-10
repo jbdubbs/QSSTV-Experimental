@@ -81,7 +81,7 @@ public:
   imageViewer *getImageViewerPtr(){ return imageViewerPtr;}
   //! The position the picture that is sent was drawn with (imageViewer::renderedPosition()): what the Mic-E burst at the end reports
   bool renderedPosition(double &lat,double &lon) const {return imageViewerPtr->renderedPosition(lat,lon);}
-  //! Configuration > ID was closed with OK: CW and the FSK ID change how long a transmission takes
+  //! Configuration was closed with OK: CW, the FSK ID and VOX (the leading tone) change how long a transmission takes
   void idSettingsChanged() {updateTxTime();}
   QString getPreviewFilename();
   void txTestPattern(etpSelect sel);

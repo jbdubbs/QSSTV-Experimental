@@ -53,7 +53,6 @@ QMutex txMutex;
 
 int templateIndex;
 bool useTemplate;
-bool useVOX;
 
 const QString txStateStr[txFunctions::TXTEST+1]=
 {
