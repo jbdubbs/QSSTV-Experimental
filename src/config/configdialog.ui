@@ -186,7 +186,7 @@
      </widget>
      <widget class="QWidget" name="cwTab">
       <attribute name="title">
-       <string>CW</string>
+       <string>ID</string>
       </attribute>
       <layout class="QVBoxLayout" name="verticalLayout_7">
        <property name="spacing">

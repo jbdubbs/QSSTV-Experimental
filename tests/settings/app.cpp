@@ -132,7 +132,7 @@ int main(int argc, char **argv)
   QComboBox *mode = txBox("sstvModeComboBox"), *framing = txBox("sstvResizeComboBox"), *drmFraming = txBox("drmResizeComboBox");
   QComboBox *grid = txBox("sstvGridComboBox"), *drmGrid = txBox("drmGridComboBox"), *profile = txBox("drmProfileComboBox");
   QComboBox *qam = txBox("drmTxQAMComboBox"), *bandwidth = txBox("drmTxBandwidthComboBox"), *encoding = txBox("drmEncodingComboBox");
-  QCheckBox *vox = txCheck("voxCheckBox"), *cw = txCheck("cwCheckBox"), *hybrid = txCheck("hybridCheckBox"), *useTemplate = txCheck("templateCheckBox");
+  QCheckBox *vox = txCheck("voxCheckBox"), *hybrid = txCheck("hybridCheckBox"), *useTemplate = txCheck("templateCheckBox");
   QTabWidget *txTabs = txw->findChild<QTabWidget *>("settingsTableWidget");
   QLineEdit *toCall = txLine("toCallLineEdit"), *op = txLine("operatorLineEdit"), *rsv = txLine("rsvLineEdit");
   QLineEdit *lat = txLine("latLineEdit"), *lon = txLine("lonLineEdit"), *place = txLine("placeLineEdit");
@@ -164,12 +164,12 @@ int main(int argc, char **argv)
   }
 
   printf("== the tabs\n");
-  check(mode && framing && drmFraming && grid && drmGrid && profile && qam && bandwidth && encoding && vox && cw && hybrid && useTemplate && txTabs,
+  check(mode && framing && drmFraming && grid && drmGrid && profile && qam && bandwidth && encoding && vox && hybrid && useTemplate && txTabs,
         "the Transmit tab has the boxes");
   check(toCall && op && rsv && lat && lon && place && cx && cy && cz, "and the boxes of one QSO");
   check(rxMode && sensitivity && rxFormat && autoSave && autoSlant && cleanCopy && complete, "the Receive tab has the boxes");
   check(interleave && protection && robMode && reedSolomon && templates, "the DRM tab has the other option boxes and the template box");
-  if (!(mode && framing && drmFraming && grid && drmGrid && profile && qam && bandwidth && encoding && vox && cw && hybrid && useTemplate && txTabs
+  if (!(mode && framing && drmFraming && grid && drmGrid && profile && qam && bandwidth && encoding && vox && hybrid && useTemplate && txTabs
         && toCall && op && rsv && lat && lon && place && cx && cy && cz && rxMode && sensitivity && rxFormat && autoSave && autoSlant && cleanCopy && complete && qualitySlider && scaleBox
         && interleave && protection && robMode && reedSolomon && templates))
     finish();
@@ -192,7 +192,6 @@ int main(int argc, char **argv)
       pick(framing, 2);   // Fit
       pick(grid, 3);      // Grid 2x2
       vox->setChecked(true);
-      cw->setChecked(true);
       hybrid->setChecked(true);
       useTemplate->setChecked(true);
       txTabs->setCurrentIndex(TRXDRM);
@@ -271,7 +270,7 @@ int main(int argc, char **argv)
       check(qs.value("TX/templateName").toString() == "c", QString("the template, by its name (%1)").arg(qs.value("TX/templateName").toString()));
       check(qs.value("TX/drmImageEncoding").toInt() == encodingPick && qs.value("TX/drmQuality").toInt() == 15 && qs.value("TX/drmScale").toInt() == 3,
             QString("the DRM encoding, quality and resolution (%1 / %2, %3 / 15, %4 / 3)").arg(qs.value("TX/drmImageEncoding").toInt()).arg(encodingPick).arg(qs.value("TX/drmQuality").toInt()).arg(qs.value("TX/drmScale").toInt()));
-      check(qs.value("TX/useVOX").toBool() && qs.value("TX/useCW").toBool() && qs.value("TX/useHybrid").toBool() && qs.value("TX/useTemplate").toBool(), "VOX, CW, Hybrid and Template");
+      check(qs.value("TX/useVOX").toBool() && qs.value("TX/useHybrid").toBool() && qs.value("TX/useTemplate").toBool(), "VOX, Hybrid and Template");
       check(qs.value("MAIN/transmissionModeIndex").toInt() == TRXDRM, "the SSTV / DRM tab");
       check(qs.value("RX/sensitivity").toInt() == 3 && !qs.value("RX/autoSave").toBool() && qs.value("RX/autoSlantAdjust").toBool(), "the receiver: sensitivity, auto save, auto slant");
       check(qs.value("RX/autoCleanCopy").toBool(), "the receiver: also save a cleaned copy");
@@ -290,7 +289,7 @@ int main(int argc, char **argv)
   check(sstvModeIndexTx == kMode && mode->currentIndex() == kMode, QString("the SSTV mode is back (%1)").arg(mode->currentText()));
   check(framing->currentIndex() == 2 && drmFraming->currentIndex() == 2 && tx->fitMode() == 2, "the framing, in both boxes and in the picture");
   check(grid->currentIndex() == 3 && txw->gridLayout == 3, "the grid");
-  check(vox->isChecked() && cw->isChecked() && hybrid->isChecked() && useTemplate->isChecked(), "VOX, CW, Hybrid and Template");
+  check(vox->isChecked() && hybrid->isChecked() && useTemplate->isChecked(), "VOX, Hybrid and Template");
   check(txTabs->currentIndex() == TRXDRM && transmissionModeIndex == TRXDRM, "the DRM tab");
   check(profile->currentIndex() == 1, "the DRM profile");
   if (gonePhase)

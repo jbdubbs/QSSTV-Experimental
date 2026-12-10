@@ -12,6 +12,7 @@
 extern int templateIndex;
 extern bool useTemplate;
 extern bool useCW;
+extern bool useFSKID;
 extern bool useVOX;
 
 class sstvTx;

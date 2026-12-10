@@ -6,7 +6,8 @@
 extern QString cwText;
 extern int cwTone;
 extern int cwWPM;
-//extern bool enableCW;
+extern bool useCW;      //!< send the CW identification at the end of a transmission
+extern bool useFSKID;   //!< send the FSK ID (the call sign) after an SSTV picture
 
 
 namespace Ui {
@@ -25,6 +26,9 @@ public:
   void getParams();
   void setParams();
   
+private slots:
+  void slotCwToggled(bool on);
+
 private:
   Ui::cwConfig *ui;
 };

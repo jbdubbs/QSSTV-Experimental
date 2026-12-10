@@ -966,6 +966,7 @@ void mainWindow::slotConfigure()
       dispatcherPtr->init();
       txWidgetPtr->positionFormatChanged();
       txWidgetPtr->gpsSettingsChanged();   // the GPS may have been enabled or disabled, or another port or baud rate chosen
+      txWidgetPtr->idSettingsChanged();
     }
 }
 

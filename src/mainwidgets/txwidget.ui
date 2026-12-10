@@ -1041,19 +1041,6 @@
          </property>
         </widget>
        </item>
-       <item row="0" column="1">
-        <widget class="QCheckBox" name="cwCheckBox">
-         <property name="toolTip">
-          <string>Send CW at the end (Configuration &gt; CW)</string>
-         </property>
-         <property name="statusTip">
-          <string>Send CW at the end (Configuration &gt; CW)</string>
-         </property>
-         <property name="text">
-          <string>CW (config &gt; CW)</string>
-         </property>
-        </widget>
-       </item>
        <item row="1" column="0">
         <widget class="QCheckBox" name="templateCheckBox">
          <property name="toolTip">

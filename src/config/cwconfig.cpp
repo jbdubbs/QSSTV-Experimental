@@ -25,11 +25,21 @@
 QString cwText;
 int cwTone;
 int cwWPM;
-//bool enableCW;
+bool useCW;
+bool useFSKID;
 
 cwConfig::cwConfig(QWidget *parent) :  baseConfig(parent), ui(new Ui::cwConfig)
 {
   ui->setupUi(this);
+  connect(ui->cwEnableCheckBox,&QCheckBox::toggled,this,&cwConfig::slotCwToggled);
+}
+
+// without CW its options have nothing to do
+void cwConfig::slotCwToggled(bool on)
+{
+  for(QWidget *w:{static_cast<QWidget *>(ui->wpmLabel),static_cast<QWidget *>(ui->cwWPMSpinBox),static_cast<QWidget *>(ui->textToSendLabel),
+                  static_cast<QWidget *>(ui->cwTextLineEdit),static_cast<QWidget *>(ui->toneLabel),static_cast<QWidget *>(ui->cwToneSpinBox)})
+    w->setEnabled(on);
 }
 
 cwConfig::~cwConfig()
@@ -44,7 +54,10 @@ void cwConfig::readSettings()
   cwText=qSettings.value("cwtext","").toString();
   cwTone=qSettings.value("cwtone",800).toInt();
   cwWPM=qSettings.value("cwWPM",12).toInt();
-//  enableCW=qSettings.value("enableCW",false).toBool();
+  // the check boxes used to be on the Transmit tab (TX/useCW), and the FSK ID went out whenever CW was off
+  const QVariant oldCw=QSettings().value("TX/useCW",false);
+  useCW=qSettings.value("useCW",oldCw).toBool();
+  useFSKID=qSettings.value("useFSKID",!useCW).toBool();
   qSettings.endGroup();
   setParams();
 }
@@ -58,7 +71,8 @@ void cwConfig::writeSettings()
   qSettings.setValue("cwtext",cwText);
   qSettings.setValue("cwtone",cwTone);
   qSettings.setValue("cwWPM",cwWPM);
-//  qSettings.setValue("enableCW",enableCW);
+  qSettings.setValue("useCW",useCW);
+  qSettings.setValue("useFSKID",useFSKID);
   qSettings.endGroup();
 }
 
@@ -67,14 +81,18 @@ void cwConfig::getParams()
   QString cwTextCopy=cwText;
   int cwToneCopy=cwTone;
   int cwWPMCopy=cwWPM;
+  const bool useCWCopy=useCW,useFSKIDCopy=useFSKID;
   getValue(cwText,ui->cwTextLineEdit);
   getValue(cwTone,ui->cwToneSpinBox);
   getValue(cwWPM,ui->cwWPMSpinBox);
-//  getValue(enableCW,ui->enableCWCheckBox);
+  getValue(useCW,ui->cwEnableCheckBox);
+  getValue(useFSKID,ui->fskIdCheckBox);
   changed=false;
   if(cwTextCopy!=cwText
      || cwToneCopy!=cwTone
-     || cwWPMCopy!=cwWPM)
+     || cwWPMCopy!=cwWPM
+     || useCWCopy!=useCW
+     || useFSKIDCopy!=useFSKID)
     changed=true;
 }
 
@@ -83,6 +101,8 @@ void cwConfig::setParams()
   setValue(cwText,ui->cwTextLineEdit);
   setValue(cwTone,ui->cwToneSpinBox);
   setValue(cwWPM,ui->cwWPMSpinBox);
-//  setValue(enableCW,ui->enableCWCheckBox);
+  setValue(useCW,ui->cwEnableCheckBox);
+  setValue(useFSKID,ui->fskIdCheckBox);
+  slotCwToggled(useCW);   // (setValue does not toggle when the box already has the value)
 
 }

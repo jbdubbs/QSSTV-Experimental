@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>482</width>
-    <height>182</height>
+    <height>200</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -17,6 +17,16 @@
    <property name="spacing">
     <number>1</number>
    </property>
+   <item>
+    <widget class="QCheckBox" name="cwEnableCheckBox">
+     <property name="toolTip">
+      <string>Send the CW identification at the end of a transmission (SSTV and DRM)</string>
+     </property>
+     <property name="text">
+      <string>CW</string>
+     </property>
+    </widget>
+   </item>
    <item>
     <layout class="QHBoxLayout" name="_3">
      <property name="spacing">
@@ -219,6 +229,16 @@
       </spacer>
      </item>
     </layout>
+   </item>
+   <item>
+    <widget class="QCheckBox" name="fskIdCheckBox">
+     <property name="toolTip">
+      <string>Send your call sign as an FSK ID after an SSTV picture</string>
+     </property>
+     <property name="text">
+      <string>FSK ID (SSTV)</string>
+     </property>
+    </widget>
    </item>
    <item>
     <spacer name="spacer">

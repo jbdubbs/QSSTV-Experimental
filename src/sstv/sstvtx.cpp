@@ -231,7 +231,8 @@ double sstvTx::calcTxTime(int overheadTime)
   tim+=txSSTVParam.imageTime;
   if(txLeadingSync(txSSTVParam.mode)) tim+=txSSTVParam.synct;   // the sync pulse of the first line
 
-//  if(enableCW)
+  const bool fskId=useFSKID && !myCallsign.isEmpty();
+  if(fskId) tim+=FSKIDTime();
   if(useCW)
   {
     tim+=0.5 ;//CW silence gap
@@ -239,11 +240,7 @@ double sstvTx::calcTxTime(int overheadTime)
     tim+=getCWDuration();
     tim+=0.3; // trailer;
   }
-  else
-  {
-    tim+=FSKIDTime();
-  }
-  if(useCW || myCallsign.isEmpty())
+  if(!fskId)
   {
     double lt=(txSSTVParam.numberOfDataLines>0)?txSSTVParam.imageTime/txSSTVParam.numberOfDataLines:0.1;
     tim+=useVOX?std::min(lt,0.5):std::min(lt,0.5)+0.4; // postamble

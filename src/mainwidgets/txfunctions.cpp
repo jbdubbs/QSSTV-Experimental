@@ -53,7 +53,6 @@ QMutex txMutex;
 
 int templateIndex;
 bool useTemplate;
-bool useCW;
 bool useVOX;
 
 const QString txStateStr[txFunctions::TXTEST+1]=
@@ -282,23 +281,28 @@ void txFunctions::run()
             }
           break;
         case TXSSTVPOST:
-          addToLog("Entered TXSSTVPOST ",LOGTXFUNC);
-          if (useCW || myCallsign.isEmpty())
-            {
-              sendPostamble();
-            }
-          if (useCW)
-            {
-              sendCW();
-            }
-          else
-            {
-              sendFSKID();
-            }
-          sendMicE();
-          waitEnd();
-          switchTxState(TXRESTART);
-          break;
+          {
+            addToLog("Entered TXSSTVPOST ",LOGTXFUNC);
+            // The FSK ID has a lead-in of its own that ends the picture; without it the usual closing tones are sent. With both IDs
+            // the FSK ID comes first (receivers read it right behind the picture) and the CW follows.
+            const bool fskId=useFSKID && !myCallsign.isEmpty();
+            if (!fskId)
+              {
+                sendPostamble();
+              }
+            if (fskId)
+              {
+                sendFSKID();
+              }
+            if (useCW)
+              {
+                sendCW();
+              }
+            sendMicE();
+            waitEnd();
+            switchTxState(TXRESTART);
+            break;
+          }
         case TXRESTART:
           switchTxState(TXIDLE);
           break;
