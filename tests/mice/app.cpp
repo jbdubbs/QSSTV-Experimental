@@ -331,12 +331,12 @@ int main(int argc,char **argv)
       extViewer v;
       v.setup(pic);
       QLineEdit *name=v.findChild<QLineEdit *>("lineEdit");
-      QLabel *pos=v.findChild<QLabel *>("positionLabel");
+      QLineEdit *pos=v.findChild<QLineEdit *>("positionEdit");
       check(name && name->text().startsWith(QFileInfo(pic).fileName()+" ") && name->text().contains("x"),"the viewer has the name and the size: "+(name?name->text():QString()));
       check(pos && !pos->isHidden() && pos->text().contains("W1AW-7") && pos->text().contains("33.42733"),"and the position under them: "+(pos?pos->text():QString()));
       v.show();
       wait(100);
-      check(pos && name && pos->geometry().top()>=name->geometry().bottom(),"under, not beside");
+      check(pos && name && pos->geometry().top()>=name->geometry().bottom() && pos->height()==name->height() && pos->isReadOnly(),"under, not beside, a box like the name's (same height, read only)");
       v.grab().save(qEnvironmentVariable("HOME")+"/viewer-position.png");   // for looking at
     }
 
@@ -350,7 +350,7 @@ int main(int argc,char **argv)
     {
       extViewer v;
       v.setup(dir+"/"+p.last());
-      QLabel *pos=v.findChild<QLabel *>("positionLabel");
+      QLineEdit *pos=v.findChild<QLineEdit *>("positionEdit");
       check(pos && pos->isHidden(),"its viewer has no position line");
     }
 
