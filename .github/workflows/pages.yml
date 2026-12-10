@@ -26,5 +26,8 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: documentation/userguide
+      # deploy-pages sometimes asks for the artifact before GitHub lists it ("Found 0 artifact(s)"); a short wait avoids that race
+      - name: Wait for the artifact to be listed
+        run: sleep 10
       - id: deployment
         uses: actions/deploy-pages@v4
