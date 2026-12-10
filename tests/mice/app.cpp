@@ -119,6 +119,26 @@ int main(int argc,char **argv)
     check(!box->isChecked() && ssid->value()==1 && msg->currentIndex()==2 && path->text()=="WIDE1-1,WIDE2-1","defaults: off, SSID 1, In Service, WIDE1-1,WIDE2-1");
     box->setChecked(true);
     cfg->findChild<QCheckBox *>("enableCheckBox")->setChecked(true);
+    // at the size the dialog opens with, the page has the room it needs (the Mic-E group was squeezed once the texts were long)
+    if(QTabWidget *tabs=configDialogPtr->findChild<QTabWidget *>())
+      {
+        for(QWidget *pg=cfg;pg;pg=pg->parentWidget()) if(tabs->indexOf(pg)>=0) {tabs->setCurrentWidget(pg);break;}
+        configDialogPtr->show();
+        QTest::qWait(300);
+        // what the layout needs at the width the page has (a wrapped label needs more height the narrower it is)
+        auto needed=[&]{return cfg->layout()->totalHeightForWidth(cfg->width());};
+        QLabel *info=cfg->findChild<QLabel *>("infoLabel");
+        const QString keepInfo=info->text();
+        info->setText("Reads the position of the station from a GPS receiver that sends NMEA sentences over a serial port. The position goes into the Lat and Long fields of the Transmit tab and into the %a and %b template macros. The city and state (%g) can be looked up from it.");
+        QTest::qWait(100);
+        const int oldNeed=needed();
+        info->setText(keepInfo);
+        QTest::qWait(100);
+        const int have=cfg->height(),need=needed();
+        printf("  (the GPS page has %d pixels at the default size of the dialog %dx%d; it needs %d, with the first texts it needed %d)\n",have,configDialogPtr->width(),configDialogPtr->height(),need,oldNeed);
+        check(have>=need,"the GPS page is not squeezed at the default size of the dialog");
+        configDialogPtr->hide();
+      }
     // the whole Configuration dialog on the GPS tab, for the User's Guide
     if(QTabWidget *tabs=configDialogPtr->findChild<QTabWidget *>())
       {

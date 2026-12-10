@@ -144,7 +144,7 @@ With no connection the <em>Place</em> box keeps its text. A place longer than 25
 but has no fix yet, for example indoors, is reported as such. On Linux your user must be allowed to read the serial port (usually the <code>dialout</code> group).</p>
 
 <h3 id="mice">Mic-E position burst</h3>
-<p><strong>Send a Mic-E position burst at the end of a transmission</strong> follows a picture with a short <a href="https://en.wikipedia.org/wiki/Automatic_Packet_Reporting_System">APRS</a> packet, about a second of 1200 baud tones,
+<p><strong>Send a Mic-E position burst (APRS) at the end of a transmission</strong> follows a picture with a short <a href="https://en.wikipedia.org/wiki/Automatic_Packet_Reporting_System">APRS</a> packet, about a second of 1200 baud tones,
 that carries your call sign, your position and a status. An APRS receiver on the same channel (a radio with APRS, or a TNC and a map program) puts a marker for the station on its map, so the picture can be shown next to where it was sent from.
 The format is Mic-E, the compact position packet of Kenwood and Yaesu APRS radios. It comes in two speeds: 1200 baud for a VHF or UHF FM channel, the speed of APRS radios, and 300 baud for HF single sideband, the speed of HF APRS.</p>
 <p>The burst is sent after the picture and after its FSK ID or CW ID (they work as before), for an SSTV picture and for a picture or file sent with DRM. It is not sent after a test tone, a CW or waterfall ID on its own, or the DRM fixed and BSR frames. Nothing is sent, and the status bar says why at the end of the transmission (on Android a short message does), when the call sign of
