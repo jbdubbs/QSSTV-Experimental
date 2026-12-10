@@ -1353,6 +1353,22 @@ int main(int argc, char **argv)
     check(result->text().contains("different from the CAT serial port"), "Test says that the port belongs to CAT: " + result->text());
     check(boxes == 0, "(and does so without a message box)");
 
+    // The program quits with the GPS being followed: the port must be closed by then. A port that is still open when the process ends is
+    // left in the exclusive state that Qt puts it in (it clears that when it closes the port), and a pseudo terminal, which is not reset
+    // when the last program lets go of it, stays "Device or resource busy" for good (the fake GPS of tools/fake-gps.py, a socat pair ...).
+    auto canOpen = [&] {
+      const int fd = ::open(slave.toLocal8Bit().constData(), O_RDONLY | O_NOCTTY | O_NONBLOCK);
+      if (fd >= 0) ::close(fd);
+      return fd >= 0;
+    };
+    check(canOpen(), "(the port can be opened before the quit)");
+    gpsEnabled = true;
+    gpsPort = slave;
+    gpsBaud = 4800;
+    check(gpsReaderPtr->startTracking(), "the receiver is followed when the program quits");
+    QTest::qWait(500);
+    check(!canOpen(), "(and the program has the port: it is exclusive)");
+
     confirmClose = false;
     boxes = 0;
     lastBox.clear();
@@ -1361,6 +1377,7 @@ int main(int argc, char **argv)
     check(!gpsEnabled, "and leaves the GPS disabled, as it cannot work on that port");
     QSettings qs;
     check(!qs.value("GPS/enabled").toBool(), "which is what is saved");
+    check(canOpen(), "the port is closed again after the quit (not left exclusive for good)");
   }
 
   QObject::disconnect(positionConn);   // the lambda refers to a variable of main

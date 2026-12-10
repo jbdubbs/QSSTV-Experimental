@@ -935,6 +935,11 @@ void mainWindow::shutdown(bool interactive)
   txWidgetPtr->functionsPtr()->stopThread();
   if(soundIOPtr) soundIOPtr->stopSoundThread();
   if(interactive) writeSettings();
+  // The GPS port is closed here, not left to the end of the process: Qt marks a serial port exclusive when it opens it and clears the
+  // mark when it closes it. A port that is still open when the process ends keeps the mark, and a pseudo terminal (a fake GPS, a socat
+  // pair) stays "Device or resource busy" for every program until its other end is made again. (The GPS button is not changed: it is
+  // remembered by writeSettings() above and follows the GPS again at the next start.)
+  if(gpsReaderPtr) gpsReaderPtr->stopTracking();
 }
 
 void  mainWindow::closeEvent ( QCloseEvent *e )
