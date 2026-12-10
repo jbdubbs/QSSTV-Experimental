@@ -16,7 +16,7 @@ foreach(name editordocument editorcommands editorcanvas editoricons gradientedit
   list(APPEND EDITOR_SOURCES ${SRC}/editor/${name}.cpp)
 endforeach()
 add_library(mmsstv_editor STATIC ${TEMPLATE_SOURCES} ${EDITOR_SOURCES})
-target_include_directories(mmsstv_editor PUBLIC ${SRC}/template ${SRC}/editor ${SRC}/utils)
+target_include_directories(mmsstv_editor PUBLIC ${SRC} ${SRC}/template ${SRC}/editor ${SRC}/utils)
 target_link_libraries(mmsstv_editor PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Svg)
 add_executable(mmsstv_import_test test.cpp ${SRC}/editor/editor.qrc)
 target_link_libraries(mmsstv_import_test PRIVATE mmsstv_editor)
