@@ -5,6 +5,7 @@
 #include <QtTest>
 #include <QtWidgets>
 #include <cstdio>
+#include <functional>
 #include <cstdlib>
 #include "appglobal.h"
 #include "configparams.h"
@@ -32,13 +33,14 @@ static void check(bool ok,const QString &what)
 }
 
 // one transmission into a wav file; false when it did not finish
-static bool transmit(const QString &wav,const QImage &img)
+static bool transmit(const QString &wav,const QImage &img,std::function<void()> afterStart=nullptr)
 {
   bool done=false;
   QMetaObject::Connection c=QObject::connect(txWidgetPtr,&txWidget::calibrationTxFinished,[&done]{done=true;});
   soundBase::txFileName=wav;
   QFile::remove(wav);
   if(!txWidgetPtr->sendCalibrationImage(esstvMode(M2),img)) {QObject::disconnect(c);return false;}
+  if(afterStart) afterStart();   // the GUI thread, while the picture is still being prepared
   for(int t=0;t<300000 && !done;t+=100) QTest::qWait(100);
   QObject::disconnect(c);
   return done;
@@ -219,6 +221,24 @@ int main(int argc,char **argv)
   lon->setText("112 07.74W");
   txWidgetPtr->slotGetParams();
   check(transmit(scratch+"/with.wav",img),"the picture was sent");
+
+  printf("== the position moves while the picture is being prepared\n");
+  {
+    // The picture takes its position when it is prepared (the template is rendered then); the burst must carry that one, not the one
+    // of a moment later when the transmission starts. A GPS update comes in between (the boxes change, the picture is not drawn again
+    // while the transmitter is busy).
+    lat->setText("33 25.64N");
+    lon->setText("112 07.74W");
+    txWidgetPtr->slotGetParams();
+    check(transmit(scratch+"/moved.wav",img,[&]{
+      lat->setText("47 36.37N");
+      lon->setText("122 19.93W");
+      txWidgetPtr->slotGetParams();
+    }),"the picture was sent");
+    lat->setText("33 25.64N");
+    lon->setText("112 07.74W");
+    txWidgetPtr->slotGetParams();
+  }
 
   printf("== transmit at 300 baud\n");
   miceBaud=300;

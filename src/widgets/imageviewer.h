@@ -140,12 +140,19 @@ public:
   QString comment2;
   QString comment3;
   QString latitude;       // signed decimal degrees as shown on the TX tab (%a), empty when not set
+  /*!
+    The position the picture that is sent was drawn with, the one of the last applyTemplate() (the transmitters send what that made):
+    false when it had none or it is not a position. The Mic-E burst after the picture reports it, so that both say the same place
+    however long the picture takes to prepare and however the boxes follow the GPS in the meantime.
+  */
+  bool renderedPosition(double &lat,double &lon) const;
   QString longitude;      // %b
   QString place;          // city and state as shown on the TX tab (%g)
   bool stretch;
   void getOrgSize(int &w,int &h) {w=orgWidth; h=orgHeight;}
   QImage *getDisplayedImage();
 private:
+  QString renderedLatitude,renderedLongitude;   //!< latitude and longitude as applyTemplate() last rendered them
   QImage confidence;
 public:
 

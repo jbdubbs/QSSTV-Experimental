@@ -1715,6 +1715,11 @@ bool imageViewer::setLiveFrame(const QImage &frame)
   return true;
 }
 
+bool imageViewer::renderedPosition(double &lat,double &lon) const
+{
+  return parseCoordinateText(renderedLatitude,true,lat) && parseCoordinateText(renderedLongitude,false,lon);
+}
+
 int imageViewer::applyTemplate()
 {
   //  qDebug() << "applyTemplate";
@@ -1798,6 +1803,8 @@ int imageViewer::applyTemplate()
       tHeight=sourceImage.height();
     }
 
+  renderedLatitude=latitude;     // the position the picture on air is drawn with
+  renderedLongitude=longitude;
   resultImage=renderTemplated(tWidth,tHeight);
   if(!templateInUse()) displayedImage=resultImage;
   if(useCompression)

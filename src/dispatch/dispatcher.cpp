@@ -479,10 +479,10 @@ bool dispatcher::startTX(txFunctions::etxState state)
     }
   rigControllerPtr->activatePTT(true);
   {
-    // the position the Mic-E burst at the end reports: taken here, on the GUI thread (the GPS keeps rewriting the boxes)
+    // The position the Mic-E burst at the end reports: the one the picture was drawn with (txWidget::applyTemplate), taken here on the GUI
+    // thread. Not the boxes as they are now: the GPS has gone on while the picture was prepared, and the burst would say another place.
     double lat=0,lon=0;
-    imageViewer *iv=txWidgetPtr->getImageViewerPtr();
-    const bool ok=iv!=nullptr && parseCoordinateText(iv->latitude,true,lat) && parseCoordinateText(iv->longitude,false,lon);
+    const bool ok=txWidgetPtr->renderedPosition(lat,lon);
     txWidgetPtr->functionsPtr()->setMicEPosition(ok,lat,lon);
   }
   txWidgetPtr->functionsPtr()->startTX(state);
