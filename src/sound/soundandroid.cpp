@@ -10,6 +10,7 @@
 #include <android/log.h>
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstring>
 
@@ -75,7 +76,7 @@ soundAndroid::soundAndroid() : capRing(17), playRing(17)   // 131072 samples: 2.
   idleTicks=0;
   readerWaiting=false;
   writerWaiting=false;
-  gainQ8=256;
+  gainQ16=65536;
   clips=0;
   overruns=0;
   underruns=0;
@@ -95,8 +96,8 @@ soundAndroid::~soundAndroid()
 
 void soundAndroid::setRxGainDb(double db)
 {
-  db=std::max(0.0,std::min(30.0,db));
-  gainQ8=int(std::lround(std::pow(10.0,db/20.0)*256.0));
+  db=std::max(-30.0,std::min(30.0,db));
+  gainQ16=int(std::lround(std::pow(10.0,db/20.0)*65536.0));
 }
 
 bool soundAndroid::init(int samplerate)
@@ -147,13 +148,19 @@ bool soundAndroid::init(int samplerate)
         }
       emit audioNotice(tr("The PTT tone on the second channel is not used on the phone's own speaker."));
     }
-  route=QString("input id %1, %2 Hz, %3 microphone processing; output id %4, %5 channel%6")
-        .arg(inStream->getDeviceId()).arg(inStream->getSampleRate()).arg(presetName(inStream->getInputPreset()))
-        .arg(outStream->getDeviceId()).arg(outChannels).arg(outChannels==1 ? "" : "s");
+  // what the streams really are (the system converts channels and format when the device differs), for a problem with a USB device (#239)
+  route=QString("input id %1, %2 Hz, %3 channel%4, %5 microphone processing; output id %6, %7 Hz, %8 channel%9")
+        .arg(inStream->getDeviceId()).arg(inStream->getSampleRate()).arg(inStream->getChannelCount()).arg(inStream->getChannelCount()==1 ? "" : "s")
+        .arg(presetName(inStream->getInputPreset()))
+        .arg(outStream->getDeviceId()).arg(outStream->getSampleRate()).arg(outStream->getChannelCount()).arg(outStream->getChannelCount()==1 ? "" : "s");
+  ALOG("input stream: format %s, %d channels, performance %d, sharing %d, frames per burst %d",oboe::convertToText(inStream->getFormat()),inStream->getChannelCount(),
+       int(inStream->getPerformanceMode()),int(inStream->getSharingMode()),inStream->getFramesPerBurst());
+  ALOG("output stream: format %s, %d channels (%d asked), performance %d, sharing %d, frames per burst %d, usage %d",oboe::convertToText(outStream->getFormat()),
+       outStream->getChannelCount(),outChannels,int(outStream->getPerformanceMode()),int(outStream->getSharingMode()),outStream->getFramesPerBurst(),int(outStream->getUsage()));
   addToLog("Android audio: "+route,LOGSOUND);
   ALOG("opened: %s",qPrintable(route));
-  for(const androidAudioDevice &d:androidAudioDevices(true)) ALOG("input  id %d type %d: %s",d.id,d.type,qPrintable(d.description));
-  for(const androidAudioDevice &d:androidAudioDevices(false)) ALOG("output id %d type %d: %s",d.id,d.type,qPrintable(d.description));
+  for(const androidAudioDevice &d:androidAudioDevices(true)) ALOG("input  id %d type %d: %s (%s)",d.id,d.type,qPrintable(d.description),qPrintable(d.offers));
+  for(const androidAudioDevice &d:androidAudioDevices(false)) ALOG("output id %d type %d: %s (%s)",d.id,d.type,qPrintable(d.description),qPrintable(d.offers));
   ALOG("media volume %d%%",androidMediaVolumePercent());
   isStereo=false;
   soundDriverOK=true;
@@ -243,12 +250,13 @@ bool soundAndroid::openOutput(int deviceId,QString &why)
 
 oboe::DataCallbackResult soundAndroid::inputReady(const qint16 *data,int numFrames)
 {
-  const int gain=gainQ8.load(std::memory_order_relaxed);
+  const qint64 gain=gainQ16.load(std::memory_order_relaxed);
   qint16 chunk[1024];
   int done=0;
   int clipped=0;
   bool silent=true;
   int maxRaw=0;
+  qint64 sumSq=0;
   while(done<numFrames)
     {
       const int n=std::min(1024,numFrames-done);
@@ -257,7 +265,8 @@ oboe::DataCallbackResult soundAndroid::inputReady(const qint16 *data,int numFram
           const int raw=data[done+i];
           if(raw!=0) silent=false;
           if(raw>maxRaw) maxRaw=raw; else if(-raw>maxRaw) maxRaw=-raw;
-          int v=(raw*gain)>>8;
+          sumSq+=qint64(raw)*raw;
+          int v=int((raw*gain+32768)>>16);   // rounded: a floor would leave a small DC offset at a low gain
           if(raw>=32700 || raw<=-32700) clipped++;   // the microphone itself is overloaded
           else if(v>32767) {v=32767;clipped++;}      // or the digital gain pushed it over
           else if(v<-32768) {v=-32768;clipped++;}
@@ -269,6 +278,13 @@ oboe::DataCallbackResult soundAndroid::inputReady(const qint16 *data,int numFram
   if(clipped) clips+=clipped;
   if(silent) zeroRun+=unsigned(numFrames); else zeroRun=0;
   if(maxRaw>peak.load(std::memory_order_relaxed)) peak.store(maxRaw,std::memory_order_relaxed);
+  if(numFrames>0)
+    {
+      levelSumSq.fetch_add(sumSq,std::memory_order_relaxed);
+      levelSamples.fetch_add((unsigned long long)numFrames,std::memory_order_relaxed);
+      const int block=int(std::sqrt(double(sumSq)/double(numFrames)));
+      if(block<quietBlock.load(std::memory_order_relaxed)) quietBlock.store(block,std::memory_order_relaxed);
+    }
   if(readerWaiting.load(std::memory_order_acquire)) dataCond.wakeOne();
   return oboe::DataCallbackResult::Continue;
 }
@@ -309,7 +325,16 @@ QString soundAndroid::inputProblem()
 {
   static QString last;
   static int polls=0;
-  if(inRunning && ++polls%10==0) ALOG("input level: peak %d of 32768, %u samples of digital silence in a row, app state %d",peak.exchange(0),zeroRun.load(),int(QGuiApplication::applicationState()));
+  if(inRunning && ++polls%10==0)
+    {
+      // before the digital gain: the level the device delivers. The quietest block is about the noise floor (hiss, an open squelch), the
+      // loudest about the signal; a peak near 32768 is a device that is too hot (#239)
+      const unsigned long long n=levelSamples.exchange(0);
+      const double rms=n ? std::sqrt(double(levelSumSq.exchange(0))/double(n)) : 0.0;
+      const int quiet=quietBlock.exchange(INT_MAX);
+      ALOG("input level: peak %d of 32768, rms %.0f, quietest block rms %d, %u samples of digital silence in a row, app state %d",peak.exchange(0),rms,
+           quiet==INT_MAX ? 0 : quiet,zeroRun.load(),int(QGuiApplication::applicationState()));
+    }
   const QString now=inputProblemNow();
   if(now!=last)
     {

@@ -5,6 +5,7 @@
 #include "calibrationcontroller.h"
 #include "configparams.h"
 #include "deviceclocks.h"
+#include "devicegains.h"
 #include "directoriesconfig.h"
 #include "gpsconfig.h"
 #include "mice.h"
@@ -290,7 +291,7 @@ QStringList SettingsController::outputDevices() const
 QString SettingsController::inputDevice() const {return ::inputAudioDevice;}
 QString SettingsController::outputDevice() const {return ::outputAudioDevice;}
 int SettingsController::micPreset() const {return ::micPreset;}
-int SettingsController::rxGainDb() const {return int(::rxGainDb+0.5);}
+int SettingsController::rxGainDb() const {return qRound(::rxGainDb);}
 QString SettingsController::routeDetail() const {return soundIOPtr ? soundIOPtr->routeSummary() : QString();}
 bool SettingsController::swapChannel() const {return ::swapChannel;}
 bool SettingsController::duplicateChannel() const {return ::duplicateChannel;}
@@ -327,6 +328,9 @@ void SettingsController::setInputDevice(const QString &d)
   if(d==::inputAudioDevice) return;
   ::inputAudioDevice=d;
   useDeviceClocks();
+  loadDeviceGain();   // another input brings its own gain (#238)
+  if(soundIOPtr) soundIOPtr->setRxGainDb(::rxGainDb);
+  saveSound("rxGainDb",::rxGainDb,false);
   saveSound("inputAudioDevice",d,true);
 }
 
@@ -347,8 +351,9 @@ void SettingsController::setMicPreset(int p)
 
 void SettingsController::setRxGainDb(int db)
 {
-  ::rxGainDb=qBound(0,db,30);
+  ::rxGainDb=qBound(int(rxGainMinDb),db,int(rxGainMaxDb));
   if(soundIOPtr) soundIOPtr->setRxGainDb(::rxGainDb);   // no reopening needed
+  storeDeviceGain(::inputAudioDevice,::rxGainDb);        // the gain belongs to the input device (#238)
   saveSound("rxGainDb",::rxGainDb,false);
 }
 

@@ -23,7 +23,9 @@ extern quint32 recordingSize;
 //! recognition, then the plain default; the others ask for exactly that one (falling back to the default if refused).
 enum {micPresetAuto=0,micPresetUnprocessed=1,micPresetVoiceRecognition=2,micPresetStandard=3};
 extern int micPreset;
-extern double rxGainDb;   //!< 0 .. +30 dB
+extern double rxGainDb;   //!< -30 .. +30 dB, of the input device in use (config/devicegains.h)
+//! "+12 dB", "0 dB", "-5 dB": the text of a gain
+QString gainText(int db);
 
 
 namespace Ui {

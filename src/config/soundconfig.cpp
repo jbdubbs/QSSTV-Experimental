@@ -25,6 +25,7 @@
 #include "supportfunctions.h"
 #include "soundqtmultimedia.h"
 #include "deviceclocks.h"
+#include "devicegains.h"
 
 #include <QSettings>
 #include <QMessageBox>
@@ -59,6 +60,9 @@ soundBase::edataDst soundRoutingOutput;
 quint32 recordingSize;
 int micPreset;
 double rxGainDb;
+
+//! "+12 dB", "0 dB", "-5 dB"
+QString gainText(int db) {return QString("%1%2 dB").arg(db>0 ? "+" : "").arg(db);}
 
 
 
@@ -106,12 +110,12 @@ void soundConfig::buildPhoneAudioBox()
   QHBoxLayout *gainLayout=new QHBoxLayout(gainRow);
   gainLayout->setContentsMargins(0,0,0,0);
   rxGainSlider=new QSlider(Qt::Horizontal,gainRow);
-  rxGainSlider->setRange(0,30);
+  rxGainSlider->setRange(int(rxGainMinDb),int(rxGainMaxDb));
   rxGainLabel=new QLabel(gainRow);
-  rxGainLabel->setMinimumWidth(rxGainLabel->fontMetrics().horizontalAdvance("+30 dB"));
+  rxGainLabel->setMinimumWidth(rxGainLabel->fontMetrics().horizontalAdvance("-30 dB"));
   gainLayout->addWidget(rxGainSlider,1);
   gainLayout->addWidget(rxGainLabel);
-  connect(rxGainSlider,&QSlider::valueChanged,this,[this](int v){rxGainLabel->setText(QString("+%1 dB").arg(v));});
+  connect(rxGainSlider,&QSlider::valueChanged,this,[this](int v){rxGainLabel->setText(gainText(v));});
   form->addRow(tr("Receive gain"),gainRow);
   QWidget *volumeRow=new QWidget(box);
   QHBoxLayout *volumeLayout=new QHBoxLayout(volumeRow);
@@ -222,8 +226,10 @@ void soundConfig::readSettings()
   micPreset=qSettings.value("micPreset",micPresetAuto).toInt();
   if(micPreset<micPresetAuto || micPreset>micPresetStandard) micPreset=micPresetAuto;
   rxGainDb=qSettings.value("rxGainDb",0.0).toDouble();
-  if(!(rxGainDb>=0.0 && rxGainDb<=30.0)) rxGainDb=0.0;
+  if(!gainOk(rxGainDb)) rxGainDb=0.0;
   qSettings.endGroup();
+  migrateDeviceGains();   // the first start with a gain per input device: the gain in use belongs to the device in use
+  loadDeviceGain();
   migrateDeviceClocks();   // the first start with a clock per sound device: the clock in use belongs to the devices in use
   setParams();
 }
@@ -235,6 +241,7 @@ void soundConfig::writeSettings()
   // the clock in use is the clock of the devices in use (a clock from a calibration or typed by hand included)
   storeDeviceClock(true,inputAudioDevice,rxClock);
   storeDeviceClock(false,outputAudioDevice,txClock);
+  storeDeviceGain(inputAudioDevice,rxGainDb);   // Android; the other platforms keep it at 0
   qSettings.beginGroup("SOUND");
   qSettings.setValue("rxclock",rxClock);
   qSettings.setValue("txclock",txClock);
@@ -277,8 +284,8 @@ void soundConfig::setParams()
   setValue(recordingSize,ui->mbSpinBox);
 #ifdef Q_OS_ANDROID
   micPresetCombo->setCurrentIndex(micPreset);
-  rxGainSlider->setValue(int(rxGainDb+0.5));
-  rxGainLabel->setText(QString("+%1 dB").arg(rxGainSlider->value()));
+  rxGainSlider->setValue(qRound(rxGainDb));
+  rxGainLabel->setText(gainText(rxGainSlider->value()));
   volumeSlider->setValue(androidMediaVolumePercent());
   if(soundIOPtr) routeLabel->setText(soundIOPtr->routeSummary());
 #endif
@@ -320,6 +327,7 @@ void soundConfig::getParams()
 #ifdef Q_OS_ANDROID
   micPreset=micPresetCombo->currentIndex();
   rxGainDb=rxGainSlider->value();
+  storeDeviceGain(inputAudioDevice,rxGainDb);
   if(soundIOPtr) soundIOPtr->setRxGainDb(rxGainDb);   // takes effect without reopening the stream
 #endif
   changed=false;

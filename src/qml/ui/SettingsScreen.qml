@@ -221,9 +221,10 @@ Rectangle {
                 onClicked: presetDialog.open = true
             }
             SliderRow {
-                title: qsTr("Receive gain"); summary: qsTr("Raise it when the radio is quiet")
-                from: 0; to: 30; stepSize: 1; value: SettingsController.rxGainDb
-                valueText: "+" + SettingsController.rxGainDb + " dB"
+                objectName: "rxGainRow"
+                title: qsTr("Receive gain"); summary: qsTr("Raise it when the radio is quiet, lower it when it is loud. Kept for each input")
+                from: -30; to: 30; stepSize: 1; value: SettingsController.rxGainDb
+                valueText: (SettingsController.rxGainDb > 0 ? "+" : "") + SettingsController.rxGainDb + " dB"
                 onCommitted: (v) => SettingsController.rxGainDb = v
             }
             LevelMeter {

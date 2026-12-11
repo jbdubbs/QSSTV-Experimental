@@ -418,7 +418,7 @@ int main(int argc, char **argv)
           app_->setScreen(0);
           AppModel::instance()->setSettingsOpen(true);
           QQuickItem *st = findItem(win->contentItem(), "settingsScreen");
-          const int page = scene == "settings-operator" || scene == "settings-grid" ? 1 : scene == "settings-pictures" || scene == "settings-format" ? 2 : scene == "settings-position" || scene == "settings-mice" || scene.startsWith("settings-location") ? 3 : scene == "settings-advanced" ? 4 : scene == "settings-audio" || scene == "settings-channels" || scene == "settings-audio-mismatch" || scene == "settings-mic" || scene == "speaker-many" ? 5 : scene == "settings-radios" ? 6 : scene == "settings-receive" ? 7 : scene == "settings-cw" || scene == "settings-wf-font" ? 8 : scene == "settings-radio-details" ? 17 : scene == "settings-appearance" ? 16 : 0;
+          const int page = scene == "settings-operator" || scene == "settings-grid" ? 1 : scene == "settings-pictures" || scene == "settings-format" ? 2 : scene == "settings-position" || scene == "settings-mice" || scene.startsWith("settings-location") ? 3 : scene == "settings-advanced" ? 4 : scene == "settings-audio" || scene == "settings-channels" || scene == "settings-audio-mismatch" || scene == "settings-audio-gain" || scene == "settings-mic" || scene == "speaker-many" ? 5 : scene == "settings-radios" ? 6 : scene == "settings-receive" ? 7 : scene == "settings-cw" || scene == "settings-wf-font" ? 8 : scene == "settings-radio-details" ? 17 : scene == "settings-appearance" ? 16 : 0;
           if (st) st->setProperty("page", page);
           if (scene == "settings-position")
             {
@@ -1589,6 +1589,27 @@ int main(int argc, char **argv)
           else if (route->property("text").toString() != QStringLiteral("Phone speaker")) fail("the chip is not the device alone");
           if (!findShown(content, "volumeNote")) fail("no note about the volume keys while sending");
           if (findShown(content, "volumeNoteSwitch")) fail("a button that would restart the sound while sending");
+        }
+      if (scene == "settings-audio-gain")
+        {
+          // the receive gain goes from -30 to +30 dB (#238): a negative gain shows as -12 dB, a positive one as +7 dB, 0 as 0 dB; the range is reached at both ends
+          auto fail = [&](const char *what) {fprintf(stderr, "FAIL: settings-audio-gain: %s\n", what); exitCode = 1;};
+          QTest::qWait(300);
+          QQuickItem *row = findShown(content, "rxGainRow");
+          if (!row) fail("no Receive gain row");
+          else
+            {
+              auto text = [&](int db) {SettingsController::instance()->setRxGainDb(db); QTest::qWait(100); return row->property("valueText").toString();};
+              if (row->property("from").toDouble() != -30 || row->property("to").toDouble() != 30) fail("the slider is not -30 to +30");
+              if (text(-12) != QStringLiteral("-12 dB")) fail("-12 dB is not shown as -12 dB");
+              if (SettingsController::instance()->rxGainDb() != -12) fail("a negative gain is not kept");
+              if (text(7) != QStringLiteral("+7 dB")) fail("+7 dB is not shown as +7 dB");
+              if (text(0) != QStringLiteral("0 dB")) fail("0 dB is not shown as 0 dB");
+              if (text(-99) != QStringLiteral("-30 dB")) fail("a gain below the range is not held at -30 dB");
+              if (text(99) != QStringLiteral("+30 dB")) fail("a gain above the range is not held at +30 dB");
+              text(-12);   // for the screenshot
+              QTest::qWait(200);
+            }
         }
       if (scene == "settings-audio-mismatch")
         {

@@ -14,6 +14,7 @@ struct androidAudioDevice
   QString description;       //!< what the user sees and what is saved: "Phone speaker", "USB audio: Digirig Mobile"
   bool builtIn=false;        //!< part of the phone itself: its speaker, earpiece or microphone
   bool narrowband=false;     //!< Bluetooth call audio: 8 or 16 kHz, no use for receiving a picture
+  QString offers;            //!< what the device says it supports (channel counts, sample rates, encodings), for the log
 };
 
 QList<androidAudioDevice> androidAudioDevices(bool inputs);

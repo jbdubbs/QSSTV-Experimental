@@ -57,7 +57,7 @@ class SettingsController : public QObject
   Q_PROPERTY(QString inputDevice READ inputDevice WRITE setInputDevice NOTIFY audioChanged)
   Q_PROPERTY(QString outputDevice READ outputDevice WRITE setOutputDevice NOTIFY audioChanged)
   Q_PROPERTY(int micPreset READ micPreset WRITE setMicPreset NOTIFY audioChanged)   //!< 0 automatic, 1 unprocessed, 2 voice recognition, 3 standard
-  Q_PROPERTY(int rxGainDb READ rxGainDb WRITE setRxGainDb NOTIFY audioChanged)       //!< 0 to 30
+  Q_PROPERTY(int rxGainDb READ rxGainDb WRITE setRxGainDb NOTIFY audioChanged)       //!< -30 to 30, remembered per input device
   Q_PROPERTY(QString routeDetail READ routeDetail NOTIFY audioChanged)                //!< what the sound system really opened
   Q_PROPERTY(bool swapChannel READ swapChannel WRITE setSwapChannel NOTIFY audioChanged)                      //!< the audio in the other channel (not with both channels)
   Q_PROPERTY(bool duplicateChannel READ duplicateChannel WRITE setDuplicateChannel NOTIFY audioChanged)      //!< the same audio in both channels

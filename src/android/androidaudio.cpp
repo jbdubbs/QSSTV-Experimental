@@ -29,6 +29,7 @@ QList<androidAudioDevice> androidAudioDevices(bool inputs)
       if(!androidDeviceUsable(d.type,inputs)) continue;   // the call path, the capture of other apps' sound, tuners...
       d.description=f[2];
       d.builtIn=(f[3]=="1");
+      if(f.size()>4) d.offers=f[4];
       d.narrowband=(d.type==7);   // TYPE_BLUETOOTH_SCO
       result.append(d);
     }

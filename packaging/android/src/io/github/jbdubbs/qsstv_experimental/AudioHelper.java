@@ -52,7 +52,9 @@ public class AudioHelper
      * The audio inputs or outputs now present, one string per device: id, type, name shown to the user, a flag that is 1 for a
      * device that is part of the phone itself, tab separated. The name is the kind of device, plus the product name where
      * that tells devices of the same kind apart (USB and Bluetooth): "USB audio: Digirig Mobile". Two of the same name get a
-     * number, so a saved choice finds the same device again after it is plugged in anew (its id changes).
+     * number, so a saved choice finds the same device again after it is plugged in anew (its id changes). A fifth field says
+     * what the device offers (channel counts, sample rates, encodings; empty lists mean any), for the log of a problem with
+     * a USB device (#239).
      */
     public static String[] listDevices(Context context, boolean inputs)
     {
@@ -71,9 +73,17 @@ public class AudioHelper
             String unique = name;
             for (int n = 2; names.contains(unique); n++) unique = name + " (" + n + ")";
             names.add(unique);
-            result.add(d.getId() + "\t" + type + "\t" + unique + "\t" + (builtIn ? "1" : "0"));
+            String offers = "channels " + join(d.getChannelCounts()) + ", rates " + join(d.getSampleRates()) + ", encodings " + join(d.getEncodings());
+            result.add(d.getId() + "\t" + type + "\t" + unique + "\t" + (builtIn ? "1" : "0") + "\t" + offers);
         }
         return result.toArray(new String[0]);
+    }
+
+    private static String join(int[] values)
+    {
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < values.length; i++) sb.append(i > 0 ? "," : "").append(values[i]);
+        return sb.append("]").toString();
     }
 
     /** The media volume, 0 to 100 */

@@ -18,6 +18,7 @@
 #include <oboe/Oboe.h>
 
 #include <atomic>
+#include <climits>
 #include <memory>
 #include <vector>
 
@@ -90,10 +91,13 @@ private:
   QWaitCondition spaceCond;      // the output callback made room
   std::atomic<bool> readerWaiting;
   std::atomic<bool> writerWaiting;
-  std::atomic<int> gainQ8;       // digital gain, 256 = 1.0
+  std::atomic<int> gainQ16;      // digital gain, 65536 = 1.0 (-30 .. +30 dB)
   std::atomic<int> clips;
   std::atomic<unsigned> overruns;
   std::atomic<unsigned> underruns;
+  std::atomic<qint64> levelSumSq{0};                 // sum of the squares and the count of the input samples since the level was last logged
+  std::atomic<unsigned long long> levelSamples{0};
+  std::atomic<int> quietBlock{INT_MAX};               // the smallest rms of one callback's samples since then: about the noise floor
   std::atomic<int> peak;           // the largest input sample since the level was last logged
   std::atomic<unsigned> zeroRun;   // input samples in a row that are exactly zero: what a muted or blocked microphone delivers
   bool focusHeld;                  // audio focus is held for the transmission in progress

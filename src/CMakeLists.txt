@@ -138,6 +138,7 @@ set(QSSTV_SOURCES
     config/baseconfig.cpp
     config/soundconfig.cpp
     config/deviceclocks.cpp
+    config/devicegains.cpp
     utils/dirdialog.cpp
     utils/appimageintegration.cpp
     utils/appimageupdater.cpp
