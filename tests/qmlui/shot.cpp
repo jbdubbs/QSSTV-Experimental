@@ -492,6 +492,7 @@ int main(int argc, char **argv)
               QTest::qWait(300);
               if (st && shownText(st, "Classic settings")) fail("the Classic settings row is still there");
               if (st && !shownText(st, "Frequencies")) fail("the Frequencies row is missing (the page did not open)");
+              if (!findShown(win->contentItem(), "shareLogRow")) fail("no Share log row (#239)");   // the program's log for a problem report
             }
           if (scene == "settings-grid")
             {

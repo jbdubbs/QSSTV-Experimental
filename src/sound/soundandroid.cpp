@@ -49,7 +49,8 @@ private:
 // ---------------------------------------------------------------------------------------------------------------------
 
 // The program's own log (addToLog) is compiled out of release builds; these few lines are what `adb logcat -s qsstv-audio` shows
-#define ALOG(...) __android_log_print(ANDROID_LOG_INFO,"qsstv-audio",__VA_ARGS__)
+#include "applog.h"
+#define ALOG(...) APPLOG("qsstv-audio",__VA_ARGS__)
 
 #define WAITMS 10   // longest a thread waits for the audio callback before looking at its stop flag again
 

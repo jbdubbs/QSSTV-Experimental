@@ -22,6 +22,7 @@
 #include "operatorconfig.h"
 #include "rigcontrol.h"
 #include "serialports.h"
+#include "platformfiles.h"
 #ifdef Q_OS_ANDROID
 #include "androidusb.h"
 #endif
@@ -665,6 +666,8 @@ void SettingsController::saveRadio()
 }
 
 void SettingsController::rescanAdapters() {emit radioChanged();}
+
+void SettingsController::shareLog() {platformFiles::shareLog();}
 
 void SettingsController::testPtt()
 {

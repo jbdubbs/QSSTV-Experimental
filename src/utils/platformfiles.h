@@ -31,6 +31,9 @@ namespace platformFiles
   //! Android: offer a saved picture to other apps (the share sheet), as a PNG when the phone does not know its format. Returns false where there is no such thing.
   bool shareImage(const QString &localFile);
 
+  //! Android: offer the program's log (utils/applog.h) to other apps as a text file. Returns false where there is no such thing, or no log.
+  bool shareLog();
+
   //! Delete the copies importPicked() made in earlier runs
   void cleanImportCache();
 

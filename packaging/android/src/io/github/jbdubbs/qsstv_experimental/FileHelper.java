@@ -75,6 +75,28 @@ public class FileHelper
         }
     }
 
+    /** Hand the program's log (a text file in the same folder as the share copies of the pictures) to another app through the share sheet */
+    public static void shareLog(Context context, String path)
+    {
+        try
+        {
+            java.io.File file = new java.io.File(path);
+            Uri uri = androidx.core.content.FileProvider.getUriForFile(context, context.getPackageName() + ".qtprovider", file);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.putExtra(Intent.EXTRA_SUBJECT, "QSSTV-Experimental log");
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent chooser = Intent.createChooser(send, "Share log");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(chooser);
+        }
+        catch (RuntimeException e)
+        {
+            Log.w(TAG, "shareLog " + path + ": " + e);
+        }
+    }
+
     /** Longest side of a decoded HEIC picture: more than the program ever sends, and a 50 MP photo does not fill the memory */
     private static final int MAX_DECODED_SIDE = 2560;
 

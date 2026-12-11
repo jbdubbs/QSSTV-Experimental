@@ -8,7 +8,8 @@
 
 #include <android/log.h>
 
-#define ALOG(...) __android_log_print(ANDROID_LOG_INFO,"qsstv-http",__VA_ARGS__)
+#include "applog.h"
+#define ALOG(...) APPLOG("qsstv-http",__VA_ARGS__)
 
 static const char *helperClass="io/github/jbdubbs/qsstv_experimental/HttpHelper";
 

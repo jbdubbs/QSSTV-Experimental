@@ -212,6 +212,7 @@ public:
   bool pttInvertible() const;
   Q_INVOKABLE void testPtt();         //!< keys the transmitter for a moment
   Q_INVOKABLE void rescanAdapters();
+  Q_INVOKABLE void shareLog();        //!< Android: the program's log to another app (mail, a messenger)
 
 signals:
   void operatorChanged();

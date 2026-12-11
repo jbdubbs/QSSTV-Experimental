@@ -1,5 +1,6 @@
 #include "platformfiles.h"
 #include "supportfunctions.h"
+#include "applog.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -78,7 +79,7 @@ static QString decodeHeic(const QString &path)
   const QJniObject png=QJniObject::callStaticObjectMethod(helperClass,"decodeToPng","(Ljava/lang/String;)Ljava/lang/String;",
                                                           QJniObject::fromString(path).object<jstring>());
   const QString out=png.isValid() ? png.toString() : QString();
-  __android_log_print(ANDROID_LOG_INFO,"qsstv-files","HEIC %s -> %s",qPrintable(path),out.isEmpty() ? "not decoded" : qPrintable(out));
+  APPLOG("qsstv-files","HEIC %s -> %s",qPrintable(path),out.isEmpty() ? "not decoded" : qPrintable(out));
   if(out.isEmpty()) return path;
   QFile::remove(path);
   return out;
@@ -105,7 +106,7 @@ QString importPicked(const QString &picked)
   QFile out(dest);
   if(!in.open(QIODevice::ReadOnly) || !out.open(QIODevice::WriteOnly))
     {
-      __android_log_print(ANDROID_LOG_WARN,"qsstv-files","cannot copy %s: %s",qPrintable(picked),qPrintable(in.isOpen() ? out.errorString() : in.errorString()));
+      APPLOGW("qsstv-files","cannot copy %s: %s",qPrintable(picked),qPrintable(in.isOpen() ? out.errorString() : in.errorString()));
       return QString();
     }
   char buffer[65536];
@@ -113,7 +114,7 @@ QString importPicked(const QString &picked)
   while((n=in.read(buffer,sizeof(buffer)))>0)
     if(out.write(buffer,n)!=n) {out.close();QFile::remove(dest);return QString();}
   out.close();
-  __android_log_print(ANDROID_LOG_INFO,"qsstv-files","picked %s -> %s (%lld bytes)",qPrintable(picked),qPrintable(dest),(long long)QFileInfo(dest).size());
+  APPLOG("qsstv-files","picked %s -> %s (%lld bytes)",qPrintable(picked),qPrintable(dest),(long long)QFileInfo(dest).size());
   return decodeHeic(dest);
 }
 
@@ -125,7 +126,7 @@ bool exportToGallery(const QString &localFile)
   const QString file=pictureForPhone(localFile,exportDir());
   if(file.isEmpty())
     {
-      __android_log_print(ANDROID_LOG_WARN,"qsstv-files","gallery skipped: cannot convert %s",qPrintable(localFile));
+      APPLOGW("qsstv-files","gallery skipped: cannot convert %s",qPrintable(localFile));
       return false;
     }
   const QJniObject uri=QJniObject::callStaticObjectMethod(helperClass,"saveToGallery",
@@ -134,7 +135,7 @@ bool exportToGallery(const QString &localFile)
                          QJniObject::fromString(QFileInfo(file).fileName()).object<jstring>());
   if(file!=localFile) QFile::remove(file);   // the gallery keeps its own copy of the bytes
   const bool ok=uri.isValid() && !uri.toString().isEmpty();
-  __android_log_print(ANDROID_LOG_INFO,"qsstv-files","gallery %s: %s",ok ? "added" : "skipped",qPrintable(localFile));
+  APPLOG("qsstv-files","gallery %s: %s",ok ? "added" : "skipped",qPrintable(localFile));
   return ok;
 }
 
@@ -146,10 +147,21 @@ bool shareImage(const QString &localFile)
   const QString file=pictureForPhone(localFile,exportDir());
   if(file.isEmpty())
     {
-      __android_log_print(ANDROID_LOG_WARN,"qsstv-files","share skipped: cannot convert %s",qPrintable(localFile));
+      APPLOGW("qsstv-files","share skipped: cannot convert %s",qPrintable(localFile));
       return false;
     }
   QJniObject::callStaticMethod<void>(helperClass,"shareImage","(Landroid/content/Context;Ljava/lang/String;)V",
+                                     context.object<jobject>(),QJniObject::fromString(file).object<jstring>());
+  return true;
+}
+
+bool shareLog()
+{
+  QJniObject context=QNativeInterface::QAndroidApplication::context();
+  if(!context.isValid()) return false;
+  const QString file=appLogShareCopy();
+  if(file.isEmpty()) return false;
+  QJniObject::callStaticMethod<void>(helperClass,"shareLog","(Landroid/content/Context;Ljava/lang/String;)V",
                                      context.object<jobject>(),QJniObject::fromString(file).object<jstring>());
   return true;
 }
@@ -169,6 +181,7 @@ void cleanExportCache()
 QString importPicked(const QString &picked) {return picked;}
 bool exportToGallery(const QString &) {return false;}
 bool shareImage(const QString &) {return false;}
+bool shareLog() {return false;}
 void cleanImportCache() {}
 void cleanExportCache() {}
 

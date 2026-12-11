@@ -13,7 +13,8 @@
 
 #include <android/log.h>
 
-#define ALOG(...) __android_log_print(ANDROID_LOG_INFO,"qsstv-shell",__VA_ARGS__)
+#include "applog.h"
+#define ALOG(...) APPLOG("qsstv-shell",__VA_ARGS__)
 
 static const char *activityClass="io/github/jbdubbs/qsstv_experimental/MainActivity";
 static const char *serviceClass="io/github/jbdubbs/qsstv_experimental/RxService";
