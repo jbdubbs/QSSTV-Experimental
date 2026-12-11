@@ -418,8 +418,10 @@ int main(int argc, char **argv)
           app_->setScreen(0);
           AppModel::instance()->setSettingsOpen(true);
           QQuickItem *st = findItem(win->contentItem(), "settingsScreen");
-          const int page = scene == "settings-operator" || scene == "settings-grid" ? 1 : scene == "settings-pictures" || scene == "settings-format" ? 2 : scene == "settings-position" || scene == "settings-mice" || scene.startsWith("settings-location") ? 3 : scene == "settings-advanced" ? 4 : scene == "settings-audio" || scene == "settings-channels" || scene == "settings-audio-mismatch" || scene == "settings-audio-gain" || scene == "settings-mic" || scene == "speaker-many" ? 5 : scene == "settings-radios" ? 6 : scene == "settings-receive" ? 7 : scene == "settings-cw" || scene == "settings-wf-font" ? 8 : scene == "settings-radio-details" ? 17 : scene == "settings-appearance" ? 16 : 0;
+          const int page = scene == "settings-operator" || scene == "settings-grid" ? 1 : scene == "settings-pictures" || scene == "settings-format" ? 2 : scene == "settings-position" || scene == "settings-mice" || scene.startsWith("settings-location") ? 3 : scene == "settings-advanced" ? 4 : scene == "settings-audio" || scene == "settings-channels" || scene == "settings-audio-mismatch" || scene == "settings-audio-gain" || scene == "settings-test-sound" || scene == "settings-test-sound-error" || scene == "settings-mic" || scene == "speaker-many" ? 5 : scene == "settings-radios" ? 6 : scene == "settings-receive" ? 7 : scene == "settings-cw" || scene == "settings-wf-font" ? 8 : scene == "settings-radio-details" ? 17 : scene == "settings-appearance" ? 16 : 0;
           if (st) st->setProperty("page", page);
+          if (scene == "settings-test-sound") TxController::instance()->setTestSending(0.4, "Test picture, B/W 8", 12);   // #240
+          if (scene == "settings-test-sound-error") TxController::instance()->setTestSampleError("The test picture was not sent: no sound output.");
           if (scene == "settings-position")
             {
               // The system box that asks for the phone's position covers the program: Android makes it Inactive and mainWindow::writeSettings() runs.
@@ -1611,6 +1613,26 @@ int main(int argc, char **argv)
               if (text(99) != QStringLiteral("+30 dB")) fail("a gain above the range is not held at +30 dB");
               text(-12);   // for the screenshot
               QTest::qWait(200);
+            }
+        }
+      if (scene == "settings-test-sound" || scene == "settings-test-sound-error")
+        {
+          // the sending screen is behind Settings (#240): the progress, a Stop button and a failure are in the Test sound row
+          auto fail = [&](const char *what) {fprintf(stderr, "FAIL: %s: %s\n", qPrintable(scene), what); exitCode = 1;};
+          QTest::qWait(300);
+          QQuickItem *pct = findShown(content, "testSoundPercent");
+          QQuickItem *err = findShown(content, "testSoundError");
+          if (scene == "settings-test-sound")
+            {
+              if (!pct) fail("no percent while the test picture goes out");
+              else if (!pct->property("text").toString().startsWith("40 %")) fail("the percent is not 40 %");
+              if (err) fail("an error shown while sending");
+            }
+          else
+            {
+              if (pct) fail("a percent without a test picture");
+              if (!err) fail("no message under the Test sound button");
+              else if (!err->property("text").toString().contains("no sound output")) fail("the message is not the reason");
             }
         }
       if (scene == "settings-audio-mismatch")

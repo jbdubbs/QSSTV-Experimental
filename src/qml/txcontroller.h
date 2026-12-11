@@ -32,6 +32,8 @@ class TxController : public QObject
   Q_PROPERTY(qreal progress READ progress NOTIFY progressChanged)                //!< 0 to 1
   Q_PROPERTY(QString remainingText READ remainingText NOTIFY progressChanged)    //!< "0:42", empty when the time is not known
   Q_PROPERTY(QString totalText READ totalText NOTIFY progressChanged)            //!< what the whole transmission takes
+  Q_PROPERTY(bool sampleActive READ sampleActive NOTIFY sampleChanged)           //!< the Settings test picture is on its way (#240)
+  Q_PROPERTY(QString sampleError READ sampleError NOTIFY sampleChanged)          //!< why the last test picture was not sent; empty when it was or none was tried (#240)
   Q_PROPERTY(QString toolName READ toolName NOTIFY toolChanged)                  //!< while a tone, text or CW is sent: what it is; empty for a picture
   Q_PROPERTY(bool useTemplate READ useTemplateOn WRITE setUseTemplate NOTIFY detailsChanged)
   Q_PROPERTY(bool templateOn READ templateOn NOTIFY detailsChanged)   //!< a template is on the picture: switched on and there is one to use
@@ -83,6 +85,8 @@ public:
   QString timeText() const;
   bool sending() const {return m_sending;}
   qreal progress() const {return m_progress;}
+  bool sampleActive() const {return m_sample;}
+  QString sampleError() const {return m_sampleError;}
   QString remainingText() const;
   QString totalText() const;
   QString toolName() const {return m_toolName;}
@@ -179,12 +183,14 @@ public:
 
   //! the tests: pretend a transmission is under way at this progress (0 to 1), or none (negative)
   void setTestSending(qreal progress,const QString &tool=QString(),int toolSeconds=0);
+  void setTestSampleError(const QString &text) {m_sampleError=text; emit sampleChanged();}
 
 signals:
   void pictureChanged();
   void modeChanged();
   void timeChanged();
   void sendingChanged();
+  void sampleChanged();
   void progressChanged();
   void detailsChanged();
   void drmChanged();
@@ -223,6 +229,8 @@ private:
   bool m_sample=false;            // the test picture is on its way (from the call until the transmitter is back, a moment between its steps included)
   bool m_sampleWasDigital=false;  // the page was Digital: it goes back to it when the test picture is over
   void endSample();
+  QString m_sampleError;          // shown under the Test sound button (#240)
+  void failSample(const QString &text);
   QString m_drmSignature;
   QString m_framingSignature;
   bool m_framingGesture=false;   // fingers are on the picture: a digital picture shows the preview, not what the encoder sends back

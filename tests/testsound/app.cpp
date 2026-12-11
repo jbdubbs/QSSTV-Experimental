@@ -193,6 +193,7 @@ int main(int argc, char **argv)
   tx->sendSampleImage();
   QTest::qWait(300);
   check(notices.size() == 1 && !tx->sending() && !txWidgetPtr->calibrationTxActive() && am->digital(), "digital: a notice, nothing is sent and the page stays digital");
+  check(tx->sampleError().startsWith("The test picture cannot be sent now") && !tx->sampleActive(), "the refusal is also kept for the Settings page (#240)");
   drmBusy = false;
   rxf->rxState = rxFunctions::RXIDLE;
   QTest::qWait(100);
@@ -209,6 +210,7 @@ int main(int argc, char **argv)
   printf("  .. %s\n", qPrintable(problems.value(0)));
   check(problems.value(0).startsWith("Test sound|The test picture was not sent") && problems.value(0).contains("Settings > Audio and radio"), "it names the test and where the speaker is chosen");
   check(waitFor([&] { return !txWidgetPtr->calibrationTxActive() && !tx->sending(); }, 5000), "nothing keeps sending");
+  check(tx->sampleError().startsWith("The test picture was not sent") && !tx->sampleActive(), "the reason stays under the button, the test is not active (#240)");
   sameAsBefore("after the failure");
 
   finish();

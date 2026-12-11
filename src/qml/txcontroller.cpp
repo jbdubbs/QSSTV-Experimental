@@ -537,20 +537,22 @@ void TxController::sendSampleImage()
 {
   if(!txWidgetPtr || m_sending || m_sample) return;
   AppModel *app=AppModel::instance();
+  if(!m_sampleError.isEmpty()) {m_sampleError.clear(); emit sampleChanged();}
+  const QString busy=tr("The test picture cannot be sent now: a picture is being received or sent.");
   const bool wasDigital=app->digital();
   if(wasDigital)
     {
       app->setDigital(false);
       if(app->digital())
         {
-          emit app->noticeShown(tr("The test picture cannot be sent now: a picture is being received or sent."));
+          failSample(busy);
           return;
         }
     }
   if(!txWidgetPtr->sendCalibrationImage(BW8,sampleImage()))
     {
       if(wasDigital) app->setDigital(true);
-      emit app->noticeShown(tr("The test picture cannot be sent now: a picture is being received or sent."));
+      failSample(busy);
       return;
     }
   m_sample=true;
@@ -558,7 +560,16 @@ void TxController::sendSampleImage()
   // what the page says it takes, with the header and the call sign ID (sendCalibrationImage() has worked it out for B/W 8 by now)
   const int seconds=txWidgetPtr->txSeconds();
   startTool(tr("Test picture, %1").arg(SSTVTable[BW8].name),seconds>0 ? seconds : int(SSTVTable[BW8].imageTime+0.5)+4);
+  emit sampleChanged();
   poll();   // the overlay now, not at the next tick
+}
+
+// the message goes under the Test sound button (Settings covers the sending screen, #240) and to the snackbar
+void TxController::failSample(const QString &text)
+{
+  m_sampleError=text;
+  emit sampleChanged();
+  emit AppModel::instance()->noticeShown(text);
 }
 
 // the test picture could not be started or went wrong (no sound output, ...); the page is unlocked and restored by txWidget
@@ -567,6 +578,8 @@ void TxController::sampleFailed(const QString &why)
   if(!m_sample) return;
   QString reason=why.trimmed();
   while(reason.endsWith('.')) reason.chop(1);
+  m_sampleError=tr("The test picture was not sent: %1.").arg(reason);
+  emit sampleChanged();
   emit AppModel::instance()->problemShown(tr("Test sound"),tr("The test picture was not sent: %1.\n\nCheck the speaker in Settings > Audio and radio.").arg(reason));
 }
 
@@ -574,6 +587,7 @@ void TxController::sampleFailed(const QString &why)
 void TxController::endSample()
 {
   m_sample=false;
+  emit sampleChanged();
   if(!m_sampleWasDigital) return;
   m_sampleWasDigital=false;
   AppModel::instance()->setDigital(true);

@@ -253,16 +253,47 @@ Rectangle {
                 onCommitted: (v) => AppModel.mediaVolume = v
             }
             Item {
+                id: testSoundRow
+                objectName: "testSoundRow"
                 width: parent.width; height: 64
+                // the sending screen is behind Settings (#240): the progress and Stop are here while the test picture goes out
+                readonly property bool running: TxController.sampleActive || TxController.sending
+                readonly property int percent: Math.round(TxController.progress * 100)
                 ThemedButton {
+                    id: testSoundButton
                     x: 24; anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("Test sound"); highlighted: true
-                    enabled: !TxController.sending
-                    onClicked: TxController.sendSampleImage()
-                    Accessible.name: qsTr("Send a short test picture")
+                    text: testSoundRow.running ? qsTr("Stop") : qsTr("Test sound"); highlighted: !testSoundRow.running
+                    onClicked: testSoundRow.running ? TxController.stop() : TxController.sendSampleImage()
+                    Accessible.name: testSoundRow.running ? qsTr("Stop the test picture") : qsTr("Send a short test picture")
+                }
+                Column {
+                    visible: testSoundRow.running
+                    anchors.left: testSoundButton.right; anchors.leftMargin: 16
+                    anchors.right: parent.right; anchors.rightMargin: 24
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+                    Text {
+                        objectName: "testSoundPercent"
+                        width: parent.width
+                        text: testSoundRow.percent + " %" + (TxController.remainingText !== "" ? "  ·  " + qsTr("%1 left").arg(TxController.remainingText) : "")
+                        color: Theme.surfaceOn; font.pixelSize: Theme.sp(14); elide: Text.ElideRight
+                        Accessible.role: Accessible.ProgressBar
+                        Accessible.name: qsTr("Test picture, %1 percent sent").arg(testSoundRow.percent)
+                    }
+                    ProgressLine { width: parent.width; value: TxController.progress }
                 }
             }
             Text {
+                objectName: "testSoundError"
+                visible: TxController.sampleError !== "" && !testSoundRow.running
+                width: parent.width; leftPadding: 24; rightPadding: 24; bottomPadding: 8
+                text: TxController.sampleError
+                color: Theme.error; font.pixelSize: Theme.sp(13); wrapMode: Text.WordWrap
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
+            }
+            Text {
+                visible: !testSoundRow.running
                 width: parent.width; leftPadding: 24; rightPadding: 24; bottomPadding: 8
                 text: qsTr("Sends a short picture, about 12 seconds. With a radio connected it goes on the air.")
                 color: Theme.surfaceVariantOn; font.pixelSize: Theme.sp(13); wrapMode: Text.WordWrap
