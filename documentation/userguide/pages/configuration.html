@@ -118,7 +118,7 @@ For Icom radios fill in the <strong>CIV Address</strong>. <strong>PTT Control vi
 With CAT working, the status bar shows the rig frequency.</p>
 <h3>XMLRPC Interface</h3>
 <p><strong>Enable XMLRPC Interface</strong> lets another program (for example a logger or a digital-mode suite) control the radio through the XML-RPC port
-(default 7362). When it is enabled, the program does not send the extra Hamlib data command from the Frequencies page.</p>
+(default 7362). The program listens on that port only while the box is ticked, and starts and stops listening when you tick or untick it. When it is enabled, the program does not send the extra Hamlib data command from the Frequencies page.</p>
 <h3>TX on Delay</h3>
 <p>The time in seconds between keying the transmitter and starting the audio, for radios that need a moment to switch.</p>
 

@@ -54,8 +54,10 @@ from RPM Fusion.</p>
 <h2 id="windows">Windows</h2>
 <p>Requires 64-bit Windows 10 version 1809 or later. Download the <code>-win64.exe</code> installer from the Releases page and run it.
 The installer is not code-signed, so Windows SmartScreen may show a warning: choose <em>More info</em>, then <em>Run anyway</em>.
-The installer proposes the folder of your previous installation when you upgrade (the Program Files folder on a first install); you can choose another one in the wizard.
-Start QSSTV-Experimental from the Start menu. To remove it, use Windows Settings &gt; Apps; the uninstaller offers to delete your saved settings.</p>
+The installer proposes the folder of your previous installation when you upgrade (the Program Files folder on a first install); you can choose another one in the wizard. An old installation in <code>Program Files (x86)</code> is proposed again as <code>Program Files</code>.
+When an older version is installed, the installer offers to remove it first and runs its uninstaller in a window of its own, so you can see its progress and answer its question about your settings.
+Start QSSTV-Experimental from the Start menu. To remove it, use Windows Settings &gt; Apps; the uninstaller offers to delete your saved settings and leaves no program folder or registry key behind.
+Your pictures, settings and the <a href="receive.html#noise">SCUNet module</a> are in your own user folders and stay unless you delete them.</p>
 
 <h2 id="source">Building from source</h2>
 <p>The full instructions are in <code>BUILDING.md</code> in the source tree. In short: the build uses CMake and Qt 6
