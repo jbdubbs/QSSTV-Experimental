@@ -23,6 +23,7 @@
 #include "rigcontrol.h"
 #include "serialports.h"
 #include "platformfiles.h"
+#include "applog.h"
 #ifdef Q_OS_ANDROID
 #include "androidusb.h"
 #endif
@@ -666,6 +667,15 @@ void SettingsController::saveRadio()
 }
 
 void SettingsController::rescanAdapters() {emit radioChanged();}
+
+bool SettingsController::logAvailable() const
+{
+#ifdef Q_OS_ANDROID
+  return appLogFileOn();
+#else
+  return false;
+#endif
+}
 
 void SettingsController::shareLog() {platformFiles::shareLog();}
 

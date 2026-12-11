@@ -11,6 +11,8 @@
 #   --aab        also build the Android App Bundle of arm64-v8a (Google Play); signed when ANDROID_UPLOAD_KEYSTORE, ANDROID_UPLOAD_ALIAS and
 #                ANDROID_UPLOAD_PASS_FILE are set, else left unsigned
 #   --no-smoke   skip the emulator test
+#   --log        a test build with the log file and Settings > Advanced > Share log (-DQSSTV_FORCE_LOGGING, like the desktop's test builds);
+#                a release build has neither, only the Android log
 #
 # Needs the native libraries (tools/build-android-deps.sh, third_party/android-deps/<abi>), Qt 6.11.2 for Android, the SDK with NDK r27c, JDK 21
 # and for the smoke test the AVD below (BUILDING.md). The APKs are signed with ~/.android/qsstv-sideload.jks (password in the file next to it),
@@ -19,7 +21,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
-BUILD=0; OUT=""; ABIS="arm64-v8a x86_64"; AAB=0; SMOKE=1
+BUILD=0; OUT=""; ABIS="arm64-v8a x86_64"; AAB=0; SMOKE=1; LOGFILE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -b) BUILD=$2; shift 2 ;;
@@ -27,6 +29,7 @@ while [ $# -gt 0 ]; do
     --abi) ABIS=$2; shift 2 ;;
     --aab) AAB=1; shift ;;
     --no-smoke) SMOKE=0; shift ;;
+    --log) LOGFILE=1; shift ;;
     *) sed -n 2,17p "$0"; exit 2 ;;
   esac
 done
@@ -42,6 +45,8 @@ export JAVA_HOME=${JAVA_HOME:-$(ls -d "$HOME"/Android/jdk/jdk-21* | head -1)}
 export PATH=$JAVA_HOME/bin:$SDK/platform-tools:$PATH
 AVD=${AVD:-qsstv_api36}
 mkdir -p "$OUT"
+# always given, so that a build without --log forgets the flag of an earlier one in the same build directory
+LOGFLAGS=""; [ "$LOGFILE" = 1 ] && LOGFLAGS="-DQSSTV_FORCE_LOGGING"
 say() { printf '\n== %s\n' "$*"; }
 
 if [ -f "$HOME/.android/qsstv-sideload.jks" ]; then
@@ -63,7 +68,7 @@ for abi in $ABIS; do
   say "$VERSION build $BUILD, $abi: configure and build"
   PKG_CONFIG_LIBDIR=$DEPS/lib/pkgconfig "$HOME/Qt/$QT_VERSION/${QTABI[$abi]}/bin/qt-cmake" -S src -B "$B" -G Ninja \
     -DQT_HOST_PATH="$HOME/Qt/$QT_VERSION/gcc_64" -DANDROID_SDK_ROOT="$SDK" -DANDROID_NDK_ROOT="$NDK" \
-    -DCMAKE_BUILD_TYPE=RelWithDebInfo -DHAMLIB_ROOT="$DEPS" -DCMAKE_FIND_ROOT_PATH="$DEPS" -DQSSTV_ANDROID_BUILD="$BUILD" > "$OUT/configure-$abi.log" 2>&1
+    -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_FLAGS="$LOGFLAGS" -DHAMLIB_ROOT="$DEPS" -DCMAKE_FIND_ROOT_PATH="$DEPS" -DQSSTV_ANDROID_BUILD="$BUILD" > "$OUT/configure-$abi.log" 2>&1
   # androiddeployqt copies into android-build/ and never removes what an older build left there (libraries of the Quick Controls styles the
   # program no longer imports, for one): the package must be made from nothing, as on a clean checkout
   rm -rf "$B/android-build"

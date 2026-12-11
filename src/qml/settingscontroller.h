@@ -212,6 +212,8 @@ public:
   bool pttInvertible() const;
   Q_INVOKABLE void testPtt();         //!< keys the transmitter for a moment
   Q_INVOKABLE void rescanAdapters();
+  Q_PROPERTY(bool logAvailable READ logAvailable CONSTANT)   //!< this build writes the log file (a test build: Android with ENABLELOGGING)
+  bool logAvailable() const;
   Q_INVOKABLE void shareLog();        //!< Android: the program's log to another app (mail, a messenger)
 
 signals:

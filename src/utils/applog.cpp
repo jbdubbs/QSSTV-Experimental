@@ -35,6 +35,7 @@ QString phone()
 // the caller holds the mutex
 void writeLine(const QString &line)
 {
+  if(!appLogFileOn()) return;   // a release build: the Android log only
   if(!file.isOpen())
     {
       QDir().mkpath(logDir());
@@ -79,6 +80,7 @@ void appLog(int priority,const char *tag,const char *format,...)
 
 void appLogStart()
 {
+  if(!appLogFileOn()) return;
   {
     QMutexLocker locker(&mutex);
     writeLine(QString("%1 ---- %2, %3").arg(stamp(),qsstvVersion,phone()));
@@ -88,6 +90,7 @@ void appLogStart()
 
 QString appLogShareCopy()
 {
+  if(!appLogFileOn()) return QString();
   QByteArray all;
   {
     QMutexLocker locker(&mutex);

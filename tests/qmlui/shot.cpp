@@ -492,7 +492,8 @@ int main(int argc, char **argv)
               QTest::qWait(300);
               if (st && shownText(st, "Classic settings")) fail("the Classic settings row is still there");
               if (st && !shownText(st, "Frequencies")) fail("the Frequencies row is missing (the page did not open)");
-              if (!findShown(win->contentItem(), "shareLogRow")) fail("no Share log row (#239)");   // the program's log for a problem report
+              // the program's log for a problem report: only in a build that writes it (an Android test build), not here
+              if (findShown(win->contentItem(), "shareLogRow") && !SettingsController::instance()->logAvailable()) fail("a Share log row without a log file");
             }
           if (scene == "settings-grid")
             {

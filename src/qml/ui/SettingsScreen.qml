@@ -202,7 +202,7 @@ Rectangle {
             PreferenceRow { icon: Icons.pin; title: qsTr("Frequencies"); summary: Frequencies.summary; chevron: true; onClicked: screen.page = 15 }
             PreferenceRow { icon: Icons.volume; title: qsTr("Calibration"); summary: Calibration.summary; chevron: true; onClicked: screen.page = 9 }
             PreferenceRow { icon: Icons.image; title: qsTr("Templates"); summary: qsTr("Change them or make new ones in the Gallery"); chevron: true; onClicked: { AppModel.settingsOpen = false; GalleryModel.tab = 2; AppModel.screen = 2 } }
-            PreferenceRow { objectName: "shareLogRow"; icon: Icons.share; title: qsTr("Share log"); summary: qsTr("Send the program's log to the developer"); onClicked: SettingsController.shareLog() }
+            PreferenceRow { objectName: "shareLogRow"; visible: SettingsController.logAvailable; icon: Icons.share; title: qsTr("Share log"); summary: qsTr("Send the program's log to the developer"); onClicked: SettingsController.shareLog() }
         }
 
         // ---- audio and radio ----
