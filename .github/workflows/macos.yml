@@ -18,16 +18,42 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {arch: arm64,  runner: macos-15}          # Apple Silicon (macos-14 images are retired on 2026-11-02)
-          - {arch: x86_64, runner: macos-15-intel}    # Intel
+          - {arch: arm64,  runner: macos-15,       qt: brew}   # Apple Silicon (macos-14 images are retired on 2026-11-02)
+          # Intel: Homebrew has no bottles for macos-15-intel any more (Tier 3), so brew compiles Qt, ffmpeg and their
+          # dependencies from source (over 2 hours, and it failed on a python@3.15 link conflict). Qt comes from the official
+          # binaries through aqtinstall instead, as in the AppImage build, and brew only gives the few small libraries.
+          - {arch: x86_64, runner: macos-15-intel, qt: aqt}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Install dependencies
+        if: matrix.qt == 'brew'
         run: |
           brew install qt@6 fftw openjpeg hamlib pkg-config cmake coreutils ffmpeg libvorbis vorbis-tools bash libavif
           echo "QT_PREFIX=$(brew --prefix qt@6)" >> "$GITHUB_ENV"
+
+      - name: "Install dependencies (Intel, small libraries from Homebrew)"
+        if: matrix.qt == 'aqt'
+        env:
+          # no formula index update and no upgrade of what the image has: a newer formula may have no Intel bottle and would be compiled
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_UPGRADE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        # no ffmpeg: it was only there for Homebrew's Qt, and tests/filedecode skips the ffmpeg variants without it
+        run: brew install fftw openjpeg hamlib pkg-config cmake coreutils libvorbis vorbis-tools bash libavif
+
+      - name: "Install Qt (Intel, official binaries)"
+        if: matrix.qt == 'aqt'
+        env:
+          QT_VERSION: 6.11.2   # as packaging/appimage/Dockerfile
+        run: |
+          set -e
+          python3 -m venv "$RUNNER_TEMP/aqt"
+          "$RUNNER_TEMP/aqt/bin/pip" install --quiet aqtinstall
+          "$RUNNER_TEMP/aqt/bin/aqt" install-qt mac desktop "$QT_VERSION" clang_64 -m qtmultimedia qtserialport qtimageformats -O "$RUNNER_TEMP/Qt"
+          ls "$RUNNER_TEMP/Qt/$QT_VERSION/macos/bin/macdeployqt"
+          echo "QT_PREFIX=$RUNNER_TEMP/Qt/$QT_VERSION/macos" >> "$GITHUB_ENV"
 
       # AVIF over DRM links Homebrew's libavif (which has the AOM encoder) directly. Qt itself has no AVIF plugin though, so
       # to open AVIF files from disk build KDE's kimg_avif against Homebrew's Qt and libavif -- the same plugin the AppImage
