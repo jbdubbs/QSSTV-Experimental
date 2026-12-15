@@ -32,6 +32,10 @@
 #include "mice.h"
 #include "dispatchevents.h"
 #include <QTcpServer>
+#include <fcntl.h>
+#include <poll.h>
+#include <unistd.h>
+#include "kissserial.h"
 #include <QTcpSocket>
 #define private public
 #include "txwidget.h"
@@ -39,6 +43,22 @@
 
 static int passed=0,failed=0;
 static int kissPort=0,agwPort=0;
+// the serial KISS output writes to the slave of a pseudo terminal, the master side is the APRS program
+static int serialMaster=-1;
+static QByteArray serialPending;
+static QList<QByteArray> serialGot;
+static void drainSerial()
+{
+  for(;;)
+    {
+      pollfd p={serialMaster,POLLIN,0};
+      if(serialMaster<0 || ::poll(&p,1,0)<=0 || !(p.revents&POLLIN)) return;
+      char buf[512];
+      const ssize_t n=::read(serialMaster,buf,sizeof buf);
+      if(n<=0) return;
+      serialGot+=kissDecode(serialPending,QByteArray(buf,(int)n));
+    }
+}
 static void check(bool ok,const QString &what)
 {
   printf("  %s %s\n",ok?"ok  ":"FAIL",qPrintable(what));
@@ -224,6 +244,53 @@ int main(int argc,char **argv)
     cfg->readSettings();
     check(aprsKissEnabled && aprsKissPort==kissPort && aprsAgwEnabled && aprsAgwPort==agwPort,"written and read back");
     miceBaud=1200;   // the page was read again: it holds the 300 baud of the check above
+
+    // the serial KISS output (#241)
+    QCheckBox *sbox=cfg->findChild<QCheckBox *>("kissSerialCheckBox");
+    QComboBox *sport=cfg->findChild<QComboBox *>("kissSerialPortComboBox");
+    QComboBox *sbaud=cfg->findChild<QComboBox *>("kissSerialBaudComboBox");
+    QLabel *sstat=cfg->findChild<QLabel *>("kissSerialStatusLabel");
+    check(sbox && sport && sbaud && sstat,"the serial KISS widgets are there");
+    check(!sbox->isChecked() && sbaud->currentText()=="9600" && sbaud->count()==8 && !aprsKissSerialEnabled && aprsKissSerialBaud==9600 && !kissSerial::instance().isOpen() &&
+          sstat->text()=="Status: Off","serial: off by default, 9600 baud, nothing open: "+sstat->text());
+    serialMaster=posix_openpt(O_RDWR|O_NOCTTY);
+    grantpt(serialMaster);unlockpt(serialMaster);
+    const QString slave=QString::fromLocal8Bit(ptsname(serialMaster));
+    sport->setCurrentText(slave);
+    sbox->setChecked(true);
+    cfg->getParams();
+    check(aprsKissSerialEnabled && aprsKissSerialPort==slave && aprsKissSerialBaud==9600,"getParams takes the serial KISS settings over");
+    {
+      // the port must be one of its own: not the GPS port, nor the one the GPS is ticked on (CAT and PTT the same way)
+      QString boxText;
+      QTimer closer;
+      QObject::connect(&closer,&QTimer::timeout,[&]{ if(QMessageBox *mb=qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {boxText=mb->text();mb->close();} });
+      closer.start(50);
+      QCheckBox *gps=cfg->findChild<QCheckBox *>("enableCheckBox");
+      QComboBox *gpsPort=cfg->findChild<QComboBox *>("portComboBox");
+      gpsPort->setCurrentText(slave);
+      gps->click();
+      QTest::qWait(300);
+      check(!gps->isChecked() && boxText.contains("serial KISS port"),"the GPS cannot be ticked on the port of the serial KISS output: "+boxText.section('\n',0,0));
+      gpsPort->setCurrentText("/dev/ttyUSB77");
+      gps->setChecked(true);
+      sport->setCurrentText("/dev/ttyUSB77");
+      sbox->setChecked(false);
+      boxText.clear();
+      sbox->click();
+      QTest::qWait(300);
+      check(!sbox->isChecked() && boxText.contains("must be different from the GPS port"),"nor the serial KISS output on the port of the GPS: "+boxText.section('\n',0,0));
+      gps->setChecked(false);
+      sport->setCurrentText(slave);
+      sbox->setChecked(true);
+    }
+    cfg->getParams();
+    cfg->writeSettings();
+    check(kissSerial::instance().isOpen() && sstat->text()=="Status: Open "+slave+" at 9600 baud","the port is open after the page was written: "+sstat->text());
+    aprsKissSerialEnabled=false;aprsKissSerialPort.clear();aprsKissSerialBaud=0;
+    cfg->readSettings();
+    check(aprsKissSerialEnabled && aprsKissSerialPort==slave && aprsKissSerialBaud==9600,"written and read back");
+    miceBaud=1200;
   }
 
   printf("== ticking the option with a call sign that cannot be sent\n");
@@ -358,11 +425,14 @@ int main(int argc,char **argv)
     // a burst heard before any picture is somebody else's: not passed on
     QApplication::postEvent(dispatcherPtr,new rxMicEEvent(QByteArray("{}"),QByteArray("stray")));
     QTest::qWait(300);
-    check(kissFrames.isEmpty() && agwGot.isEmpty(),"a burst without a picture before it is not sent to the program");
+    drainSerial();
+    check(kissFrames.isEmpty() && agwGot.isEmpty() && serialGot.isEmpty(),"a burst without a picture before it is not sent to the program");
   }
   {
     rxResult r=receive(scratch+"/with.wav");
     check(kissFrames.size()==1,QString("the burst after the picture went to the program once (%1 frames)").arg(kissFrames.size()));
+    drainSerial();
+    check(serialGot.size()==1 && serialGot.at(0)==kissFrames.value(0),QString("and out of the serial port, the same frame (%1 frames)").arg(serialGot.size()));
     check(agwCount('K')==1 && agwCount('U')==1 && agwGot.size()==2,QString("and to the AGWPE program, as raw frame and as monitor text (%1 K, %2 U)").arg(agwCount('K')).arg(agwCount('U')));
     for(const agwRequest &q:agwGot)
       {
@@ -384,12 +454,14 @@ int main(int argc,char **argv)
     check(r.call=="W1AW" && r.statusWithMicE.contains("Mic-E W1AW-7\nEn Route") && r.statusWithMicE.endsWith("QSSTV-E"),"a 300 baud burst is read as well: "+r.statusWithMicE);
     check(kissFrames.size()==2 && agwCount('K')==2 && agwCount('U')==2,QString("the 300 baud burst went to the programs as well (%1 frames, AGWPE %2 K %3 U)").arg(kissFrames.size()).arg(agwCount('K')).arg(agwCount('U')));
     r=receive(scratch+"/off.wav");
-    check(kissFrames.size()==2 && agwGot.size()==4,"a transmission without the burst sends nothing to the programs");
+    drainSerial();
+    check(kissFrames.size()==2 && agwGot.size()==4 && serialGot.size()==2,"a transmission without the burst sends nothing to the programs");
     check(r.statusWithMicE.isEmpty(),"a transmission without the burst shows no Mic-E in the status: \""+r.statusWithMicE+"\"");
     check(r.call=="W1AW","(its Call box has the FSK ID: \""+r.call+"\")");
     r=receive(scratch+"/nopos.wav");
     check(r.statusWithMicE.isEmpty(),"nor does one that had no position to send: \""+r.statusWithMicE+"\"");
-    check(kissFrames.size()==2 && agwGot.size()==4,"and nothing goes to the programs for it");
+    drainSerial();
+    check(kissFrames.size()==2 && agwGot.size()==4 && serialGot.size()==2,"and nothing goes to the programs for it");
   }
 
   printf("== the position is kept next to the picture\n");
@@ -499,6 +571,8 @@ int main(int argc,char **argv)
     closer.start(100);
     const int kissBefore=kissFrames.size();
     const int agwBefore=agwGot.size();
+    drainSerial();
+    const int serialBefore=serialGot.size();
     fileDecoderPtr->decodeFiles(QStringList()<<scratch+"/drm.wav");
     QString seen;
     for(int t=0;t<300000 && fileDecoderPtr->isActive();t+=50)
@@ -521,6 +595,8 @@ int main(int argc,char **argv)
       check(kissFrames.size()==kissBefore+1 && ax25Parse(kissFrames.last(),kp) && miceDecode(kp,km) && km.source.text()=="W1AW-7" && qAbs(km.lat-33.42733)<0.0001,
             QString("the burst of the DRM picture went to the program too, once (%1 new frames)").arg(kissFrames.size()-kissBefore));
       check(agwGot.size()==agwBefore+2,QString("and to the AGWPE program (%1 new frames)").arg(agwGot.size()-agwBefore));
+      drainSerial();
+      check(serialGot.size()==serialBefore+1,QString("and out of the serial port (%1 new frames)").arg(serialGot.size()-serialBefore));
     }
     {
       // the DRM picture gets its sidecar too

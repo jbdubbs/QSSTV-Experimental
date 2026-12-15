@@ -50,6 +50,7 @@ It also starts, stops and synchronizes the threads.
 #include "pictureposition.h"
 #include "kissserver.h"
 #include "agwserver.h"
+#include "kissserial.h"
 #include "gpsconfig.h"
 #include "imageviewer.h"
 #ifndef Q_OS_ANDROID   // the Qt Quick screens have their own template editor (#215)
@@ -93,6 +94,9 @@ void dispatcher::init()
         addToLog("APRS KISS port: "+kissServer::instance().lastError(),LOGDISPATCH);
       if(!agwServer::instance().configure(aprsAgwEnabled,aprsAgwPort))
         addToLog("APRS AGWPE port: "+agwServer::instance().lastError(),LOGDISPATCH);
+#ifndef Q_OS_ANDROID
+      kissSerial::instance().configure(aprsKissSerialEnabled,aprsKissSerialPort,aprsKissSerialBaud);   // tried again by itself while the port is not there
+#endif
     }
 }
 
@@ -682,6 +686,9 @@ void dispatcher::positionBurst(const QByteArray &record,const QByteArray &frame)
     {
       kissServer::instance().send(frame);
       agwServer::instance().send(frame);
+#ifndef Q_OS_ANDROID
+      kissSerial::instance().send(frame);
+#endif
     }
   if(!positionPicture.isEmpty() && !picturePosition::write(positionPicture,record))
     addToLog(QString("dispatcher: cannot write %1").arg(picturePosition::sidecarName(positionPicture)),LOGDISPATCH);

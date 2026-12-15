@@ -12,6 +12,7 @@
 #include "serialports.h"
 #include "kissserver.h"
 #include "agwserver.h"
+#include "kissserial.h"
 #include "filedecoder.h"
 
 #include <QMessageBox>
@@ -31,6 +32,9 @@ bool    aprsKissEnabled;
 int     aprsKissPort;
 bool    aprsAgwEnabled;
 int     aprsAgwPort;
+bool    aprsKissSerialEnabled;
+QString aprsKissSerialPort;
+int     aprsKissSerialBaud;
 
 gpsConfig::gpsConfig(QWidget *parent) : baseConfig(parent), ui(new Ui::gpsConfig)
 {
@@ -47,6 +51,11 @@ gpsConfig::gpsConfig(QWidget *parent) : baseConfig(parent), ui(new Ui::gpsConfig
   connect(ui->micePathLineEdit,SIGNAL(editingFinished()),SLOT(slotCheckMicePath()));
   connect(&kissServer::instance(),&kissServer::statusChanged,this,&gpsConfig::slotKissStatus);
   connect(&agwServer::instance(),&agwServer::statusChanged,this,&gpsConfig::slotKissStatus);
+  connect(&kissSerial::instance(),&kissSerial::statusChanged,this,&gpsConfig::slotKissStatus);
+  connect(ui->kissSerialCheckBox,SIGNAL(clicked()),SLOT(slotCheckKissSerial()));
+  connect(ui->kissSerialPortComboBox,SIGNAL(activated(int)),SLOT(slotCheckKissSerial()));
+  if(ui->kissSerialPortComboBox->lineEdit()!=nullptr) connect(ui->kissSerialPortComboBox->lineEdit(),SIGNAL(editingFinished()),SLOT(slotCheckKissSerial()));
+  ui->kissSerialBaudComboBox->setCurrentText("9600");
   connect(ui->miceGroupBox,SIGNAL(toggled(bool)),SLOT(slotMiceToggled(bool)));
   if(gpsReaderPtr!=nullptr && gpsReaderPtr->usesLocationService())
     {
@@ -98,6 +107,10 @@ void gpsConfig::readSettings()
   aprsAgwEnabled=qSettings.value("aprsAgwEnabled",false).toBool();
   aprsAgwPort=qSettings.value("aprsAgwPort",AGW_DEFAULT_PORT).toInt();
   if(aprsAgwPort<1024 || aprsAgwPort>65535) aprsAgwPort=AGW_DEFAULT_PORT;
+  aprsKissSerialEnabled=qSettings.value("aprsKissSerialEnabled",false).toBool();
+  aprsKissSerialPort=qSettings.value("aprsKissSerialPort",QString()).toString();
+  aprsKissSerialBaud=qSettings.value("aprsKissSerialBaud",9600).toInt();
+  if(ui->kissSerialBaudComboBox->findText(QString::number(aprsKissSerialBaud))<0) aprsKissSerialBaud=9600;
   qSettings.endGroup();
   setParams();
 }
@@ -127,6 +140,24 @@ void gpsConfig::writeSettings()
           setValue(false,ui->enableCheckBox);
         }
     }
+  if(aprsKissSerialEnabled)
+    {
+      const QString conflict=kissSerialConflict(aprsKissSerialPort);
+      if(!conflict.isEmpty())
+        {
+          if(mainWindowPtr!=nullptr && mainWindowPtr->isQuitting())
+            {
+              addToLog(conflict+": the serial KISS output has been disabled",LOGPARAM);
+            }
+          else
+            {
+              QWidget *owner=isVisible()? static_cast<QWidget *>(this):static_cast<QWidget *>(mainWindowPtr);
+              QMessageBox::critical(owner,"Configuration error",conflict+"\nThe serial KISS output has been disabled.");
+            }
+          aprsKissSerialEnabled=false;
+          ui->kissSerialCheckBox->setChecked(false);
+        }
+    }
   qSettings.beginGroup("GPS");
   qSettings.setValue("enabled",gpsEnabled);
   qSettings.setValue("port",gpsPort);
@@ -143,6 +174,9 @@ void gpsConfig::writeSettings()
   qSettings.setValue("aprsKissPort",aprsKissPort);
   qSettings.setValue("aprsAgwEnabled",aprsAgwEnabled);
   qSettings.setValue("aprsAgwPort",aprsAgwPort);
+  qSettings.setValue("aprsKissSerialEnabled",aprsKissSerialEnabled);
+  qSettings.setValue("aprsKissSerialPort",aprsKissSerialPort);
+  qSettings.setValue("aprsKissSerialBaud",aprsKissSerialBaud);
   qSettings.endGroup();
   // the server follows the page; a port that cannot be opened is said in the box (and in the log), not in a message box that would be in the way here
   if(fileDecoderPtr==nullptr || !fileDecoderPtr->isBatch() || fileDecoderPtr->isListening())   // a --decode run opens no port
@@ -151,6 +185,9 @@ void gpsConfig::writeSettings()
         addToLog("APRS KISS port: "+kissServer::instance().lastError(),LOGPARAM);
       if(!agwServer::instance().configure(aprsAgwEnabled,aprsAgwPort))
         addToLog("APRS AGWPE port: "+agwServer::instance().lastError(),LOGPARAM);
+#ifndef Q_OS_ANDROID
+      kissSerial::instance().configure(aprsKissSerialEnabled,aprsKissSerialPort,aprsKissSerialBaud);   // a port that is not open is tried again by itself
+#endif
     }
   slotKissStatus();
 }
@@ -172,6 +209,9 @@ void gpsConfig::getParams()
   const int kissPortCopy=aprsKissPort;
   const bool agwCopy=aprsAgwEnabled;
   const int agwPortCopy=aprsAgwPort;
+  const bool serialCopy=aprsKissSerialEnabled;
+  const QString serialPortCopy=aprsKissSerialPort;
+  const int serialBaudCopy=aprsKissSerialBaud;
 
   getValue(gpsEnabled,ui->enableCheckBox);
   gpsPort=ui->portComboBox->currentText().trimmed();
@@ -189,10 +229,13 @@ void gpsConfig::getParams()
   aprsKissPort=ui->kissPortSpinBox->value();
   aprsAgwEnabled=ui->agwCheckBox->isChecked();
   aprsAgwPort=ui->agwPortSpinBox->value();
+  aprsKissSerialEnabled=ui->kissSerialCheckBox->isChecked();
+  aprsKissSerialPort=ui->kissSerialPortComboBox->currentText().trimmed();
+  aprsKissSerialBaud=ui->kissSerialBaudComboBox->currentText().toInt();
 
   changed=(enabledCopy!=gpsEnabled || portCopy!=gpsPort || baudCopy!=gpsBaud || placeCopy!=gpsPlaceLookup ||
            formatCopy!=gpsCoordFormat || miceCopy!=miceEnabled || miceBaudCopy!=miceBaud || ssidCopy!=miceSsid || messageCopy!=miceMessage ||
-           symbolCopy!=miceSymbolIndex || pathCopy!=micePath || kissCopy!=aprsKissEnabled || kissPortCopy!=aprsKissPort || agwCopy!=aprsAgwEnabled || agwPortCopy!=aprsAgwPort);
+           symbolCopy!=miceSymbolIndex || pathCopy!=micePath || kissCopy!=aprsKissEnabled || kissPortCopy!=aprsKissPort || agwCopy!=aprsAgwEnabled || agwPortCopy!=aprsAgwPort || serialCopy!=aprsKissSerialEnabled || serialPortCopy!=aprsKissSerialPort || serialBaudCopy!=aprsKissSerialBaud);
 }
 
 void gpsConfig::setParams()
@@ -212,6 +255,9 @@ void gpsConfig::setParams()
   ui->kissPortSpinBox->setValue(aprsKissPort);
   ui->agwCheckBox->setChecked(aprsAgwEnabled);
   ui->agwPortSpinBox->setValue(aprsAgwPort);
+  ui->kissSerialCheckBox->setChecked(aprsKissSerialEnabled);
+  ui->kissSerialPortComboBox->setCurrentText(aprsKissSerialPort);
+  ui->kissSerialBaudComboBox->setCurrentText(QString::number(aprsKissSerialBaud));
   slotKissStatus();
   ui->resultLabel->clear();
 }
@@ -236,6 +282,7 @@ void gpsConfig::slotKissStatus()
 {
   ui->kissStatusLabel->setText(tr("Status: %1").arg(kissServer::instance().statusText()));
   ui->agwStatusLabel->setText(tr("Status: %1").arg(agwServer::instance().statusText()));
+  ui->kissSerialStatusLabel->setText(tr("Status: %1").arg(kissSerial::instance().statusText()));
 }
 
 // a path that cannot be sent is told at once, not when the first burst is skipped
@@ -250,6 +297,7 @@ void gpsConfig::slotCheckMicePath()
 void gpsConfig::slotRescanPorts()
 {
   fillPortComboBox(ui->portComboBox);
+  fillPortComboBox(ui->kissSerialPortComboBox);
 }
 
 // The GPS must have a port of its own: hamlib keeps the CAT port and QSerialPort the PTT port open
@@ -262,7 +310,39 @@ QString gpsConfig::portConflict(const QString &port) const
     return QString("The GPS port (%1) must be different from the CAT serial port").arg(port);
   if(cp->enableSerialPTT && samePort(cp->pttSerialPort,port))
     return QString("The GPS port (%1) must be different from the PTT serial port").arg(port);
+  if(ui->kissSerialCheckBox->isChecked() && samePort(ui->kissSerialPortComboBox->currentText().trimmed(),port))
+    return QString("The GPS port (%1) must be different from the serial KISS port").arg(port);
   return QString();
+}
+
+// The serial KISS output must have a port of its own too: CAT, PTT and the GPS keep theirs open
+QString gpsConfig::kissSerialConflict(const QString &port) const
+{
+  if(port.isEmpty()) return QString();
+  if(rigControllerPtr!=nullptr)
+    {
+      const scatParams *cp=rigControllerPtr->params();
+      if(cp->enableCAT && samePort(cp->serialPort,port))
+        return QString("The serial KISS port (%1) must be different from the CAT serial port").arg(port);
+      if(cp->enableSerialPTT && samePort(cp->pttSerialPort,port))
+        return QString("The serial KISS port (%1) must be different from the PTT serial port").arg(port);
+    }
+  if(ui->enableCheckBox->isChecked() && !(gpsReaderPtr!=nullptr && gpsReaderPtr->usesLocationService()) &&
+     samePort(ui->portComboBox->currentText().trimmed(),port))
+    return QString("The serial KISS port (%1) must be different from the GPS port").arg(port);
+  return QString();
+}
+
+// the serial KISS output cannot be enabled on a port that CAT, PTT or the GPS use, whether the box is ticked last or the port is chosen last
+void gpsConfig::slotCheckKissSerial()
+{
+  if(!ui->kissSerialCheckBox->isChecked()) return;
+  const QString conflict=kissSerialConflict(ui->kissSerialPortComboBox->currentText().trimmed());
+  if(!conflict.isEmpty())
+    {
+      QMessageBox::critical(this,"Configuration error",conflict);
+      ui->kissSerialCheckBox->setChecked(false);
+    }
 }
 
 // the GPS cannot be enabled on a port that CAT or PTT uses, whether the box is ticked last or the port is chosen last

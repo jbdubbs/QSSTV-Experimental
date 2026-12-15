@@ -197,6 +197,7 @@ set(QSSTV_SOURCES
     aprs/kissserver.cpp
     aprs/agwframes.cpp
     aprs/agwserver.cpp
+    aprs/kissserial.cpp
     aprs/pictureposition.cpp
     gps/gpsreader.cpp
     gps/locationsource.h

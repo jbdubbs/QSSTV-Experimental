@@ -19,6 +19,10 @@ extern int     aprsKissPort;       //!< its TCP port on 127.0.0.1, KISS_DEFAULT_
 extern bool    aprsAgwEnabled;     //!< the same through the AGW packet engine interface (AGWPE), for YAAC, UI-View32 ... (#241)
 extern int     aprsAgwPort;        //!< its TCP port on 127.0.0.1, AGW_DEFAULT_PORT unless changed
 
+extern bool    aprsKissSerialEnabled;   //!< the same as KISS frames written to a serial port (desktop, #241)
+extern QString aprsKissSerialPort;
+extern int     aprsKissSerialBaud;      //!< 9600 unless changed
+
 const int AGW_DEFAULT_PORT=29002;    //!< AGWPE is usually on 8000: a port above the ones software TNCs use does not get in the way of one
 const int KISS_DEFAULT_PORT=29001;   //!< above the ports software TNCs use (Dire Wolf 8001, AGWPE 8000, 8100, 9100 ...) and below the ephemeral ports
 
@@ -45,9 +49,11 @@ private slots:
   void slotCheckMicePath();
   void slotMiceToggled(bool on);
   void slotKissStatus();
+  void slotCheckKissSerial();
 
 private:
   QString portConflict(const QString &port) const;
+  QString kissSerialConflict(const QString &port) const;   //!< why the serial KISS output cannot use \a port, empty when it can
   Ui::gpsConfig *ui;
 };
 
