@@ -236,8 +236,8 @@ int main(int argc,char **argv)
     check(aprsAgwEnabled && aprsAgwPort==agwPort,"and the AGWPE ones");
     cfg->writeSettings();
     check(kissServer::instance().isListening() && kissServer::instance().port()==kissPort,"and the port is open after the page was written");
-    check(agwServer::instance().isListening() && agwServer::instance().port()==agwPort && cfg->findChild<QLabel *>("agwStatusLabel")->text().startsWith("Status: Listening"),"the AGWPE port as well: "+cfg->findChild<QLabel *>("agwStatusLabel")->text());
-    check(cfg->findChild<QLabel *>("kissStatusLabel")->text().startsWith("Status: Listening") && cfg->findChild<QLabel *>("kissStatusLabel")->text().contains(QString::number(kissPort)),"the page says so: "+cfg->findChild<QLabel *>("kissStatusLabel")->text());
+    check(agwServer::instance().isListening() && agwServer::instance().port()==agwPort && cfg->findChild<QLabel *>("agwStatusLabel")->text()=="Status: Listening","the AGWPE port as well: "+cfg->findChild<QLabel *>("agwStatusLabel")->text());
+    check(cfg->findChild<QLabel *>("kissStatusLabel")->text()=="Status: Listening","the page says so: "+cfg->findChild<QLabel *>("kissStatusLabel")->text());
     aprsKissEnabled=false;aprsKissPort=0;
     cfg->readSettings();
     aprsAgwEnabled=false;aprsAgwPort=0;
@@ -286,7 +286,7 @@ int main(int argc,char **argv)
     }
     cfg->getParams();
     cfg->writeSettings();
-    check(kissSerial::instance().isOpen() && sstat->text()=="Status: Open "+slave+" at 9600 baud","the port is open after the page was written: "+sstat->text());
+    check(kissSerial::instance().isOpen() && sstat->text()=="Status: Open","the port is open after the page was written: "+sstat->text());
     aprsKissSerialEnabled=false;aprsKissSerialPort.clear();aprsKissSerialBaud=0;
     cfg->readSettings();
     check(aprsKissSerialEnabled && aprsKissSerialPort==slave && aprsKissSerialBaud==9600,"written and read back");

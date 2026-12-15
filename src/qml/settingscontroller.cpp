@@ -740,7 +740,7 @@ void SettingsController::setKissOn(bool on)
 {
   ::aprsKissEnabled=on;
   saveKey("GPS","aprsKissEnabled",on);
-  if(!kissServer::instance().configure(::aprsKissEnabled,::aprsKissPort)) qmlUi::notice(kissServer::instance().lastError());
+  if(!kissServer::instance().configure(::aprsKissEnabled,::aprsKissPort)) qmlUi::notice(kissServer::instance().lastProblem());
   emit positionChanged();
 }
 QString SettingsController::kissPortText() const {return QString::number(::aprsKissPort);}
@@ -752,7 +752,7 @@ void SettingsController::setKissPortText(const QString &port)
     {
       ::aprsKissPort=p;
       saveKey("GPS","aprsKissPort",p);
-      if(!kissServer::instance().configure(::aprsKissEnabled,::aprsKissPort)) qmlUi::notice(kissServer::instance().lastError());
+      if(!kissServer::instance().configure(::aprsKissEnabled,::aprsKissPort)) qmlUi::notice(kissServer::instance().lastProblem());
     }
   else qmlUi::notice(tr("The port must be a number from 1024 to 65535"));
   emit positionChanged();
@@ -765,7 +765,7 @@ void SettingsController::setAgwOn(bool on)
 {
   ::aprsAgwEnabled=on;
   saveKey("GPS","aprsAgwEnabled",on);
-  if(!agwServer::instance().configure(::aprsAgwEnabled,::aprsAgwPort)) qmlUi::notice(agwServer::instance().lastError());
+  if(!agwServer::instance().configure(::aprsAgwEnabled,::aprsAgwPort)) qmlUi::notice(agwServer::instance().lastProblem());
   emit positionChanged();
 }
 QString SettingsController::agwPortText() const {return QString::number(::aprsAgwPort);}
@@ -777,7 +777,7 @@ void SettingsController::setAgwPortText(const QString &port)
     {
       ::aprsAgwPort=p;
       saveKey("GPS","aprsAgwPort",p);
-      if(!agwServer::instance().configure(::aprsAgwEnabled,::aprsAgwPort)) qmlUi::notice(agwServer::instance().lastError());
+      if(!agwServer::instance().configure(::aprsAgwEnabled,::aprsAgwPort)) qmlUi::notice(agwServer::instance().lastProblem());
     }
   else qmlUi::notice(tr("The port must be a number from 1024 to 65535"));
   emit positionChanged();

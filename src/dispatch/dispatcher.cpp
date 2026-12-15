@@ -91,9 +91,9 @@ void dispatcher::init()
   if(!fileDecoderPtr->isBatch() || fileDecoderPtr->isListening())
     {
       if(!kissServer::instance().configure(aprsKissEnabled,aprsKissPort))
-        addToLog("APRS KISS port: "+kissServer::instance().lastError(),LOGDISPATCH);
+        addToLog("APRS KISS port: "+kissServer::instance().lastProblem(),LOGDISPATCH);
       if(!agwServer::instance().configure(aprsAgwEnabled,aprsAgwPort))
-        addToLog("APRS AGWPE port: "+agwServer::instance().lastError(),LOGDISPATCH);
+        addToLog("APRS AGWPE port: "+agwServer::instance().lastProblem(),LOGDISPATCH);
 #ifndef Q_OS_ANDROID
       kissSerial::instance().configure(aprsKissSerialEnabled,aprsKissSerialPort,aprsKissSerialBaud);   // tried again by itself while the port is not there
 #endif

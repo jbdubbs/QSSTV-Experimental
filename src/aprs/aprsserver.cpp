@@ -34,11 +34,12 @@ bool aprsServer::configure(bool enabled,int port)
     }
   if(isListening() && listenPort==port) return true;
   configure(false,0);
+  requestedPort=port;
   server=new QTcpServer(this);
   connect(server,&QTcpServer::newConnection,this,&aprsServer::slotNewConnection);
   if(port<1 || port>65535 || !server->listen(QHostAddress::LocalHost,(quint16)port))
     {
-      error=port<1 || port>65535 ? tr("Port %1 is not a valid TCP port").arg(port) : tr("Port %1: %2").arg(port).arg(server->errorString());
+      error=port<1 || port>65535 ? tr("Not a valid port") : server->errorString();
       delete server;
       server=nullptr;
       emit statusChanged();
@@ -86,11 +87,14 @@ int aprsServer::send(const QByteArray &frame)
   return n;
 }
 
+QString aprsServer::lastProblem() const
+{
+  return error.isEmpty() ? QString() : tr("Port %1: %2").arg(requestedPort).arg(error);
+}
+
 QString aprsServer::statusText() const
 {
   if(!error.isEmpty()) return error;
   if(!isListening()) return tr("Off");
-  const int n=clients.size();
-  const QString who=n==0 ? tr("no program connected") : n==1 ? tr("1 program connected") : tr("%1 programs connected").arg(n);
-  return tr("Listening on 127.0.0.1:%1, %2").arg(listenPort).arg(who);
+  return clients.isEmpty() ? tr("Listening") : tr("Listening, %1 connected").arg(clients.size());
 }

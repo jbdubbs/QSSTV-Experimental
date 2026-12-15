@@ -182,9 +182,9 @@ void gpsConfig::writeSettings()
   if(fileDecoderPtr==nullptr || !fileDecoderPtr->isBatch() || fileDecoderPtr->isListening())   // a --decode run opens no port
     {
       if(!kissServer::instance().configure(aprsKissEnabled,aprsKissPort))
-        addToLog("APRS KISS port: "+kissServer::instance().lastError(),LOGPARAM);
+        addToLog("APRS KISS port: "+kissServer::instance().lastProblem(),LOGPARAM);
       if(!agwServer::instance().configure(aprsAgwEnabled,aprsAgwPort))
-        addToLog("APRS AGWPE port: "+agwServer::instance().lastError(),LOGPARAM);
+        addToLog("APRS AGWPE port: "+agwServer::instance().lastProblem(),LOGPARAM);
 #ifndef Q_OS_ANDROID
       kissSerial::instance().configure(aprsKissSerialEnabled,aprsKissSerialPort,aprsKissSerialBaud);   // a port that is not open is tried again by itself
 #endif

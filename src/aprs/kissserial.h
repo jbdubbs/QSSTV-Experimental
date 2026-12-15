@@ -31,7 +31,7 @@ public:
   bool isOpen() const;
   //! why the port is not open, empty when it is (or when the output is off)
   QString lastError() const {return error;}
-  //! one-line summary for the settings page: "Open COM5 at 9600 baud", the reason it is not, or "Off"
+  //! very short, for the settings page (the port and the baud rate are in the boxes beside it): "Off", "Open", "Not open: <reason>" (it is tried again by itself)
   QString statusText() const;
 
   //! the AX.25 frame (no FCS) as a KISS frame to the port; false when the port is not open (nothing is kept for later)

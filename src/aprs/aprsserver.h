@@ -26,9 +26,11 @@ public:
   int port() const {return listenPort;}
   //! the programs connected now
   int clientCount() const {return clients.size();}
-  //! why the port could not be opened, empty when it could
+  //! why the port could not be opened ("The address is already in use"), empty when it could
   QString lastError() const {return error;}
-  //! one-line summary for the settings pages: "Listening on 127.0.0.1:29001, 1 program connected", the error, or "Off"
+  //! the same with the port, for a log or a message that is not next to the port box: "Port 29001: The address is already in use"
+  QString lastProblem() const;
+  //! very short, for the settings pages (the port is in the box beside it): "Off", "Listening", "Listening, 2 connected" or the reason
   QString statusText() const;
 
   //! A received AX.25 frame (no FCS) to every connected program in the form it speaks; returns how many got something.
@@ -58,7 +60,7 @@ private:
   void drop(QTcpSocket *s);
   QTcpServer *server=nullptr;
   QMap<QTcpSocket*,clientState> clients;
-  int listenPort=0;
+  int listenPort=0,requestedPort=0;
   QString error;
 };
 

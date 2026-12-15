@@ -47,7 +47,7 @@ bool kissSerial::openPort()
   port->setFlowControl(QSerialPort::NoFlowControl);
   if(!port->open(QIODevice::ReadWrite))
     {
-      error=tr("Cannot open %1: %2").arg(portName,port->errorString());
+      error=port->errorString();
       closePort();
       return false;
     }
@@ -69,7 +69,7 @@ bool kissSerial::configure(bool enabled,const QString &name,int rate)
   error.clear();
   if(wanted)
     {
-      if(portName.isEmpty()) error=tr("No port chosen");
+      if(portName.isEmpty()) error=tr("No port");
       else if(!openPort()) retry.start(RETRY_MS);
     }
   emit statusChanged();
@@ -89,7 +89,7 @@ void kissSerial::slotError()
 {
   if(port==nullptr || port->error()==QSerialPort::NoError) return;
   if(port->error()==QSerialPort::NotOpenError || port->error()==QSerialPort::TimeoutError) return;
-  error=tr("%1: %2").arg(portName,port->errorString());
+  error=port->errorString();
   closePort();
   retry.start(RETRY_MS);
   emit statusChanged();
@@ -106,7 +106,7 @@ bool kissSerial::send(const QByteArray &frame)
 QString kissSerial::statusText() const
 {
   if(!wanted) return tr("Off");
-  if(isOpen()) return tr("Open %1 at %2 baud").arg(portName).arg(baud);
+  if(isOpen()) return tr("Open");
   if(portName.isEmpty()) return error;
-  return tr("Not open: %1 (trying again)").arg(error);
+  return tr("Not open: %1").arg(error);   // and tried again every few seconds
 }

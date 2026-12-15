@@ -90,11 +90,11 @@ int main(int argc,char **argv)
   // off: nothing opens, nothing is sent
   CHECK(!k.isOpen() && !k.send(f1) && k.statusText()=="Off");
   // on without a port
-  CHECK(!k.configure(true,QString(),9600) && k.statusText()==QString("No port chosen"));
+  CHECK(!k.configure(true,QString(),9600) && k.statusText()==QString("No port"));
   // on with a port that is not there: not open, the reason is said, a change was announced
   changed.clear();
   CHECK(!k.configure(true,link,9600));
-  CHECK(!k.isOpen() && !k.lastError().isEmpty() && k.statusText().startsWith("Not open: ") && k.statusText().endsWith("(trying again)"));
+  CHECK(!k.isOpen() && !k.lastError().isEmpty() && k.statusText().startsWith("Not open: ") && k.statusText().contains(k.lastError()));
   CHECK(changed.count()>=1);
   CHECK(!k.send(f1));   // nothing is kept for later
 
@@ -103,7 +103,7 @@ int main(int argc,char **argv)
   CHECK(a.open());
   CHECK(QFile::link(a.slave,link));
   CHECK(waitFor(isOpenNow,6000));
-  CHECK(k.isOpen() && k.lastError().isEmpty() && k.statusText()==QString("Open %1 at 9600 baud").arg(link));
+  CHECK(k.isOpen() && k.lastError().isEmpty() && k.statusText()==QString("Open"));
 
   // a frame comes out as a KISS frame, decoded back to the original, one after the other
   CHECK(k.send(f1));
@@ -129,7 +129,7 @@ int main(int argc,char **argv)
   // the same values again: nothing changes; another baud rate: the port is opened again with it
   changed.clear();
   CHECK(k.configure(true,link,9600) && changed.count()==0);
-  CHECK(k.configure(true,link,19200) && k.statusText()==QString("Open %1 at 19200 baud").arg(link));
+  CHECK(k.configure(true,link,19200) && k.statusText()==QString("Open"));
   CHECK(k.send(f2));
   CHECK(kissDecode(pending,a.read(300)).value(0)==f2);
 

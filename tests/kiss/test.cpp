@@ -105,7 +105,7 @@ static void testServer()
   CHECK(k.configure(true,port));
   CHECK(k.isListening() && k.port()==port && k.lastError().isEmpty());
   CHECK(k.configure(true,port));   // the same again changes nothing
-  CHECK(k.clientCount()==0);
+  CHECK(k.clientCount()==0 && k.statusText()==QString("Listening"));
 
   const QByteArray f1=micEFrame(33.4273,-112.1290);
   CHECK(k.send(f1)==0);            // nobody is connected: nothing is kept for a client that comes later
@@ -119,7 +119,7 @@ static void testServer()
   CHECK(b.connectTo(port));
   settle();
   CHECK(k.clientCount()==2);
-  CHECK(k.statusText().contains(QString::number(port)) && k.statusText().contains("2"));
+  CHECK(k.statusText()==QString("Listening, 2 connected"));
 
   CHECK(k.send(f1)==2);
   a.poll(200);b.poll(200);
@@ -166,7 +166,7 @@ static void testServer()
   CHECK(taker.listen(QHostAddress::LocalHost,0));
   CHECK(!k.configure(true,taker.serverPort()));
   CHECK(!k.isListening() && !k.lastError().isEmpty());
-  CHECK(k.statusText()==k.lastError());
+  CHECK(k.statusText()==k.lastError() && k.lastProblem()==QString("Port %1: %2").arg(taker.serverPort()).arg(k.lastError()));
   CHECK(!k.configure(true,70000) && !k.lastError().isEmpty());
   CHECK(k.configure(false,0));
   CHECK(k.lastError().isEmpty() && k.statusText()==QString("Off"));
