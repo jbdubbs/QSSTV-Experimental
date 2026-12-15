@@ -2,20 +2,67 @@
 
 #include <cmath>
 
+// The symbols to choose from; any other pair of characters can be typed (miceSymbolValid). Numbered squares are the alternate-table
+// symbol A (a box) with the digit as its overlay character, which is what goes in the table position.
 const miceSymbol miceSymbols[]=
 {
-  {"Car",'/','>'},
-  {"Person",'/','['},
-  {"House",'/','-'},
-  {"Bicycle",'/','b'},
-  {"Motorcycle",'/','<'},
-  {"Van",'/','v'},
-  {"Truck",'/','k'},
-  {"Jeep",'/','j'},
-  {"Yacht",'/','Y'},
-  {"Small aircraft",'/','\''},
+  {QT_TR_NOOP("Car"),'/','>'},
+  {QT_TR_NOOP("Person"),'/','['},
+  {QT_TR_NOOP("House (VHF)"),'/','-'},
+  {QT_TR_NOOP("House (HF)"),'\\','-'},
+  {QT_TR_NOOP("SSTV monitor"),'/','T'},
+  {QT_TR_NOOP("Numbered square 0"),'0','A'},
+  {QT_TR_NOOP("Numbered square 1"),'1','A'},
+  {QT_TR_NOOP("Numbered square 2"),'2','A'},
+  {QT_TR_NOOP("Numbered square 3"),'3','A'},
+  {QT_TR_NOOP("Numbered square 4"),'4','A'},
+  {QT_TR_NOOP("Numbered square 5"),'5','A'},
+  {QT_TR_NOOP("Numbered square 6"),'6','A'},
+  {QT_TR_NOOP("Numbered square 7"),'7','A'},
+  {QT_TR_NOOP("Numbered square 8"),'8','A'},
+  {QT_TR_NOOP("Numbered square 9"),'9','A'},
+  {QT_TR_NOOP("Bicycle"),'/','b'},
+  {QT_TR_NOOP("Motorcycle"),'/','<'},
+  {QT_TR_NOOP("Van"),'/','v'},
+  {QT_TR_NOOP("Truck"),'/','k'},
+  {QT_TR_NOOP("Jeep"),'/','j'},
+  {QT_TR_NOOP("Yacht"),'/','Y'},
+  {QT_TR_NOOP("Small aircraft"),'/','\''},
+  {QT_TR_NOOP("Helicopter"),'/','X'},
+  {QT_TR_NOOP("Balloon"),'/','O'},
+  {QT_TR_NOOP("Recreational vehicle"),'/','R'},
+  {QT_TR_NOOP("Bus"),'/','U'},
+  {QT_TR_NOOP("Ambulance"),'/','a'},
+  {QT_TR_NOOP("Fire truck"),'/','f'},
+  {QT_TR_NOOP("Eyeball (events)"),'/','E'},
+  {QT_TR_NOOP("ATV"),'/','V'},
+  {QT_TR_NOOP("Incident command post"),'/','c'},
+  {QT_TR_NOOP("Aid station"),'/','A'},
 };
 const int miceSymbolCount=sizeof(miceSymbols)/sizeof(miceSymbols[0]);
+
+bool miceSymbolValid(char table,char code)
+{
+  const bool tableOk=table=='/' || table=='\\' || (table>='0' && table<='9') || (table>='A' && table<='Z');
+  return tableOk && code>=0x21 && code<=0x7E;
+}
+
+int miceSymbolIndexOf(char table,char code)
+{
+  for(int i=0;i<miceSymbolCount;i++)
+    {
+      if(miceSymbols[i].table==table && miceSymbols[i].code==code) return i;
+    }
+  return -1;
+}
+
+// the list the symbol was chosen from before the symbol became two typed characters (the setting was its index)
+QString miceLegacySymbolChars(int index)
+{
+  static const char *old[]={"/>","/[","/-","/b","/<","/v","/k","/j","/Y","/'"};
+  if(index<0 || index>=(int)(sizeof(old)/sizeof(old[0]))) return QString(MICE_DEFAULT_SYMBOL);
+  return QString::fromLatin1(old[index]);
+}
 
 QString miceMessageName(int message,int customNumber)
 {

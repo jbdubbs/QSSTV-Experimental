@@ -19,11 +19,11 @@ absent() {
   if [ -z "$out" ]; then echo "  ok   $1.wav: no packet"; else echo "  FAIL $1.wav: unexpected \"$out\""; fail=1; fi
 }
 echo "== independent decoder"
-expect with "[1200 baud] W1AW-7>SS2UVT,WIDE1-1,WIDE2-1 lat=33.4273 lon=-112.1290 msg=En Route sym=/> text='QSSTV-E'"
-expect with300 "[300 baud] W1AW-7>SS2UVT,WIDE1-1,WIDE2-1 lat=33.4273 lon=-112.1290 msg=En Route sym=/> text='QSSTV-E'"
-expect drm  "[1200 baud] W1AW-7>SS2UVT,WIDE1-1,WIDE2-1 lat=33.4273 lon=-112.1290 msg=En Route sym=/> text='QSSTV-E'"
+expect with "[1200 baud] W1AW-7>SS2UVT lat=33.4273 lon=-112.1290 msg=En Route sym=/T text=''"
+expect with300 "[300 baud] W1AW-7>SS2UVT lat=33.4273 lon=-112.1290 msg=En Route sym=/T text=''"
+expect drm  "[1200 baud] W1AW-7>SS2UVT lat=33.4273 lon=-112.1290 msg=En Route sym=/T text=''"
 # the position of the picture (33 25.64N 112 07.74W), not the one that came in while it was prepared (47 36.37N 122 19.93W)
-expect moved "[1200 baud] W1AW-7>SS2UVT,WIDE1-1,WIDE2-1 lat=33.4273 lon=-112.1290"
+expect moved "[1200 baud] W1AW-7>SS2UVT lat=33.4273 lon=-112.1290"
 absent off
 absent nopos
 exit $fail

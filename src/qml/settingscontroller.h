@@ -41,7 +41,9 @@ class SettingsController : public QObject
   Q_PROPERTY(int miceBaud READ miceBaudIndex WRITE setMiceBaudIndex NOTIFY positionChanged)       //!< 0: 1200 baud, 1: 300 baud
   Q_PROPERTY(int miceSsid READ miceSsidValue WRITE setMiceSsid NOTIFY positionChanged)
   Q_PROPERTY(int miceMessage READ miceMessageValue WRITE setMiceMessage NOTIFY positionChanged)   //!< index in miceMessages
-  Q_PROPERTY(int miceSymbol READ miceSymbolValue WRITE setMiceSymbol NOTIFY positionChanged)      //!< index in miceSymbols
+  Q_PROPERTY(int miceSymbol READ miceSymbolValue WRITE setMiceSymbol NOTIFY positionChanged)      //!< index in miceSymbols, -1 for two typed characters that are none of them
+  Q_PROPERTY(QString miceSymbolText READ miceSymbolText WRITE setMiceSymbolText NOTIFY positionChanged)   //!< the two characters of the symbol (#242)
+  Q_PROPERTY(QString miceSymbolSummary READ miceSymbolSummary NOTIFY positionChanged)
   Q_PROPERTY(QString micePath READ micePathValue WRITE setMicePath NOTIFY positionChanged)
   Q_PROPERTY(QStringList miceMessages READ miceMessages CONSTANT)
   Q_PROPERTY(QStringList miceSymbols READ miceSymbols CONSTANT)
@@ -138,6 +140,9 @@ public:
   void setMiceMessage(int m);
   int miceSymbolValue() const;
   void setMiceSymbol(int s);
+  QString miceSymbolText() const;
+  void setMiceSymbolText(const QString &t);
+  QString miceSymbolSummary() const;
   QString micePathValue() const;
   void setMicePath(const QString &path);
   QStringList miceMessages() const;

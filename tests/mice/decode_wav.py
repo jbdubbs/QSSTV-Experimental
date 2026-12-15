@@ -135,7 +135,8 @@ def mice(f):
     msg = 7 - (bit[0] * 4 + bit[1] * 2 + bit[2])
     names = ['Off Duty', 'En Route', 'In Service', 'Returning', 'Committed', 'Special', 'Priority', 'Emergency']
     sym = chr(info[8]) + chr(info[7])
-    return '%s>%s,%s lat=%.4f lon=%.4f msg=%s sym=%s text=%r' % (src, dc, ','.join(path), lat, lon, names[msg], sym, info[9:].decode('latin1'))
+    route = dc + (',' + ','.join(path) if path else '')
+    return '%s>%s lat=%.4f lon=%.4f msg=%s sym=%s text=%r' % (src, route, lat, lon, names[msg], sym, info[9:].decode('latin1'))
 
 if __name__ == '__main__':
     x, fs = load(sys.argv[1])

@@ -730,8 +730,36 @@ int SettingsController::miceSsidValue() const {return ::miceSsid;}
 void SettingsController::setMiceSsid(int ssid) {::miceSsid=qBound(0,ssid,15); saveKey("GPS","miceSsid",::miceSsid); emit positionChanged();}
 int SettingsController::miceMessageValue() const {return ::miceMessage;}
 void SettingsController::setMiceMessage(int m) {::miceMessage=qBound(int(MICE_OFFDUTY),m,int(MICE_PRIORITY)); saveKey("GPS","miceMessage",::miceMessage); emit positionChanged();}
-int SettingsController::miceSymbolValue() const {return ::miceSymbolIndex;}
-void SettingsController::setMiceSymbol(int s) {::miceSymbolIndex=qBound(0,s,miceSymbolCount-1); saveKey("GPS","miceSymbol",::miceSymbolIndex); emit positionChanged();}
+int SettingsController::miceSymbolValue() const
+{
+  return ::miceSymbolChars.size()==2 ? miceSymbolIndexOf(::miceSymbolChars.at(0).toLatin1(),::miceSymbolChars.at(1).toLatin1()) : -1;
+}
+void SettingsController::setMiceSymbol(int s)
+{
+  if(s<0 || s>=miceSymbolCount) return;
+  ::miceSymbolChars=QString(QChar(::miceSymbols[s].table))+QChar(::miceSymbols[s].code);
+  saveKey("GPS","miceSymbolChars",::miceSymbolChars);
+  emit positionChanged();
+}
+QString SettingsController::miceSymbolText() const {return ::miceSymbolChars;}
+// two characters that cannot be sent are not taken (the field shows the old ones again)
+void SettingsController::setMiceSymbolText(const QString &t)
+{
+  const QString c=t.trimmed();
+  if(c.size()==2 && miceSymbolValid(c.at(0).toLatin1(),c.at(1).toLatin1()))
+    {
+      ::miceSymbolChars=c;
+      saveKey("GPS","miceSymbolChars",::miceSymbolChars);
+    }
+  else qmlUi::notice(tr("The symbol is two characters: / or \\ or an overlay character 0-9 or A-Z, then the symbol character, for example /T or 0A"));
+  emit positionChanged();
+}
+QString SettingsController::miceSymbolSummary() const
+{
+  const int i=miceSymbolValue();
+  if(i>=0) return QString("%1  (%2)").arg(tr(::miceSymbols[i].name),::miceSymbolChars);
+  return tr("Other  (%1)").arg(::miceSymbolChars);
+}
 QString SettingsController::micePathValue() const {return ::micePath;}
 
 // ---- the KISS port for an APRS program (#241): the same settings and keys as Configuration > GPS of the desktop

@@ -253,7 +253,39 @@
      <property name="checked">
       <bool>false</bool>
      </property>
-     <layout class="QGridLayout" name="miceLayout">
+     <layout class="QGridLayout" name="miceLayout" columnstretch="0,0,0,0,1,0,0,2">
+      <item row="0" column="2">
+       <spacer name="miceGap1">
+        <property name="orientation">
+         <enum>Qt::Horizontal</enum>
+        </property>
+        <property name="sizeType">
+         <enum>QSizePolicy::Fixed</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>28</width>
+          <height>20</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+      <item row="0" column="5">
+       <spacer name="miceGap2">
+        <property name="orientation">
+         <enum>Qt::Horizontal</enum>
+        </property>
+        <property name="sizeType">
+         <enum>QSizePolicy::Fixed</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>28</width>
+          <height>20</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
       <item row="0" column="0">
        <widget class="QLabel" name="miceSsidLabel">
         <property name="text">
@@ -263,6 +295,12 @@
       </item>
       <item row="0" column="1">
        <widget class="QSpinBox" name="miceSsidSpinBox">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+          <horstretch>0</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
+        </property>
         <property name="toolTip">
          <string>0 to 15, sent as CALL-n</string>
         </property>
@@ -274,14 +312,14 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="2">
+      <item row="0" column="3">
        <widget class="QLabel" name="miceMessageLabel">
         <property name="text">
          <string>Message</string>
         </property>
        </widget>
       </item>
-      <item row="0" column="3">
+      <item row="0" column="4">
        <widget class="QComboBox" name="miceMessageComboBox">
         <property name="toolTip">
          <string>The Mic-E status the receiving APRS program shows</string>
@@ -323,14 +361,14 @@
         </item>
        </widget>
       </item>
-      <item row="0" column="4">
+      <item row="0" column="6">
        <widget class="QLabel" name="miceBaudLabel">
         <property name="text">
          <string>Speed</string>
         </property>
        </widget>
       </item>
-      <item row="0" column="5">
+      <item row="0" column="7">
        <widget class="QComboBox" name="miceBaudComboBox">
         <property name="toolTip">
          <string>1200 baud (tones of 1200 and 2200 Hz) for VHF and UHF FM, 300 baud (1600 and 1800 Hz) for HF single sideband</string>
@@ -355,26 +393,58 @@
        </widget>
       </item>
       <item row="1" column="1">
-       <widget class="QComboBox" name="miceSymbolComboBox">
-        <property name="toolTip">
-         <string>The icon on the APRS map</string>
-        </property>
-       </widget>
+       <layout class="QHBoxLayout" name="miceSymbolLayout">
+        <item>
+         <widget class="QComboBox" name="miceSymbolComboBox">
+          <property name="toolTip">
+           <string>The icon on the APRS map</string>
+          </property>
+          <property name="minimumContentsLength">
+           <number>18</number>
+          </property>
+          <property name="sizeAdjustPolicy">
+           <enum>QComboBox::AdjustToMinimumContentsLengthWithIcon</enum>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLineEdit" name="miceSymbolLineEdit">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="maximumSize">
+           <size>
+            <width>40</width>
+            <height>16777215</height>
+           </size>
+          </property>
+          <property name="toolTip">
+           <string>The two characters of the symbol, for example /T</string>
+          </property>
+          <property name="maxLength">
+           <number>2</number>
+          </property>
+         </widget>
+        </item>
+       </layout>
       </item>
-      <item row="1" column="2">
+      <item row="1" column="3">
        <widget class="QLabel" name="micePathLabel">
         <property name="text">
          <string>Path</string>
         </property>
        </widget>
       </item>
-      <item row="1" column="3" colspan="3">
+      <item row="1" column="4" colspan="4">
        <widget class="QLineEdit" name="micePathLineEdit">
         <property name="toolTip">
          <string>Digipeaters, comma separated (up to 8); empty for none</string>
         </property>
-        <property name="text">
-         <string>WIDE1-1,WIDE2-1</string>
+        <property name="placeholderText">
+         <string>none</string>
         </property>
        </widget>
       </item>

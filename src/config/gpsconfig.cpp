@@ -26,7 +26,7 @@ bool    miceEnabled;
 int     miceSsid;
 int     miceBaud;
 int     miceMessage;
-int     miceSymbolIndex;
+QString miceSymbolChars;
 QString micePath;
 bool    aprsKissEnabled;
 int     aprsKissPort;
@@ -48,6 +48,9 @@ gpsConfig::gpsConfig(QWidget *parent) : baseConfig(parent), ui(new Ui::gpsConfig
     {
       ui->miceSymbolComboBox->addItem(QString("%1  (%2%3)").arg(tr(miceSymbols[i].name)).arg(QLatin1Char(miceSymbols[i].table)).arg(QLatin1Char(miceSymbols[i].code)));
     }
+  ui->miceSymbolComboBox->addItem(tr("Other (type the characters)"));   // after the presets: index miceSymbolCount
+  connect(ui->miceSymbolComboBox,SIGNAL(activated(int)),SLOT(slotSymbolPicked(int)));
+  connect(ui->miceSymbolLineEdit,SIGNAL(editingFinished()),SLOT(slotSymbolTyped()));
   connect(ui->micePathLineEdit,SIGNAL(editingFinished()),SLOT(slotCheckMicePath()));
   connect(&kissServer::instance(),&kissServer::statusChanged,this,&gpsConfig::slotKissStatus);
   connect(&agwServer::instance(),&agwServer::statusChanged,this,&gpsConfig::slotKissStatus);
@@ -98,9 +101,21 @@ void gpsConfig::readSettings()
   if(miceSsid<0 || miceSsid>15) miceSsid=1;
   miceMessage=qSettings.value("miceMessage",int(MICE_INSERVICE)).toInt();
   if(miceMessage<MICE_OFFDUTY || miceMessage>MICE_PRIORITY) miceMessage=MICE_INSERVICE;   // Emergency is never offered
-  miceSymbolIndex=qSettings.value("miceSymbol",0).toInt();
-  if(miceSymbolIndex<0 || miceSymbolIndex>=miceSymbolCount) miceSymbolIndex=0;
-  micePath=qSettings.value("micePath",QString("WIDE1-1,WIDE2-1")).toString();
+  // #242: the burst has no default path (nobody hears it on a SSTV channel) and the symbol is two characters. Once, the old default
+  // path is dropped and the old symbol index becomes its characters.
+  if(!qSettings.value("miceDefaultsV2",false).toBool())
+    {
+      if(qSettings.value("micePath").toString()=="WIDE1-1,WIDE2-1") qSettings.setValue("micePath",QString());
+      if(qSettings.contains("miceSymbol"))
+        {
+          if(!qSettings.contains("miceSymbolChars")) qSettings.setValue("miceSymbolChars",miceLegacySymbolChars(qSettings.value("miceSymbol").toInt()));
+          qSettings.remove("miceSymbol");
+        }
+      qSettings.setValue("miceDefaultsV2",true);
+    }
+  miceSymbolChars=qSettings.value("miceSymbolChars",QString(MICE_DEFAULT_SYMBOL)).toString();
+  if(miceSymbolChars.size()!=2 || !miceSymbolValid(miceSymbolChars.at(0).toLatin1(),miceSymbolChars.at(1).toLatin1())) miceSymbolChars=MICE_DEFAULT_SYMBOL;
+  micePath=qSettings.value("micePath",QString()).toString();
   aprsKissEnabled=qSettings.value("aprsKissEnabled",false).toBool();
   aprsKissPort=qSettings.value("aprsKissPort",KISS_DEFAULT_PORT).toInt();
   if(aprsKissPort<1024 || aprsKissPort>65535) aprsKissPort=KISS_DEFAULT_PORT;
@@ -168,7 +183,7 @@ void gpsConfig::writeSettings()
   qSettings.setValue("miceBaud",miceBaud);
   qSettings.setValue("miceSsid",miceSsid);
   qSettings.setValue("miceMessage",miceMessage);
-  qSettings.setValue("miceSymbol",miceSymbolIndex);
+  qSettings.setValue("miceSymbolChars",miceSymbolChars);
   qSettings.setValue("micePath",micePath);
   qSettings.setValue("aprsKissEnabled",aprsKissEnabled);
   qSettings.setValue("aprsKissPort",aprsKissPort);
@@ -203,7 +218,7 @@ void gpsConfig::getParams()
   const int miceBaudCopy=miceBaud;
   const int ssidCopy=miceSsid;
   const int messageCopy=miceMessage;
-  const int symbolCopy=miceSymbolIndex;
+  const QString symbolCopy=miceSymbolChars;
   const QString pathCopy=micePath;
   const bool kissCopy=aprsKissEnabled;
   const int kissPortCopy=aprsKissPort;
@@ -222,8 +237,10 @@ void gpsConfig::getParams()
   miceBaud=ui->miceBaudComboBox->currentIndex()==1 ? 300 : 1200;
   miceSsid=ui->miceSsidSpinBox->value();
   getIndex(miceMessage,ui->miceMessageComboBox);
-  getIndex(miceSymbolIndex,ui->miceSymbolComboBox);
-  if(miceSymbolIndex<0) miceSymbolIndex=0;
+  {
+    const QString typed=ui->miceSymbolLineEdit->text();
+    miceSymbolChars=(typed.size()==2 && miceSymbolValid(typed.at(0).toLatin1(),typed.at(1).toLatin1())) ? typed : goodSymbol;
+  }
   micePath=ui->micePathLineEdit->text().trimmed().toUpper();
   aprsKissEnabled=ui->kissCheckBox->isChecked();
   aprsKissPort=ui->kissPortSpinBox->value();
@@ -235,7 +252,7 @@ void gpsConfig::getParams()
 
   changed=(enabledCopy!=gpsEnabled || portCopy!=gpsPort || baudCopy!=gpsBaud || placeCopy!=gpsPlaceLookup ||
            formatCopy!=gpsCoordFormat || miceCopy!=miceEnabled || miceBaudCopy!=miceBaud || ssidCopy!=miceSsid || messageCopy!=miceMessage ||
-           symbolCopy!=miceSymbolIndex || pathCopy!=micePath || kissCopy!=aprsKissEnabled || kissPortCopy!=aprsKissPort || agwCopy!=aprsAgwEnabled || agwPortCopy!=aprsAgwPort || serialCopy!=aprsKissSerialEnabled || serialPortCopy!=aprsKissSerialPort || serialBaudCopy!=aprsKissSerialBaud);
+           symbolCopy!=miceSymbolChars || pathCopy!=micePath || kissCopy!=aprsKissEnabled || kissPortCopy!=aprsKissPort || agwCopy!=aprsAgwEnabled || agwPortCopy!=aprsAgwPort || serialCopy!=aprsKissSerialEnabled || serialPortCopy!=aprsKissSerialPort || serialBaudCopy!=aprsKissSerialBaud);
 }
 
 void gpsConfig::setParams()
@@ -249,7 +266,7 @@ void gpsConfig::setParams()
   ui->miceBaudComboBox->setCurrentIndex(miceBaud==300 ? 1 : 0);
   ui->miceSsidSpinBox->setValue(miceSsid);
   setIndex(miceMessage,ui->miceMessageComboBox);
-  setIndex(miceSymbolIndex,ui->miceSymbolComboBox);
+  showSymbol(miceSymbolChars);
   ui->micePathLineEdit->setText(micePath);
   ui->kissCheckBox->setChecked(aprsKissEnabled);
   ui->kissPortSpinBox->setValue(aprsKissPort);
@@ -285,13 +302,47 @@ void gpsConfig::slotKissStatus()
   ui->kissSerialStatusLabel->setText(tr("Status: %1").arg(kissSerial::instance().statusText()));
 }
 
+// the symbol on the page: its two characters, and the preset that has them ("Other" when it is none of them)
+void gpsConfig::showSymbol(const QString &chars)
+{
+  goodSymbol=chars;
+  ui->miceSymbolLineEdit->setText(chars);
+  const int i=chars.size()==2 ? miceSymbolIndexOf(chars.at(0).toLatin1(),chars.at(1).toLatin1()) : -1;
+  ui->miceSymbolComboBox->setCurrentIndex(i>=0 ? i : miceSymbolCount);
+}
+
+// a preset fills the two characters; "Other" leaves them to be typed
+void gpsConfig::slotSymbolPicked(int index)
+{
+  if(index<0 || index>=miceSymbolCount)
+    {
+      ui->miceSymbolLineEdit->setFocus();
+      ui->miceSymbolLineEdit->selectAll();
+      return;
+    }
+  showSymbol(QString(QChar(miceSymbols[index].table))+QChar(miceSymbols[index].code));
+}
+
+// two characters that cannot be sent are told at once, and the last good ones come back
+void gpsConfig::slotSymbolTyped()
+{
+  const QString typed=ui->miceSymbolLineEdit->text();
+  if(typed.size()==2 && miceSymbolValid(typed.at(0).toLatin1(),typed.at(1).toLatin1()))
+    {
+      showSymbol(typed);
+      return;
+    }
+  QMessageBox::warning(this,"Configuration error",tr("The symbol is two characters: / or \\ or an overlay character 0-9 or A-Z, then the symbol character, for example /T or 0A."));
+  showSymbol(goodSymbol.isEmpty() ? QString(MICE_DEFAULT_SYMBOL) : goodSymbol);
+}
+
 // a path that cannot be sent is told at once, not when the first burst is skipped
 void gpsConfig::slotCheckMicePath()
 {
   QList<ax25Address> path;
   if(ax25ParsePath(ui->micePathLineEdit->text(),path)) return;
-  QMessageBox::warning(this,"Configuration error",tr("The path must be up to 8 call signs of 1 to 6 letters or digits, each with an optional -0 to -15, separated by commas, for example WIDE1-1,WIDE2-1."));
-  ui->micePathLineEdit->setText(QString("WIDE1-1,WIDE2-1"));
+  QMessageBox::warning(this,"Configuration error",tr("The path must be up to 8 call signs of 1 to 6 letters or digits, each with an optional -0 to -15, separated by commas, for example WIDE1-1,WIDE2-1. Leave it empty for none."));
+  ui->micePathLineEdit->clear();
 }
 
 void gpsConfig::slotRescanPorts()

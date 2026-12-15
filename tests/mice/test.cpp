@@ -112,6 +112,56 @@ int main(int argc,char **argv)
     CHECK(r.message==MICE_EMERGENCY || r.message==MICE_OFFDUTY);   // all P: bits 111 = Off Duty
     CHECK(r.message==MICE_OFFDUTY);
   }
+  // a burst as the program sends it (#242): no path, no text, the shortest packet there is; every preset symbol, and typed ones
+  {
+    miceInfo m;
+    m.source.call="W1AW";m.source.ssid=7;
+    m.lat=33.4273;m.lon=-112.1290;m.message=MICE_ENROUTE;
+    int n=0;
+    for(int i=0;i<miceSymbolCount;i++)
+      {
+        CHECK(miceSymbolValid(miceSymbols[i].table,miceSymbols[i].code));
+        CHECK(miceSymbolIndexOf(miceSymbols[i].table,miceSymbols[i].code)==i);   // none is listed twice
+        m.symbolTable=miceSymbols[i].table;m.symbolCode=miceSymbols[i].code;
+        QByteArray frame;
+        miceInfo r;
+        ax25Packet p;
+        CHECK(miceEncode(m,frame,nullptr) && ax25Parse(frame,p) && miceDecode(p,r));
+        CHECK(frame.size()==25 && p.path.isEmpty() && p.info.size()==9);   // 7+7 addresses, control, PID, 9 bytes of information (the FCS is added on the air)
+        CHECK(r.symbolTable==m.symbolTable && r.symbolCode==m.symbolCode && r.text.isEmpty() && std::fabs(r.lat-33.4273)<1e-4);
+        n++;
+      }
+    CHECK(n>=30);
+    // the symbols asked for in #242: the VHF and HF house, the SSTV monitor, ten numbered squares
+    CHECK(miceSymbolIndexOf('/','-')>=0 && miceSymbolIndexOf('\\','-')>=0 && miceSymbolIndexOf('/','T')>=0);
+    for(char d='0';d<='9';d++) CHECK(miceSymbolIndexOf(d,'A')>=0);
+    // any pair can be typed: the table or overlay character is / \ 0-9 A-Z, the symbol character any printable one
+    CHECK(miceSymbolValid('/','T') && miceSymbolValid('\\','-') && miceSymbolValid('0','A') && miceSymbolValid('9','A') && miceSymbolValid('Z','x') && miceSymbolValid('/','!') && miceSymbolValid('/','~'));
+    CHECK(!miceSymbolValid('a','A') && !miceSymbolValid('#','A') && !miceSymbolValid('/',' ') && !miceSymbolValid('/',0x7F) && !miceSymbolValid('1',0x01) && !miceSymbolValid(0,'A'));
+    // an overlay digit goes into the packet as it is (the a-j of the compressed format is not used in Mic-E)
+    m.symbolTable='5';m.symbolCode='A';
+    QByteArray frame;
+    CHECK(miceEncode(m,frame,nullptr));
+    ax25Packet p;
+    CHECK(ax25Parse(frame,p) && p.info.mid(7)==QByteArray("A5"));
+    // the old setting was an index into a shorter list
+    CHECK(miceLegacySymbolChars(0)=="/>" && miceLegacySymbolChars(2)=="/-" && miceLegacySymbolChars(9)=="/'" && miceLegacySymbolChars(10)==MICE_DEFAULT_SYMBOL && miceLegacySymbolChars(-1)==MICE_DEFAULT_SYMBOL);
+    // the length on the air: 300 ms of flags, the 25 bytes and the FCS, closing flags; about half a second at 1200 baud, about 1.1 s at 300
+    m.symbolTable='/';m.symbolCode='>';
+    CHECK(miceEncode(m,frame,nullptr));
+    const int bits1200=ax25Tones(frame,afskPreambleFlags(1200),3).size();
+    const int bits300=ax25Tones(frame,afskPreambleFlags(300),3).size();
+    printf("burst without path and text: %d bits = %.3f s at 1200 baud, %d bits = %.2f s at 300 baud\n",bits1200,bits1200/1200.0,bits300,bits300/300.0);
+    CHECK(bits1200>=600 && bits1200<620 && bits1200/1200.0<0.52);
+    CHECK(bits300>=330 && bits300<350 && bits300/300.0<1.2);   // the 300 ms of flags are 90 bits there
+    // with the path and the text of before it was 0.65 s
+    miceInfo old=m;
+    ax25Address a;ax25ParseAddress("WIDE1-1",a);old.path.append(a);ax25ParseAddress("WIDE2-1",a);old.path.append(a);
+    old.text="QSSTV-E";
+    QByteArray oldFrame;
+    CHECK(miceEncode(old,oldFrame,nullptr));
+    CHECK(ax25Tones(oldFrame,afskPreambleFlags(1200),3).size()>bits1200+150);
+  }
   // every message, both hemispheres, the longitude ranges
   {
     const double lats[]={0.0,0.0001,33.4273,-33.8688,89.9999,-89.9999,47.6062,-0.0083};

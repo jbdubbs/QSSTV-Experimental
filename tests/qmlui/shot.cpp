@@ -44,6 +44,7 @@
 #include "directoriesconfig.h"
 #include "gpsconfig.h"
 #include "kissserver.h"
+#include "mice.h"
 #include "agwserver.h"
 #include <QTcpSocket>
 #include "gpsreader.h"
@@ -468,13 +469,21 @@ int main(int argc, char **argv)
               sc->setMiceOn(true);
               sc->setMiceSsid(9);
               sc->setMiceMessage(1);
-              sc->setMiceSymbol(1);
+              sc->setMiceSymbol(miceSymbolIndexOf('/', 'T'));
+              if (miceSymbolChars != "/T" || sc->miceSymbolValue() != miceSymbolIndexOf('/', 'T') || !sc->miceSymbolSummary().contains("(/T)")) fail("the SSTV monitor preset was not taken");
+              sc->setMiceSymbolText("5A");
+              if (miceSymbolChars != "5A" || sc->miceSymbolValue() != miceSymbolIndexOf('5', 'A')) fail("typed characters did not select their preset");
+              sc->setMiceSymbolText("a!");
+              if (miceSymbolChars != "5A") fail("characters that cannot be sent were taken");
+              sc->setMiceSymbolText("Zx");
+              if (miceSymbolChars != "Zx" || sc->miceSymbolValue() != -1 || !sc->miceSymbolSummary().startsWith("Other")) fail("characters that are no preset are not Other");
+              sc->setMiceSymbolText("/T");
               sc->setMiceBaudIndex(1);
               if (miceBaud != 300) fail("the baud rate was not taken");
               sc->setMiceBaudIndex(0);
               if (miceBaud != 1200) fail("the baud rate was not taken back");
               sc->setMicePath("wide2-2");
-              if (!miceEnabled || miceSsid != 9 || miceMessage != 1 || miceSymbolIndex != 1 || micePath != "WIDE2-2") fail("the settings of the program do not have the values");
+              if (!miceEnabled || miceSsid != 9 || miceMessage != 1 || miceSymbolChars != "/T" || micePath != "WIDE2-2") fail("the settings of the program do not have the values");
               sc->setMicePath("NOT A PATH!");
               if (micePath != "WIDE2-2") fail("a path that cannot be sent was taken");
               sc->setMiceSsid(40);
@@ -484,7 +493,7 @@ int main(int argc, char **argv)
               sc->setMiceSsid(9);
               sc->setMiceMessage(1);
               QSettings qs;
-              if (!qs.value("GPS/miceEnabled").toBool() || qs.value("GPS/miceSsid").toInt() != 9 || qs.value("GPS/micePath").toString() != "WIDE2-2") fail("the values are not in the settings file");
+              if (!qs.value("GPS/miceEnabled").toBool() || qs.value("GPS/miceSsid").toInt() != 9 || qs.value("GPS/micePath").toString() != "WIDE2-2" || qs.value("GPS/miceSymbolChars").toString() != "/T") fail("the values are not in the settings file");
               if (sc->miceMessages().size() != 7 || sc->miceSymbols().isEmpty()) fail("the lists of the dialogs");
               QTest::qWait(300);
               if (st && !shownText(st, "Mic-E position burst")) fail("the group is not on the page");

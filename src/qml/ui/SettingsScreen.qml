@@ -180,13 +180,19 @@ Rectangle {
             }
             PreferenceRow {
                 visible: SettingsController.miceOn
-                icon: Icons.tune; title: qsTr("Symbol"); summary: SettingsController.miceSymbols[SettingsController.miceSymbol]
+                icon: Icons.tune; title: qsTr("Symbol"); summary: SettingsController.miceSymbolSummary
                 chevron: true
                 onClicked: miceSymbolDialog.open = true
             }
             TextRow {
                 visible: SettingsController.miceOn
-                label: qsTr("Path"); hint: qsTr("Path, for example WIDE1-1,WIDE2-1"); capitalization: Qt.ImhUppercaseOnly | Qt.ImhNoAutoUppercase
+                label: qsTr("Symbol characters"); hint: qsTr("Two characters, for example /T"); capitalization: Qt.ImhNoAutoUppercase
+                text: SettingsController.miceSymbolText
+                onCommitted: (t) => SettingsController.miceSymbolText = t
+            }
+            TextRow {
+                visible: SettingsController.miceOn
+                label: qsTr("Path"); hint: qsTr("Path, none unless set, for example WIDE1-1"); capitalization: Qt.ImhUppercaseOnly | Qt.ImhNoAutoUppercase
                 text: SettingsController.micePath
                 onCommitted: (t) => SettingsController.micePath = t
             }

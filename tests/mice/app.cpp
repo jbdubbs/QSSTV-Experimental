@@ -153,12 +153,14 @@ int main(int argc,char **argv)
     QComboBox *msg=cfg->findChild<QComboBox *>("miceMessageComboBox");
     QComboBox *sym=cfg->findChild<QComboBox *>("miceSymbolComboBox");
     QLineEdit *path=cfg->findChild<QLineEdit *>("micePathLineEdit");
+    QLineEdit *symEdit=cfg->findChild<QLineEdit *>("miceSymbolLineEdit");
     QComboBox *baud=cfg->findChild<QComboBox *>("miceBaudComboBox");
-    check(box && ssid && msg && sym && path && baud,"the Mic-E widgets are there");
+    check(box && ssid && msg && sym && path && symEdit && baud,"the Mic-E widgets are there");
     check(baud->count()==2 && baud->currentIndex()==0 && miceBaud==1200,"the baud rate is 1200 by default, 300 is the other choice");
     check(msg->count()==7,"seven messages, Emergency is not among them");
-    check(sym->count()>=5,"a list of symbols");
-    check(!box->isChecked() && ssid->value()==1 && msg->currentIndex()==2 && path->text()=="WIDE1-1,WIDE2-1","defaults: off, SSID 1, In Service, WIDE1-1,WIDE2-1");
+    check(sym->count()==miceSymbolCount+1 && sym->itemText(miceSymbolCount).startsWith("Other"),"a list of symbols, and Other for any two characters");
+    check(!box->isChecked() && ssid->value()==1 && msg->currentIndex()==2 && path->text().isEmpty() && micePath.isEmpty() && miceSymbolChars=="/>" && symEdit->text()=="/>" && sym->currentIndex()==0,
+          "defaults: off, SSID 1, In Service, no path, a car (#242)");
     box->setChecked(true);
     cfg->findChild<QCheckBox *>("enableCheckBox")->setChecked(true);
     // at the size the dialog opens with, the page has the room it needs (the Mic-E group was squeezed once the texts were long)
@@ -195,17 +197,68 @@ int main(int argc,char **argv)
     box->setChecked(true);
     ssid->setValue(7);
     msg->setCurrentIndex(1);
-    sym->setCurrentIndex(1);
     path->setText("wide2-2");
     baud->setCurrentIndex(1);
+    // the symbol: a preset fills the two characters, typed characters find the preset (or Other), characters that cannot be sent are refused
+    {
+      const int sstv=miceSymbolIndexOf('/','T');
+      sym->setCurrentIndex(sstv);
+      QMetaObject::invokeMethod(cfg,"slotSymbolPicked",Q_ARG(int,sstv));
+      check(sstv>=0 && symEdit->text()=="/T","a preset fills the two characters (SSTV monitor: /T)");
+      symEdit->setText("5A");
+      QMetaObject::invokeMethod(symEdit,"editingFinished");
+      check(sym->currentIndex()==miceSymbolIndexOf('5','A') && sym->currentText().contains("Numbered square 5"),"typed characters select their preset: "+sym->currentText());
+      symEdit->setText("Zx");
+      QMetaObject::invokeMethod(symEdit,"editingFinished");
+      check(sym->currentIndex()==miceSymbolCount && symEdit->text()=="Zx","characters that are no preset are Other and are kept");
+      QString warned;
+      QTimer closer;
+      QObject::connect(&closer,&QTimer::timeout,[&]{ if(QMessageBox *mb=qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {warned=mb->text();mb->close();} });
+      closer.start(50);
+      symEdit->setText("a!");   // a lower case letter cannot be an overlay
+      QMetaObject::invokeMethod(symEdit,"editingFinished");
+      QTest::qWait(200);
+      check(warned.contains("two characters") && symEdit->text()=="Zx","two characters that cannot be sent are refused and the last good ones come back: "+warned.section('\n',0,0));
+      symEdit->setText("/T");
+      QMetaObject::invokeMethod(symEdit,"editingFinished");
+    }
     cfg->getParams();
-    check(miceEnabled && miceSsid==7 && miceMessage==1 && miceSymbolIndex==1 && micePath=="WIDE2-2" && miceBaud==300,"getParams takes them over (path upper-cased)");
+    check(miceEnabled && miceSsid==7 && miceMessage==1 && miceSymbolChars=="/T" && micePath=="WIDE2-2" && miceBaud==300,"getParams takes them over (path upper-cased)");
     check(cfg->hasChanged(),"and notices the change");
     cfg->writeSettings();
-    miceEnabled=false;miceSsid=0;miceMessage=0;miceSymbolIndex=0;micePath.clear();miceBaud=1200;
+    miceEnabled=false;miceSsid=0;miceMessage=0;miceSymbolChars.clear();micePath.clear();miceBaud=1200;
     cfg->readSettings();
-    check(miceEnabled && miceSsid==7 && miceMessage==1 && miceSymbolIndex==1 && micePath=="WIDE2-2" && miceBaud==300,"written and read back");
+    check(miceEnabled && miceSsid==7 && miceMessage==1 && miceSymbolChars=="/T" && micePath=="WIDE2-2" && miceBaud==300 && symEdit->text()=="/T" && sym->currentIndex()==miceSymbolIndexOf('/','T'),"written and read back");
     miceBaud=1200;
+
+    // settings of an earlier version: the old default path goes once, the symbol index becomes its characters, a path somebody chose stays (#242)
+    {
+      QSettings qs;
+      qs.beginGroup("GPS");
+      qs.setValue("micePath","WIDE1-1,WIDE2-1");
+      qs.setValue("miceSymbol",2);
+      qs.remove("miceSymbolChars");
+      qs.remove("miceDefaultsV2");
+      qs.endGroup();
+      cfg->readSettings();
+      qs.beginGroup("GPS");
+      check(micePath.isEmpty() && miceSymbolChars=="/-" && qs.value("miceDefaultsV2").toBool() && !qs.contains("miceSymbol"),"an old default path is dropped once and the old symbol index becomes its characters (/-)");
+      qs.setValue("micePath","WIDE1-1,WIDE2-1");   // typed again after that: it is a choice now
+      qs.endGroup();
+      cfg->readSettings();
+      check(micePath=="WIDE1-1,WIDE2-1","a path that is typed afterwards is kept even when it is the old default");
+      qs.beginGroup("GPS");
+      qs.setValue("micePath","WIDE1-1");
+      qs.remove("miceDefaultsV2");
+      qs.endGroup();
+      cfg->readSettings();
+      check(micePath=="WIDE1-1","and any other path of an earlier version stays");
+      qs.beginGroup("GPS");
+      qs.setValue("micePath",QString());
+      qs.endGroup();
+      cfg->readSettings();
+    }
+    miceSymbolChars="/T";
 
     // the KISS port for an APRS program (#241): off by default, kept, and listening once the page is written
     QCheckBox *kbox=cfg->findChild<QCheckBox *>("kissCheckBox");
@@ -332,7 +385,7 @@ int main(int argc,char **argv)
   printf("== transmit with the burst\n");
   myCallsign="W1AW";
   useCW=false;
-  miceEnabled=true;miceSsid=7;miceMessage=1;miceSymbolIndex=0;micePath="WIDE1-1,WIDE2-1";
+  miceEnabled=true;miceSsid=7;miceMessage=1;miceSymbolChars="/T";micePath.clear();
   QLineEdit *lat=txWidgetPtr->findChild<QLineEdit *>("latLineEdit");
   QLineEdit *lon=txWidgetPtr->findChild<QLineEdit *>("lonLineEdit");
   lat->setText("33 25.64N");
@@ -437,21 +490,21 @@ int main(int argc,char **argv)
     for(const agwRequest &q:agwGot)
       {
         if(q.h.kind=='K') check(q.data.size()>1 && q.data.mid(1)==kissFrames.at(0),"the raw frame is the one the KISS program got");
-        if(q.h.kind=='U') check(q.data.startsWith(" 1:Fm W1AW-7 To ") && q.data.contains(" Via WIDE1-1,WIDE2-1 <UI pid=F0 Len=") && q.data.contains("QSSTV-E"),"the monitor text names the station and the path: "+QString::fromLatin1(q.data.left(70)).replace('\r',' '));
+        if(q.h.kind=='U') check(q.data.startsWith(" 1:Fm W1AW-7 To ") && !q.data.contains(" Via ") && q.data.contains(" <UI pid=F0 Len=9 >"),"the monitor text names the station, there is no path and 9 bytes of information: "+QString::fromLatin1(q.data.left(70)).replace('\r',' '));
       }
     {
       ax25Packet kp;
       miceInfo km;
       check(kissFrames.size()==1 && ax25Parse(kissFrames.at(0),kp) && miceDecode(kp,km) && km.source.text()=="W1AW-7" && km.message==MICE_ENROUTE &&
-            qAbs(km.lat-33.42733)<0.0001 && qAbs(km.lon+112.129)<0.0001 && km.text=="QSSTV-E","and it is the packet that was sent (W1AW-7, En Route, 33.42733 -112.129)");
+            qAbs(km.lat-33.42733)<0.0001 && qAbs(km.lon+112.129)<0.0001 && km.text.isEmpty() && km.path.isEmpty() && km.symbolTable=='/' && km.symbolCode=='T',"and it is the packet that was sent (W1AW-7, En Route, 33.42733 -112.129, SSTV monitor, no path, no text)");
     }
     check(r.call=="W1AW","the Call box shows the call sign without the SSID: \""+r.call+"\"");
     const QStringList lines=r.statusWithMicE.split('\n');
-    check(lines.size()==5 && lines[0].startsWith("No sync") && lines[1]=="Mic-E W1AW-7" && lines[2]=="En Route" && lines[3]=="33.42733 -112.12900" && lines[4]=="QSSTV-E",
+    check(lines.size()==4 && lines[0].startsWith("No sync") && lines[1]=="Mic-E W1AW-7" && lines[2]=="En Route" && lines[3]=="33.42733 -112.12900",
           "the burst is under the sync line, a line for each part: "+lines.join(" / "));
     check(r.widthWithMicE>0 && r.widthWithMicE<=r.widthPlain,QString("and does not make the receive tab wider (%1 px with it, %2 without)").arg(r.widthWithMicE).arg(r.widthPlain));
     r=receive(scratch+"/with300.wav");
-    check(r.call=="W1AW" && r.statusWithMicE.contains("Mic-E W1AW-7\nEn Route") && r.statusWithMicE.endsWith("QSSTV-E"),"a 300 baud burst is read as well: "+r.statusWithMicE);
+    check(r.call=="W1AW" && r.statusWithMicE.contains("Mic-E W1AW-7\nEn Route") && r.statusWithMicE.endsWith("33.42733 -112.12900"),"a 300 baud burst is read as well: "+r.statusWithMicE);
     check(kissFrames.size()==2 && agwCount('K')==2 && agwCount('U')==2,QString("the 300 baud burst went to the programs as well (%1 frames, AGWPE %2 K %3 U)").arg(kissFrames.size()).arg(agwCount('K')).arg(agwCount('U')));
     r=receive(scratch+"/off.wav");
     drainSerial();
@@ -482,7 +535,7 @@ int main(int argc,char **argv)
     miceInfo mi;
     QDateTime heard;
     check(picturePosition::read(pic,mi,heard) && mi.source.text()=="W1AW-7" && mi.message==MICE_ENROUTE && qAbs(mi.lat-33.42733)<0.0001 &&
-          qAbs(mi.lon+112.129)<0.0001 && mi.text=="QSSTV-E" && heard.isValid(),"it holds the station, message, position and text");
+          qAbs(mi.lon+112.129)<0.0001 && mi.text.isEmpty() && mi.symbolTable=='/' && mi.symbolCode=='T' && heard.isValid(),"it holds the station, message, position and symbol");
     check(QDir(dir).entryList(QStringList()<<"*.json",QDir::Files).size()==1,"and the Gallery's picture list does not change (only the picture counts)");
     {
       QFile f(pic+".json");
@@ -586,7 +639,7 @@ int main(int argc,char **argv)
         if(micE && !micE->isHidden() && !micE->text().isEmpty()) seen=micE->text();
       }
     const QStringList lines=seen.split('\n');
-    check(lines.size()==4 && lines[0]=="Mic-E W1AW-7" && lines[1]=="En Route" && lines[2]=="33.42733 -112.12900" && lines[3]=="QSSTV-E",
+    check(lines.size()==3 && lines[0]=="Mic-E W1AW-7" && lines[1]=="En Route" && lines[2]=="33.42733 -112.12900",
           "the DRM tab shows the burst, a line for each part: "+lines.join(" / "));
     rxWidgetPtr->grab().save(qEnvironmentVariable("HOME")+"/receive-drm-mice.png");   // for looking at
     {

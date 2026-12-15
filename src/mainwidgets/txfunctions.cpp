@@ -639,10 +639,11 @@ bool txFunctions::micEBurst(QVector<bool> &tones,QString *why)
   info.lat=micePosLat;
   info.lon=micePosLon;
   info.message=miceMessage;
-  const int sym=(miceSymbolIndex>=0 && miceSymbolIndex<miceSymbolCount)?miceSymbolIndex:0;
-  info.symbolTable=miceSymbols[sym].table;
-  info.symbolCode=miceSymbols[sym].code;
-  info.text="QSSTV-E";
+  // two characters (the table or overlay character, then the symbol), a pair that cannot be sent is a car; no text: the burst is as short as it gets (#242)
+  const QByteArray sym=miceSymbolChars.toLatin1();
+  const bool symOk=sym.size()==2 && miceSymbolValid(sym.at(0),sym.at(1));
+  info.symbolTable=symOk ? sym.at(0) : MICE_DEFAULT_SYMBOL[0];
+  info.symbolCode=symOk ? sym.at(1) : MICE_DEFAULT_SYMBOL[1];
   QByteArray frame;
   QString err;
   if(!miceEncode(info,frame,&err)) return skip(err);

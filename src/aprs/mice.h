@@ -30,6 +30,15 @@ struct miceSymbol
 extern const miceSymbol miceSymbols[];
 extern const int miceSymbolCount;
 
+#define MICE_DEFAULT_SYMBOL "/>"   //!< a car; the symbol is two characters: the table (or overlay) character, then the symbol character
+
+//! A symbol that can go in a packet: the table character is / or \\ or an overlay character 0-9 / A-Z, the symbol character any printable one
+bool miceSymbolValid(char table,char code);
+//! the index in miceSymbols of a symbol, -1 when it is not one of them
+int miceSymbolIndexOf(char table,char code);
+//! the two characters that the old setting "miceSymbol" (an index in a shorter list) stood for
+QString miceLegacySymbolChars(int index);
+
 struct miceInfo
 {
   ax25Address source;        //!< the station

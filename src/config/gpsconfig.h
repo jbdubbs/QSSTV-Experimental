@@ -11,8 +11,8 @@ extern bool    miceEnabled;        //!< send a Mic-E position burst after a tran
 extern int     miceBaud;           //!< 1200 (VHF / UHF FM) or 300 (HF single sideband)
 extern int     miceSsid;           //!< SSID of the call sign in the burst, 0 to 15
 extern int     miceMessage;        //!< standard Mic-E message, miceMessage in mice.h (never Emergency)
-extern int     miceSymbolIndex;    //!< index into miceSymbols in mice.h
-extern QString micePath;           //!< digipeater path of the burst, as typed     //!< how Lat / Long are shown (coordinateFormat in nmeaparser.h): decimal degrees or DD MM.mm
+extern QString miceSymbolChars;    //!< the symbol of the burst: two characters, the table (or overlay) character and the symbol character (#242)
+extern QString micePath;           //!< digipeater path of the burst, as typed; empty (none) unless set     //!< how Lat / Long are shown (coordinateFormat in nmeaparser.h): decimal degrees or DD MM.mm
 extern bool    aprsKissEnabled;    //!< hand the Mic-E burst after a received picture to an APRS program on a KISS TNC port (#241)
 extern int     aprsKissPort;       //!< its TCP port on 127.0.0.1, KISS_DEFAULT_PORT unless changed
 
@@ -48,10 +48,14 @@ private slots:
   void slotTest();
   void slotCheckMicePath();
   void slotMiceToggled(bool on);
+  void slotSymbolPicked(int index);
+  void slotSymbolTyped();
   void slotKissStatus();
   void slotCheckKissSerial();
 
 private:
+  void showSymbol(const QString &chars);   //!< the symbol on the page: the characters and the matching preset
+  QString goodSymbol;                      //!< the last pair of characters that could be sent
   QString portConflict(const QString &port) const;
   QString kissSerialConflict(const QString &port) const;   //!< why the serial KISS output cannot use \a port, empty when it can
   Ui::gpsConfig *ui;
