@@ -217,7 +217,7 @@ void gpsConfig::slotMiceToggled(bool on)
 // what the KISS port is doing now: listening with how many programs, or why it is not
 void gpsConfig::slotKissStatus()
 {
-  ui->kissStatusLabel->setText(kissServer::instance().statusText());
+  ui->kissStatusLabel->setText(tr("Status: %1").arg(kissServer::instance().statusText()));
 }
 
 // a path that cannot be sent is told at once, not when the first burst is skipped

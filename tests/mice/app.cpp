@@ -190,6 +190,7 @@ int main(int argc,char **argv)
     QSpinBox *kport=cfg->findChild<QSpinBox *>("kissPortSpinBox");
     check(kbox && kport,"the KISS widgets are there");
     check(!kbox->isChecked() && kport->value()==KISS_DEFAULT_PORT && !aprsKissEnabled && !kissServer::instance().isListening(),"defaults: off, port 29001, not listening");
+    check(cfg->findChild<QLabel *>("kissStatusLabel")->text()=="Status: Off","and the status line says: "+cfg->findChild<QLabel *>("kissStatusLabel")->text());
     {
       QTcpServer probe;
       probe.listen(QHostAddress::LocalHost,0);
@@ -201,7 +202,7 @@ int main(int argc,char **argv)
     check(aprsKissEnabled && aprsKissPort==kissPort,"getParams takes the KISS settings over");
     cfg->writeSettings();
     check(kissServer::instance().isListening() && kissServer::instance().port()==kissPort,"and the port is open after the page was written");
-    check(cfg->findChild<QLabel *>("kissStatusLabel")->text().contains(QString::number(kissPort)),"the page says so: "+cfg->findChild<QLabel *>("kissStatusLabel")->text());
+    check(cfg->findChild<QLabel *>("kissStatusLabel")->text().startsWith("Status: Listening") && cfg->findChild<QLabel *>("kissStatusLabel")->text().contains(QString::number(kissPort)),"the page says so: "+cfg->findChild<QLabel *>("kissStatusLabel")->text());
     aprsKissEnabled=false;aprsKissPort=0;
     cfg->readSettings();
     check(aprsKissEnabled && aprsKissPort==kissPort,"written and read back");
