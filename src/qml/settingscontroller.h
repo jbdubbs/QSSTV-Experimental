@@ -46,6 +46,9 @@ class SettingsController : public QObject
   Q_PROPERTY(QStringList miceMessages READ miceMessages CONSTANT)
   Q_PROPERTY(QStringList miceSymbols READ miceSymbols CONSTANT)
   Q_PROPERTY(QString miceSummary READ miceSummary NOTIFY positionChanged)
+  Q_PROPERTY(bool kissOn READ kissOn WRITE setKissOn NOTIFY positionChanged)                 //!< position of a received picture to an APRS program on a KISS TCP port (#241)
+  Q_PROPERTY(QString kissPort READ kissPortText WRITE setKissPortText NOTIFY positionChanged)
+  Q_PROPERTY(QString kissStatus READ kissStatus NOTIFY positionChanged)
   Q_PROPERTY(int gpsState READ gpsState NOTIFY positionChanged)                        //!< 0 off, 1 waiting for a position, 2 position known, 3 cannot get one
   Q_PROPERTY(QString gpsReason READ gpsReason NOTIFY positionChanged)                  //!< why not (permission, service off ...)
   Q_PROPERTY(QString positionText READ positionText NOTIFY positionChanged)            //!< the position now, in the chosen format
@@ -137,6 +140,11 @@ public:
   QStringList miceMessages() const;
   QStringList miceSymbols() const;
   QString miceSummary() const;
+  bool kissOn() const;
+  void setKissOn(bool on);
+  QString kissPortText() const;
+  void setKissPortText(const QString &port);
+  QString kissStatus() const;
   int gpsState() const;
   QString gpsReason() const {return m_gpsReason;}
   QString positionText() const;

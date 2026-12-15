@@ -190,6 +190,22 @@ Rectangle {
                 text: SettingsController.micePath
                 onCommitted: (t) => SettingsController.micePath = t
             }
+            PrefGroup { text: qsTr("APRS program") }
+            PreferenceRow {
+                icon: Icons.pin; title: qsTr("Send received positions on a KISS port"); summary: qsTr("An APRS program on this phone connects to it as a KISS TNC and gets the position that follows a received picture.")
+                checkable: true; checked: SettingsController.kissOn
+                onToggled: (on) => SettingsController.kissOn = on
+            }
+            TextRow {
+                visible: SettingsController.kissOn
+                label: qsTr("Port"); hint: qsTr("TCP port on 127.0.0.1"); capitalization: Qt.ImhDigitsOnly
+                text: SettingsController.kissPort
+                onCommitted: (t) => SettingsController.kissPort = t
+            }
+            PreferenceRow {
+                visible: SettingsController.kissOn
+                icon: Icons.tune; title: qsTr("Status"); summary: SettingsController.kissStatus
+            }
         }
 
         // ---- advanced ----

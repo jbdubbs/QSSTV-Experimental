@@ -188,3 +188,55 @@ QVector<bool> ax25Tones(const QByteArray &frame,int preambleFlags,int tailFlags)
     }
   return tones;
 }
+
+QByteArray kissEncode(const QByteArray &frame)
+{
+  const char FEND=(char)0xC0,FESC=(char)0xDB,TFEND=(char)0xDC,TFESC=(char)0xDD;
+  QByteArray out;
+  out.reserve(frame.size()+8);
+  out.append(FEND);
+  out.append((char)0x00);
+  for(char c:frame)
+    {
+      if(c==FEND) {out.append(FESC);out.append(TFEND);}
+      else if(c==FESC) {out.append(FESC);out.append(TFESC);}
+      else out.append(c);
+    }
+  out.append(FEND);
+  return out;
+}
+
+QList<QByteArray> kissDecode(QByteArray &pending,const QByteArray &incoming)
+{
+  const quint8 FEND=0xC0,FESC=0xDB,TFEND=0xDC,TFESC=0xDD;
+  QList<QByteArray> frames;
+  for(char ch:incoming)
+    {
+      const quint8 c=(quint8)ch;
+      if(c==FEND)
+        {
+          // the first byte is the command (low nibble 0 = data); the port is the high nibble
+          if(pending.size()>1 && ((quint8)pending.at(0)&0x0F)==0) frames.append(pending.mid(1));
+          pending.clear();
+        }
+      else pending.append(ch);
+    }
+  // un-escape the frames that were found (done after the split, so an escape cannot straddle two frames)
+  for(QByteArray &f:frames)
+    {
+      QByteArray u;
+      u.reserve(f.size());
+      for(int i=0;i<f.size();i++)
+        {
+          const quint8 c=(quint8)f.at(i);
+          if(c==FESC && i+1<f.size())
+            {
+              const quint8 n=(quint8)f.at(++i);
+              u.append((char)(n==TFEND ? FEND : n==TFESC ? FESC : n));
+            }
+          else u.append((char)c);
+        }
+      f=u;
+    }
+  return frames;
+}

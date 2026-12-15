@@ -53,7 +53,7 @@ signals:
   void resetCall();
   void micECallReceived(QString call);   //!< a Mic-E burst was heard: the call sign without the SSID
 private slots:
-  void slotMicE(QString call,QString text,QByteArray record);
+  void slotMicE(QString call,QString text,QByteArray record,QByteArray frame);
 private:
   //  void getData();
   void process();

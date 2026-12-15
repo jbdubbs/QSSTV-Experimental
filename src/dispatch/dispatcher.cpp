@@ -48,6 +48,8 @@ It also starts, stops and synchronizes the threads.
 #include "filedecoder.h"
 #include "nmeaparser.h"
 #include "pictureposition.h"
+#include "kissserver.h"
+#include "gpsconfig.h"
 #include "imageviewer.h"
 #ifndef Q_OS_ANDROID   // the Qt Quick screens have their own template editor (#215)
 #include "templateeditor.h"
@@ -83,6 +85,12 @@ void dispatcher::init()
   mainWindowPtr->spectrumFramePtr->init(RXSTRIPE,fftNumBlocks,BASESAMPLERATE/SUBSAMPLINGFACTOR);
   infoTextPtr->hide();
   connect(&ff,SIGNAL(listingDone(bool)),SLOT(slotRenameListing(bool)));
+  // the KISS port for an APRS program (#241): not in a --decode run (it ends by itself and nobody could connect), but in a --listen run
+  if(!fileDecoderPtr->isBatch() || fileDecoderPtr->isListening())
+    {
+      if(!kissServer::instance().configure(aprsKissEnabled,aprsKissPort))
+        addToLog("APRS KISS port: "+kissServer::instance().lastError(),LOGDISPATCH);
+    }
 }
 
 
@@ -239,7 +247,7 @@ void dispatcher::customEvent( QEvent * e )
       break;
 
     case rxMicE:
-      positionBurst(((rxMicEEvent*)e)->getRecord());
+      positionBurst(((rxMicEEvent*)e)->getRecord(),((rxMicEEvent*)e)->getFrame());
       break;
 
     case rxDRMMicE:
@@ -663,10 +671,11 @@ void dispatcher::positionPictureEnded()
 
 // The burst follows the picture (behind the FSK ID and the CW), at most a couple of minutes later: a burst that comes much later, or
 // before any picture, is somebody else's. It is held until the picture has a file (not saved yet, or saved by hand later).
-void dispatcher::positionBurst(const QByteArray &record)
+void dispatcher::positionBurst(const QByteArray &record,const QByteArray &frame)
 {
   if(!positionOpen || positionSince.hasExpired(120000)) return;
   positionRecord=record;
+  if(!frame.isEmpty()) kissServer::instance().send(frame);   // the APRS program on the KISS port (#241)
   if(!positionPicture.isEmpty() && !picturePosition::write(positionPicture,record))
     addToLog(QString("dispatcher: cannot write %1").arg(picturePosition::sidecarName(positionPicture)),LOGDISPATCH);
 }

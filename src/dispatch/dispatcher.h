@@ -85,7 +85,7 @@ private:
   // picture was saved, or before it is when the picture is saved by hand later.
   void positionNewPicture();                    //!< a picture begins: what was held for the last one is over
   void positionPictureEnded();                  //!< a picture is complete: a burst that follows is its position
-  void positionBurst(const QByteArray &record); //!< a burst was heard
+  void positionBurst(const QByteArray &record,const QByteArray &frame); //!< a burst was heard: its position goes next to the picture and to the APRS program (#241)
   QString positionPicture;                      //!< the file of the picture that ended, once it is saved
   QByteArray positionRecord;                    //!< the burst heard after it
   QElapsedTimer positionSince;                  //!< since the picture ended

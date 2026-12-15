@@ -25,9 +25,10 @@ public:
 signals:
   /*!
     \a call the call sign without the SSID, \a text the lines of describe(), \a record the burst for the file next to the picture
-    (picturePosition::record, #84). Emitted from the thread that calls process().
+    (picturePosition::record, #84), \a frame the AX.25 frame as heard, without the FCS (for the KISS port, #241). Emitted from the
+    thread that calls process().
   */
-  void micEReceived(QString call,QString text,QByteArray record);
+  void micEReceived(QString call,QString text,QByteArray record,QByteArray frame);
 
 private:
   afskRx rx1200;              //!< VHF / UHF FM

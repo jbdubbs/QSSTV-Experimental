@@ -10,6 +10,8 @@
 #include "placelookup.h"
 #include "rigcontrol.h"
 #include "serialports.h"
+#include "kissserver.h"
+#include "filedecoder.h"
 
 #include <QMessageBox>
 
@@ -24,6 +26,8 @@ int     miceBaud;
 int     miceMessage;
 int     miceSymbolIndex;
 QString micePath;
+bool    aprsKissEnabled;
+int     aprsKissPort;
 
 gpsConfig::gpsConfig(QWidget *parent) : baseConfig(parent), ui(new Ui::gpsConfig)
 {
@@ -38,6 +42,7 @@ gpsConfig::gpsConfig(QWidget *parent) : baseConfig(parent), ui(new Ui::gpsConfig
       ui->miceSymbolComboBox->addItem(QString("%1  (%2%3)").arg(tr(miceSymbols[i].name)).arg(QLatin1Char(miceSymbols[i].table)).arg(QLatin1Char(miceSymbols[i].code)));
     }
   connect(ui->micePathLineEdit,SIGNAL(editingFinished()),SLOT(slotCheckMicePath()));
+  connect(&kissServer::instance(),&kissServer::statusChanged,this,&gpsConfig::slotKissStatus);
   connect(ui->miceGroupBox,SIGNAL(toggled(bool)),SLOT(slotMiceToggled(bool)));
   if(gpsReaderPtr!=nullptr && gpsReaderPtr->usesLocationService())
     {
@@ -83,6 +88,9 @@ void gpsConfig::readSettings()
   miceSymbolIndex=qSettings.value("miceSymbol",0).toInt();
   if(miceSymbolIndex<0 || miceSymbolIndex>=miceSymbolCount) miceSymbolIndex=0;
   micePath=qSettings.value("micePath",QString("WIDE1-1,WIDE2-1")).toString();
+  aprsKissEnabled=qSettings.value("aprsKissEnabled",false).toBool();
+  aprsKissPort=qSettings.value("aprsKissPort",KISS_DEFAULT_PORT).toInt();
+  if(aprsKissPort<1024 || aprsKissPort>65535) aprsKissPort=KISS_DEFAULT_PORT;
   qSettings.endGroup();
   setParams();
 }
@@ -124,7 +132,16 @@ void gpsConfig::writeSettings()
   qSettings.setValue("miceMessage",miceMessage);
   qSettings.setValue("miceSymbol",miceSymbolIndex);
   qSettings.setValue("micePath",micePath);
+  qSettings.setValue("aprsKissEnabled",aprsKissEnabled);
+  qSettings.setValue("aprsKissPort",aprsKissPort);
   qSettings.endGroup();
+  // the server follows the page; a port that cannot be opened is said in the box (and in the log), not in a message box that would be in the way here
+  if(fileDecoderPtr==nullptr || !fileDecoderPtr->isBatch() || fileDecoderPtr->isListening())   // a --decode run opens no port
+    {
+      if(!kissServer::instance().configure(aprsKissEnabled,aprsKissPort))
+        addToLog("APRS KISS port: "+kissServer::instance().lastError(),LOGPARAM);
+    }
+  slotKissStatus();
 }
 
 void gpsConfig::getParams()
@@ -140,6 +157,8 @@ void gpsConfig::getParams()
   const int messageCopy=miceMessage;
   const int symbolCopy=miceSymbolIndex;
   const QString pathCopy=micePath;
+  const bool kissCopy=aprsKissEnabled;
+  const int kissPortCopy=aprsKissPort;
 
   getValue(gpsEnabled,ui->enableCheckBox);
   gpsPort=ui->portComboBox->currentText().trimmed();
@@ -153,10 +172,12 @@ void gpsConfig::getParams()
   getIndex(miceSymbolIndex,ui->miceSymbolComboBox);
   if(miceSymbolIndex<0) miceSymbolIndex=0;
   micePath=ui->micePathLineEdit->text().trimmed().toUpper();
+  aprsKissEnabled=ui->kissGroupBox->isChecked();
+  aprsKissPort=ui->kissPortSpinBox->value();
 
   changed=(enabledCopy!=gpsEnabled || portCopy!=gpsPort || baudCopy!=gpsBaud || placeCopy!=gpsPlaceLookup ||
            formatCopy!=gpsCoordFormat || miceCopy!=miceEnabled || miceBaudCopy!=miceBaud || ssidCopy!=miceSsid || messageCopy!=miceMessage ||
-           symbolCopy!=miceSymbolIndex || pathCopy!=micePath);
+           symbolCopy!=miceSymbolIndex || pathCopy!=micePath || kissCopy!=aprsKissEnabled || kissPortCopy!=aprsKissPort);
 }
 
 void gpsConfig::setParams()
@@ -172,6 +193,9 @@ void gpsConfig::setParams()
   setIndex(miceMessage,ui->miceMessageComboBox);
   setIndex(miceSymbolIndex,ui->miceSymbolComboBox);
   ui->micePathLineEdit->setText(micePath);
+  ui->kissGroupBox->setChecked(aprsKissEnabled);
+  ui->kissPortSpinBox->setValue(aprsKissPort);
+  slotKissStatus();
   ui->resultLabel->clear();
 }
 
@@ -188,6 +212,12 @@ void gpsConfig::slotMiceToggled(bool on)
   const QString problem=miceCallsignProblem(call);
   if(!problem.isEmpty())
     QMessageBox::warning(this,"Mic-E position burst",QString("The burst will not be sent: %1.\n\nIt is also skipped when the Lat and Long boxes of the Transmit tab hold no position.").arg(problem));
+}
+
+// what the KISS port is doing now: listening with how many programs, or why it is not
+void gpsConfig::slotKissStatus()
+{
+  ui->kissStatusLabel->setText(kissServer::instance().statusText());
 }
 
 // a path that cannot be sent is told at once, not when the first burst is skipped

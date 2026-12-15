@@ -128,14 +128,16 @@ private:
 class rxMicEEvent : public baseEvent
 {
 public:
-  rxMicEEvent(QByteArray r):baseEvent( (QEvent::Type)rxMicE ), rec(r)
+  rxMicEEvent(QByteArray r,QByteArray f):baseEvent( (QEvent::Type)rxMicE ), rec(r), fr(f)
   {
     description="rxMicEEvent";
   }
   /** the burst for the file next to the picture (picturePosition::record) */
   QByteArray getRecord() const { return rec; }
+  /** the AX.25 frame as heard, without the FCS (for the KISS port, #241) */
+  QByteArray getFrame() const { return fr; }
 private:
-  QByteArray rec;
+  QByteArray rec,fr;
 };
 
 class rxDRMMicEEvent : public baseEvent

@@ -58,4 +58,16 @@ bool ax25Parse(const QByteArray &frame,ax25Packet &p);
 */
 QVector<bool> ax25Tones(const QByteArray &frame,int preambleFlags=45,int tailFlags=3);
 
+/*!
+  A frame as a KISS TNC hands it to a program (#241): FEND, command 0x00 (data frame for port 0), the frame without its FCS with
+  FEND and FESC escaped, FEND.
+*/
+QByteArray kissEncode(const QByteArray &frame);
+
+/*!
+  Takes the data frames out of KISS bytes as they come (a client sending to the TNC, or a test): \a pending keeps what is not a
+  whole frame yet. Frames of any port; commands other than data frames are dropped.
+*/
+QList<QByteArray> kissDecode(QByteArray &pending,const QByteArray &incoming);
+
 #endif // AX25_H

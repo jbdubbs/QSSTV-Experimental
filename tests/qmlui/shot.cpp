@@ -43,6 +43,8 @@
 #include "operatorconfig.h"
 #include "directoriesconfig.h"
 #include "gpsconfig.h"
+#include "kissserver.h"
+#include <QTcpSocket>
 #include "gpsreader.h"
 #include "placelookup.h"
 #include "../gps/fakeservice.h"
@@ -418,7 +420,7 @@ int main(int argc, char **argv)
           app_->setScreen(0);
           AppModel::instance()->setSettingsOpen(true);
           QQuickItem *st = findItem(win->contentItem(), "settingsScreen");
-          const int page = scene == "settings-operator" || scene == "settings-grid" ? 1 : scene == "settings-pictures" || scene == "settings-format" ? 2 : scene == "settings-position" || scene == "settings-mice" || scene.startsWith("settings-location") ? 3 : scene == "settings-advanced" ? 4 : scene == "settings-audio" || scene == "settings-channels" || scene == "settings-audio-mismatch" || scene == "settings-audio-gain" || scene == "settings-test-sound" || scene == "settings-test-sound-error" || scene == "settings-mic" || scene == "speaker-many" ? 5 : scene == "settings-radios" ? 6 : scene == "settings-receive" ? 7 : scene == "settings-cw" || scene == "settings-wf-font" ? 8 : scene == "settings-radio-details" ? 17 : scene == "settings-appearance" ? 16 : 0;
+          const int page = scene == "settings-operator" || scene == "settings-grid" ? 1 : scene == "settings-pictures" || scene == "settings-format" ? 2 : scene == "settings-position" || scene == "settings-mice" || scene == "settings-kiss" || scene.startsWith("settings-location") ? 3 : scene == "settings-advanced" ? 4 : scene == "settings-audio" || scene == "settings-channels" || scene == "settings-audio-mismatch" || scene == "settings-audio-gain" || scene == "settings-test-sound" || scene == "settings-test-sound-error" || scene == "settings-mic" || scene == "speaker-many" ? 5 : scene == "settings-radios" ? 6 : scene == "settings-receive" ? 7 : scene == "settings-cw" || scene == "settings-wf-font" ? 8 : scene == "settings-radio-details" ? 17 : scene == "settings-appearance" ? 16 : 0;
           if (st) st->setProperty("page", page);
           if (scene == "settings-test-sound") TxController::instance()->setTestSending(0.4, "Test picture, B/W 8", 12);   // #240
           if (scene == "settings-test-sound-error") TxController::instance()->setTestSampleError("The test picture was not sent: no sound output.");
@@ -486,6 +488,36 @@ int main(int argc, char **argv)
               QTest::qWait(300);
               if (st && !shownText(st, "Mic-E position burst")) fail("the group is not on the page");
               if (st && !shownText(st, "Message")) fail("the rows of the burst are not shown while it is on");
+            }
+          if (scene == "settings-kiss")
+            {
+              // the KISS port for an APRS program (#241): the rows follow the switch, a port outside 1024-65535 is refused, the values are kept
+              auto fail = [&](const char *what) {fprintf(stderr, "FAIL: settings-kiss: %s\n", what); exitCode = 1;};
+              SettingsController *sc = SettingsController::instance();
+              if (sc->kissOn() || sc->kissPortText() != "29001") fail("not off with port 29001 by default");
+              sc->setKissPortText("0");
+              sc->setKissPortText("80");
+              sc->setKissPortText("abc");
+              if (aprsKissPort != 29001) fail("a port that cannot be used was taken");
+              sc->setKissPortText("33123");
+              sc->setKissOn(true);
+              if (!aprsKissEnabled || aprsKissPort != 33123) fail("the settings of the program do not have the values");
+              QSettings qs;
+              if (!qs.value("GPS/aprsKissEnabled").toBool() || qs.value("GPS/aprsKissPort").toInt() != 33123) fail("the values are not in the settings file");
+              if (!sc->kissStatus().contains("33123")) fail("the status does not say which port it listens on: " + sc->kissStatus().toLocal8Bit());
+              QTcpSocket client;
+              client.connectToHost("127.0.0.1", 33123);
+              if (!client.waitForConnected(3000)) fail("a program cannot connect to the port");
+              QTest::qWait(300);
+              if (!sc->kissStatus().contains("1 program")) fail("the status does not count the program: " + sc->kissStatus().toLocal8Bit());
+              if (st && !shownText(st, "APRS program")) fail("the group is not on the page");
+              if (st && !shownText(st, "33123")) fail("the rows of the port are not shown while it is on");
+              client.disconnectFromHost();
+              sc->setKissOn(false);
+              if (kissServer::instance().isListening()) fail("the port is still open after the switch was turned off");
+              if (sc->kissStatus() != "Off") fail("the status is not Off");
+              sc->setKissOn(true);   // on again for the picture
+              QTest::qWait(200);
             }
           if (scene == "settings-advanced")
             {

@@ -13,6 +13,10 @@ extern int     miceSsid;           //!< SSID of the call sign in the burst, 0 to
 extern int     miceMessage;        //!< standard Mic-E message, miceMessage in mice.h (never Emergency)
 extern int     miceSymbolIndex;    //!< index into miceSymbols in mice.h
 extern QString micePath;           //!< digipeater path of the burst, as typed     //!< how Lat / Long are shown (coordinateFormat in nmeaparser.h): decimal degrees or DD MM.mm
+extern bool    aprsKissEnabled;    //!< hand the Mic-E burst after a received picture to an APRS program on a KISS TNC port (#241)
+extern int     aprsKissPort;       //!< its TCP port on 127.0.0.1, KISS_DEFAULT_PORT unless changed
+
+const int KISS_DEFAULT_PORT=29001;   //!< above the ports software TNCs use (Dire Wolf 8001, AGWPE 8000, 8100, 9100 ...) and below the ephemeral ports
 
 namespace Ui {
 class gpsConfig;
@@ -36,6 +40,7 @@ private slots:
   void slotTest();
   void slotCheckMicePath();
   void slotMiceToggled(bool on);
+  void slotKissStatus();
 
 private:
   QString portConflict(const QString &port) const;

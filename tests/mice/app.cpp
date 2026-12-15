@@ -25,11 +25,18 @@
 #include "pictureposition.h"
 #include "supportfunctions.h"
 #include "ui_txwidget.h"
+#include "kissserver.h"
+#include "ax25.h"
+#include "mice.h"
+#include "dispatchevents.h"
+#include <QTcpServer>
+#include <QTcpSocket>
 #define private public
 #include "txwidget.h"
 #undef private
 
 static int passed=0,failed=0;
+static int kissPort=0;
 static void check(bool ok,const QString &what)
 {
   printf("  %s %s\n",ok?"ok  ":"FAIL",qPrintable(what));
@@ -177,6 +184,28 @@ int main(int argc,char **argv)
     cfg->readSettings();
     check(miceEnabled && miceSsid==7 && miceMessage==1 && miceSymbolIndex==1 && micePath=="WIDE2-2" && miceBaud==300,"written and read back");
     miceBaud=1200;
+
+    // the KISS port for an APRS program (#241): off by default, kept, and listening once the page is written
+    QGroupBox *kbox=cfg->findChild<QGroupBox *>("kissGroupBox");
+    QSpinBox *kport=cfg->findChild<QSpinBox *>("kissPortSpinBox");
+    check(kbox && kport,"the KISS widgets are there");
+    check(!kbox->isChecked() && kport->value()==KISS_DEFAULT_PORT && !aprsKissEnabled && !kissServer::instance().isListening(),"defaults: off, port 29001, not listening");
+    {
+      QTcpServer probe;
+      probe.listen(QHostAddress::LocalHost,0);
+      kissPort=probe.serverPort();
+    }
+    kbox->setChecked(true);
+    kport->setValue(kissPort);
+    cfg->getParams();
+    check(aprsKissEnabled && aprsKissPort==kissPort,"getParams takes the KISS settings over");
+    cfg->writeSettings();
+    check(kissServer::instance().isListening() && kissServer::instance().port()==kissPort,"and the port is open after the page was written");
+    check(cfg->findChild<QLabel *>("kissStatusLabel")->text().contains(QString::number(kissPort)),"the page says so: "+cfg->findChild<QLabel *>("kissStatusLabel")->text());
+    aprsKissEnabled=false;aprsKissPort=0;
+    cfg->readSettings();
+    check(aprsKissEnabled && aprsKissPort==kissPort,"written and read back");
+    miceBaud=1200;   // the page was read again: it holds the 300 baud of the check above
   }
 
   printf("== ticking the option with a call sign that cannot be sent\n");
@@ -282,8 +311,30 @@ int main(int argc,char **argv)
   miceEnabled=true;
 
   printf("== receive\n");
+  // an APRS program on the KISS port (#241)
+  QTcpSocket kissClient;
+  QByteArray kissPending;
+  QList<QByteArray> kissFrames;
+  QObject::connect(&kissClient,&QTcpSocket::readyRead,[&]{kissFrames+=kissDecode(kissPending,kissClient.readAll());});
+  kissClient.connectToHost("127.0.0.1",(quint16)kissPort);
+  check(kissClient.waitForConnected(3000),"an APRS program can connect to the KISS port");
+  QTest::qWait(200);
+  check(kissServer::instance().clientCount()==1,"and the server counts it");
+  {
+    // a burst heard before any picture is somebody else's: not passed on
+    QApplication::postEvent(dispatcherPtr,new rxMicEEvent(QByteArray("{}"),QByteArray("stray")));
+    QTest::qWait(300);
+    check(kissFrames.isEmpty(),"a burst without a picture before it is not sent to the program");
+  }
   {
     rxResult r=receive(scratch+"/with.wav");
+    check(kissFrames.size()==1,QString("the burst after the picture went to the program once (%1 frames)").arg(kissFrames.size()));
+    {
+      ax25Packet kp;
+      miceInfo km;
+      check(kissFrames.size()==1 && ax25Parse(kissFrames.at(0),kp) && miceDecode(kp,km) && km.source.text()=="W1AW-7" && km.message==MICE_ENROUTE &&
+            qAbs(km.lat-33.42733)<0.0001 && qAbs(km.lon+112.129)<0.0001 && km.text=="QSSTV-E","and it is the packet that was sent (W1AW-7, En Route, 33.42733 -112.129)");
+    }
     check(r.call=="W1AW","the Call box shows the call sign without the SSID: \""+r.call+"\"");
     const QStringList lines=r.statusWithMicE.split('\n');
     check(lines.size()==5 && lines[0].startsWith("No sync") && lines[1]=="Mic-E W1AW-7" && lines[2]=="En Route" && lines[3]=="33.42733 -112.12900" && lines[4]=="QSSTV-E",
@@ -291,11 +342,14 @@ int main(int argc,char **argv)
     check(r.widthWithMicE>0 && r.widthWithMicE<=r.widthPlain,QString("and does not make the receive tab wider (%1 px with it, %2 without)").arg(r.widthWithMicE).arg(r.widthPlain));
     r=receive(scratch+"/with300.wav");
     check(r.call=="W1AW" && r.statusWithMicE.contains("Mic-E W1AW-7\nEn Route") && r.statusWithMicE.endsWith("QSSTV-E"),"a 300 baud burst is read as well: "+r.statusWithMicE);
+    check(kissFrames.size()==2,QString("the 300 baud burst went to the program as well (%1 frames)").arg(kissFrames.size()));
     r=receive(scratch+"/off.wav");
+    check(kissFrames.size()==2,"a transmission without the burst sends nothing to the program");
     check(r.statusWithMicE.isEmpty(),"a transmission without the burst shows no Mic-E in the status: \""+r.statusWithMicE+"\"");
     check(r.call=="W1AW","(its Call box has the FSK ID: \""+r.call+"\")");
     r=receive(scratch+"/nopos.wav");
     check(r.statusWithMicE.isEmpty(),"nor does one that had no position to send: \""+r.statusWithMicE+"\"");
+    check(kissFrames.size()==2,"and nothing goes to the program for it");
   }
 
   printf("== the position is kept next to the picture\n");
@@ -403,6 +457,7 @@ int main(int argc,char **argv)
     QTimer closer;   // a message box (a received file) must not stop the run
     QObject::connect(&closer,&QTimer::timeout,[&]{ if(QWidget *w=QApplication::activeModalWidget()) {boxes++;w->close();} });
     closer.start(100);
+    const int kissBefore=kissFrames.size();
     fileDecoderPtr->decodeFiles(QStringList()<<scratch+"/drm.wav");
     QString seen;
     for(int t=0;t<300000 && fileDecoderPtr->isActive();t+=50)
@@ -419,6 +474,12 @@ int main(int argc,char **argv)
     check(lines.size()==4 && lines[0]=="Mic-E W1AW-7" && lines[1]=="En Route" && lines[2]=="33.42733 -112.12900" && lines[3]=="QSSTV-E",
           "the DRM tab shows the burst, a line for each part: "+lines.join(" / "));
     rxWidgetPtr->grab().save(qEnvironmentVariable("HOME")+"/receive-drm-mice.png");   // for looking at
+    {
+      ax25Packet kp;
+      miceInfo km;
+      check(kissFrames.size()==kissBefore+1 && ax25Parse(kissFrames.last(),kp) && miceDecode(kp,km) && km.source.text()=="W1AW-7" && qAbs(km.lat-33.42733)<0.0001,
+            QString("the burst of the DRM picture went to the program too, once (%1 new frames)").arg(kissFrames.size()-kissBefore));
+    }
     {
       // the DRM picture gets its sidecar too
       int pics=0,withPos=0;

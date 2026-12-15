@@ -9,6 +9,7 @@
 #include "directoriesconfig.h"
 #include "gpsconfig.h"
 #include "mice.h"
+#include "kissserver.h"
 #include "qmlui.h"
 #include "cwconfig.h"
 #include "gpsreader.h"
@@ -41,6 +42,7 @@ static SettingsController *theSettings=nullptr;
 
 SettingsController::SettingsController(QObject *parent):QObject(parent)
 {
+  connect(&kissServer::instance(),&kissServer::statusChanged,this,&SettingsController::positionChanged);
   if(gpsReaderPtr)
     {
       connect(gpsReaderPtr,&gpsReader::positionUpdated,this,[this](double lat,double lon)
@@ -729,6 +731,31 @@ void SettingsController::setMiceMessage(int m) {::miceMessage=qBound(int(MICE_OF
 int SettingsController::miceSymbolValue() const {return ::miceSymbolIndex;}
 void SettingsController::setMiceSymbol(int s) {::miceSymbolIndex=qBound(0,s,miceSymbolCount-1); saveKey("GPS","miceSymbol",::miceSymbolIndex); emit positionChanged();}
 QString SettingsController::micePathValue() const {return ::micePath;}
+
+// ---- the KISS port for an APRS program (#241): the same settings and keys as Configuration > GPS of the desktop
+bool SettingsController::kissOn() const {return ::aprsKissEnabled;}
+void SettingsController::setKissOn(bool on)
+{
+  ::aprsKissEnabled=on;
+  saveKey("GPS","aprsKissEnabled",on);
+  if(!kissServer::instance().configure(::aprsKissEnabled,::aprsKissPort)) qmlUi::notice(kissServer::instance().lastError());
+  emit positionChanged();
+}
+QString SettingsController::kissPortText() const {return QString::number(::aprsKissPort);}
+void SettingsController::setKissPortText(const QString &port)
+{
+  bool ok=false;
+  const int p=port.trimmed().toInt(&ok);
+  if(ok && p>=1024 && p<=65535)
+    {
+      ::aprsKissPort=p;
+      saveKey("GPS","aprsKissPort",p);
+      if(!kissServer::instance().configure(::aprsKissEnabled,::aprsKissPort)) qmlUi::notice(kissServer::instance().lastError());
+    }
+  else qmlUi::notice(tr("The port must be a number from 1024 to 65535"));
+  emit positionChanged();
+}
+QString SettingsController::kissStatus() const {return kissServer::instance().statusText();}
 
 // a path that cannot be sent is not taken (the field shows the old one again)
 void SettingsController::setMicePath(const QString &path)
