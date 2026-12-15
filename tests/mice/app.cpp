@@ -26,6 +26,8 @@
 #include "supportfunctions.h"
 #include "ui_txwidget.h"
 #include "kissserver.h"
+#include "agwserver.h"
+#include "agwframes.h"
 #include "ax25.h"
 #include "mice.h"
 #include "dispatchevents.h"
@@ -36,7 +38,7 @@
 #undef private
 
 static int passed=0,failed=0;
-static int kissPort=0;
+static int kissPort=0,agwPort=0;
 static void check(bool ok,const QString &what)
 {
   printf("  %s %s\n",ok?"ok  ":"FAIL",qPrintable(what));
@@ -186,9 +188,13 @@ int main(int argc,char **argv)
     miceBaud=1200;
 
     // the KISS port for an APRS program (#241): off by default, kept, and listening once the page is written
-    QGroupBox *kbox=cfg->findChild<QGroupBox *>("kissGroupBox");
+    QCheckBox *kbox=cfg->findChild<QCheckBox *>("kissCheckBox");
     QSpinBox *kport=cfg->findChild<QSpinBox *>("kissPortSpinBox");
-    check(kbox && kport,"the KISS widgets are there");
+    QCheckBox *abox=cfg->findChild<QCheckBox *>("agwCheckBox");
+    QSpinBox *aport=cfg->findChild<QSpinBox *>("agwPortSpinBox");
+    check(kbox && kport && abox && aport,"the KISS and AGWPE widgets are there");
+    check(!abox->isChecked() && aport->value()==AGW_DEFAULT_PORT && !aprsAgwEnabled && !agwServer::instance().isListening(),"AGWPE: off, port 29002, not listening");
+    check(cfg->findChild<QLabel *>("agwStatusLabel")->text()=="Status: Off","and its status line says: "+cfg->findChild<QLabel *>("agwStatusLabel")->text());
     check(!kbox->isChecked() && kport->value()==KISS_DEFAULT_PORT && !aprsKissEnabled && !kissServer::instance().isListening(),"defaults: off, port 29001, not listening");
     check(cfg->findChild<QLabel *>("kissStatusLabel")->text()=="Status: Off","and the status line says: "+cfg->findChild<QLabel *>("kissStatusLabel")->text());
     {
@@ -196,16 +202,27 @@ int main(int argc,char **argv)
       probe.listen(QHostAddress::LocalHost,0);
       kissPort=probe.serverPort();
     }
+    {
+      QTcpServer probe;
+      probe.listen(QHostAddress::LocalHost,0);
+      agwPort=probe.serverPort();
+    }
     kbox->setChecked(true);
     kport->setValue(kissPort);
+    abox->setChecked(true);
+    aport->setValue(agwPort);
     cfg->getParams();
     check(aprsKissEnabled && aprsKissPort==kissPort,"getParams takes the KISS settings over");
+    check(aprsAgwEnabled && aprsAgwPort==agwPort,"and the AGWPE ones");
     cfg->writeSettings();
     check(kissServer::instance().isListening() && kissServer::instance().port()==kissPort,"and the port is open after the page was written");
+    check(agwServer::instance().isListening() && agwServer::instance().port()==agwPort && cfg->findChild<QLabel *>("agwStatusLabel")->text().startsWith("Status: Listening"),"the AGWPE port as well: "+cfg->findChild<QLabel *>("agwStatusLabel")->text());
     check(cfg->findChild<QLabel *>("kissStatusLabel")->text().startsWith("Status: Listening") && cfg->findChild<QLabel *>("kissStatusLabel")->text().contains(QString::number(kissPort)),"the page says so: "+cfg->findChild<QLabel *>("kissStatusLabel")->text());
     aprsKissEnabled=false;aprsKissPort=0;
     cfg->readSettings();
-    check(aprsKissEnabled && aprsKissPort==kissPort,"written and read back");
+    aprsAgwEnabled=false;aprsAgwPort=0;
+    cfg->readSettings();
+    check(aprsKissEnabled && aprsKissPort==kissPort && aprsAgwEnabled && aprsAgwPort==agwPort,"written and read back");
     miceBaud=1200;   // the page was read again: it holds the 300 baud of the check above
   }
 
@@ -321,15 +338,37 @@ int main(int argc,char **argv)
   check(kissClient.waitForConnected(3000),"an APRS program can connect to the KISS port");
   QTest::qWait(200);
   check(kissServer::instance().clientCount()==1,"and the server counts it");
+  // an AGWPE program asks for the monitor text and the raw frames (#241)
+  QTcpSocket agwClient;
+  QByteArray agwPending;
+  QList<agwRequest> agwGot;
+  QObject::connect(&agwClient,&QTcpSocket::readyRead,[&]{bool bad;agwGot+=agwParseRequests(agwPending,agwClient.readAll(),bad);});
+  agwClient.connectToHost("127.0.0.1",(quint16)agwPort);
+  check(agwClient.waitForConnected(3000),"an AGWPE program can connect to its port");
+  {
+    agwHeader h;
+    for(char k:QByteArray("RGmk")) {h.kind=k;agwClient.write(agwBuild(h,QByteArray()));}
+    agwClient.flush();
+  }
+  QTest::qWait(300);
+  check(agwServer::instance().clientCount()==1 && agwGot.size()==2 && agwGot.at(0).h.kind=='R' && agwGot.at(1).h.kind=='G',"it gets its answers (version and ports)");
+  agwGot.clear();
+  auto agwCount=[&](char kind){int n=0;for(const agwRequest &r:agwGot) if(r.h.kind==kind) n++;return n;};
   {
     // a burst heard before any picture is somebody else's: not passed on
     QApplication::postEvent(dispatcherPtr,new rxMicEEvent(QByteArray("{}"),QByteArray("stray")));
     QTest::qWait(300);
-    check(kissFrames.isEmpty(),"a burst without a picture before it is not sent to the program");
+    check(kissFrames.isEmpty() && agwGot.isEmpty(),"a burst without a picture before it is not sent to the program");
   }
   {
     rxResult r=receive(scratch+"/with.wav");
     check(kissFrames.size()==1,QString("the burst after the picture went to the program once (%1 frames)").arg(kissFrames.size()));
+    check(agwCount('K')==1 && agwCount('U')==1 && agwGot.size()==2,QString("and to the AGWPE program, as raw frame and as monitor text (%1 K, %2 U)").arg(agwCount('K')).arg(agwCount('U')));
+    for(const agwRequest &q:agwGot)
+      {
+        if(q.h.kind=='K') check(q.data.size()>1 && q.data.mid(1)==kissFrames.at(0),"the raw frame is the one the KISS program got");
+        if(q.h.kind=='U') check(q.data.startsWith(" 1:Fm W1AW-7 To ") && q.data.contains(" Via WIDE1-1,WIDE2-1 <UI pid=F0 Len=") && q.data.contains("QSSTV-E"),"the monitor text names the station and the path: "+QString::fromLatin1(q.data.left(70)).replace('\r',' '));
+      }
     {
       ax25Packet kp;
       miceInfo km;
@@ -343,14 +382,14 @@ int main(int argc,char **argv)
     check(r.widthWithMicE>0 && r.widthWithMicE<=r.widthPlain,QString("and does not make the receive tab wider (%1 px with it, %2 without)").arg(r.widthWithMicE).arg(r.widthPlain));
     r=receive(scratch+"/with300.wav");
     check(r.call=="W1AW" && r.statusWithMicE.contains("Mic-E W1AW-7\nEn Route") && r.statusWithMicE.endsWith("QSSTV-E"),"a 300 baud burst is read as well: "+r.statusWithMicE);
-    check(kissFrames.size()==2,QString("the 300 baud burst went to the program as well (%1 frames)").arg(kissFrames.size()));
+    check(kissFrames.size()==2 && agwCount('K')==2 && agwCount('U')==2,QString("the 300 baud burst went to the programs as well (%1 frames, AGWPE %2 K %3 U)").arg(kissFrames.size()).arg(agwCount('K')).arg(agwCount('U')));
     r=receive(scratch+"/off.wav");
-    check(kissFrames.size()==2,"a transmission without the burst sends nothing to the program");
+    check(kissFrames.size()==2 && agwGot.size()==4,"a transmission without the burst sends nothing to the programs");
     check(r.statusWithMicE.isEmpty(),"a transmission without the burst shows no Mic-E in the status: \""+r.statusWithMicE+"\"");
     check(r.call=="W1AW","(its Call box has the FSK ID: \""+r.call+"\")");
     r=receive(scratch+"/nopos.wav");
     check(r.statusWithMicE.isEmpty(),"nor does one that had no position to send: \""+r.statusWithMicE+"\"");
-    check(kissFrames.size()==2,"and nothing goes to the program for it");
+    check(kissFrames.size()==2 && agwGot.size()==4,"and nothing goes to the programs for it");
   }
 
   printf("== the position is kept next to the picture\n");
@@ -459,6 +498,7 @@ int main(int argc,char **argv)
     QObject::connect(&closer,&QTimer::timeout,[&]{ if(QWidget *w=QApplication::activeModalWidget()) {boxes++;w->close();} });
     closer.start(100);
     const int kissBefore=kissFrames.size();
+    const int agwBefore=agwGot.size();
     fileDecoderPtr->decodeFiles(QStringList()<<scratch+"/drm.wav");
     QString seen;
     for(int t=0;t<300000 && fileDecoderPtr->isActive();t+=50)
@@ -480,6 +520,7 @@ int main(int argc,char **argv)
       miceInfo km;
       check(kissFrames.size()==kissBefore+1 && ax25Parse(kissFrames.last(),kp) && miceDecode(kp,km) && km.source.text()=="W1AW-7" && qAbs(km.lat-33.42733)<0.0001,
             QString("the burst of the DRM picture went to the program too, once (%1 new frames)").arg(kissFrames.size()-kissBefore));
+      check(agwGot.size()==agwBefore+2,QString("and to the AGWPE program (%1 new frames)").arg(agwGot.size()-agwBefore));
     }
     {
       // the DRM picture gets its sidecar too

@@ -206,6 +206,21 @@ Rectangle {
                 visible: SettingsController.kissOn
                 icon: Icons.tune; title: qsTr("Status"); summary: SettingsController.kissStatus
             }
+            PreferenceRow {
+                icon: Icons.pin; title: qsTr("Send received positions to AGWPE programs"); summary: qsTr("The same through the AGW packet engine interface, for programs such as YAAC and UI-View32.")
+                checkable: true; checked: SettingsController.agwOn
+                onToggled: (on) => SettingsController.agwOn = on
+            }
+            TextRow {
+                visible: SettingsController.agwOn
+                label: qsTr("AGWPE port"); hint: qsTr("TCP port on 127.0.0.1"); capitalization: Qt.ImhDigitsOnly
+                text: SettingsController.agwPort
+                onCommitted: (t) => SettingsController.agwPort = t
+            }
+            PreferenceRow {
+                visible: SettingsController.agwOn
+                icon: Icons.tune; title: qsTr("AGWPE status"); summary: SettingsController.agwStatus
+            }
         }
 
         // ---- advanced ----

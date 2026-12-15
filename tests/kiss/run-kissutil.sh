@@ -7,9 +7,10 @@ SRC="$HERE/../../src"
 QT=${QT_INCLUDE:-/usr/include/qt6}
 OUT=$(mktemp -d)
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$OUT"' EXIT
-/usr/lib64/qt6/libexec/moc -I"$QT" -I"$QT/QtCore" "$SRC/aprs/kissserver.h" -o "$OUT/moc_kissserver.cpp"
+MOC=${MOC:-/usr/lib64/qt6/libexec/moc}
+for h in aprsserver kissserver; do "$MOC" -I"$QT" -I"$QT/QtCore" "$SRC/aprs/$h.h" -o "$OUT/moc_$h.cpp"; done
 g++ -O2 -fPIC -std=gnu++17 -I"$SRC/aprs" -I"$OUT" -isystem "$QT" -isystem "$QT/QtCore" -isystem "$QT/QtNetwork" \
-    -o "$OUT/sender" "$HERE/sender.cpp" "$SRC/aprs/ax25.cpp" "$SRC/aprs/mice.cpp" "$SRC/aprs/kissserver.cpp" "$OUT/moc_kissserver.cpp" -lQt6Core -lQt6Network
+    -o "$OUT/sender" "$HERE/sender.cpp" "$SRC/aprs/ax25.cpp" "$SRC/aprs/mice.cpp" "$SRC/aprs/aprsserver.cpp" "$SRC/aprs/kissserver.cpp" "$OUT/moc_aprsserver.cpp" "$OUT/moc_kissserver.cpp" -lQt6Core -lQt6Network
 PORT=$((20000+RANDOM%9000))
 mkdir -p "$OUT/rx" "$OUT/tx"
 "$OUT/sender" $PORT 2>"$OUT/sender.log" &

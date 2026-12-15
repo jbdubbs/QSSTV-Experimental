@@ -10,6 +10,7 @@
 #include "gpsconfig.h"
 #include "mice.h"
 #include "kissserver.h"
+#include "agwserver.h"
 #include "qmlui.h"
 #include "cwconfig.h"
 #include "gpsreader.h"
@@ -43,6 +44,7 @@ static SettingsController *theSettings=nullptr;
 SettingsController::SettingsController(QObject *parent):QObject(parent)
 {
   connect(&kissServer::instance(),&kissServer::statusChanged,this,&SettingsController::positionChanged);
+  connect(&agwServer::instance(),&agwServer::statusChanged,this,&SettingsController::positionChanged);
   if(gpsReaderPtr)
     {
       connect(gpsReaderPtr,&gpsReader::positionUpdated,this,[this](double lat,double lon)
@@ -756,6 +758,31 @@ void SettingsController::setKissPortText(const QString &port)
   emit positionChanged();
 }
 QString SettingsController::kissStatus() const {return kissServer::instance().statusText();}
+
+// ---- the same through the AGW packet engine interface (AGWPE, #241)
+bool SettingsController::agwOn() const {return ::aprsAgwEnabled;}
+void SettingsController::setAgwOn(bool on)
+{
+  ::aprsAgwEnabled=on;
+  saveKey("GPS","aprsAgwEnabled",on);
+  if(!agwServer::instance().configure(::aprsAgwEnabled,::aprsAgwPort)) qmlUi::notice(agwServer::instance().lastError());
+  emit positionChanged();
+}
+QString SettingsController::agwPortText() const {return QString::number(::aprsAgwPort);}
+void SettingsController::setAgwPortText(const QString &port)
+{
+  bool ok=false;
+  const int p=port.trimmed().toInt(&ok);
+  if(ok && p>=1024 && p<=65535)
+    {
+      ::aprsAgwPort=p;
+      saveKey("GPS","aprsAgwPort",p);
+      if(!agwServer::instance().configure(::aprsAgwEnabled,::aprsAgwPort)) qmlUi::notice(agwServer::instance().lastError());
+    }
+  else qmlUi::notice(tr("The port must be a number from 1024 to 65535"));
+  emit positionChanged();
+}
+QString SettingsController::agwStatus() const {return agwServer::instance().statusText();}
 
 // a path that cannot be sent is not taken (the field shows the old one again)
 void SettingsController::setMicePath(const QString &path)

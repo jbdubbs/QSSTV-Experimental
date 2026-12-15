@@ -44,6 +44,7 @@
 #include "directoriesconfig.h"
 #include "gpsconfig.h"
 #include "kissserver.h"
+#include "agwserver.h"
 #include <QTcpSocket>
 #include "gpsreader.h"
 #include "placelookup.h"
@@ -516,7 +517,27 @@ int main(int argc, char **argv)
               sc->setKissOn(false);
               if (kissServer::instance().isListening()) fail("the port is still open after the switch was turned off");
               if (sc->kissStatus() != "Off") fail("the status is not Off");
+              // the same through AGWPE (#241)
+              if (sc->agwOn() || sc->agwPortText() != "29002") fail("AGWPE is not off with port 29002 by default");
+              sc->setAgwPortText("22");
+              sc->setAgwPortText("x");
+              if (aprsAgwPort != 29002) fail("an AGWPE port that cannot be used was taken");
+              sc->setAgwPortText("33124");
+              sc->setAgwOn(true);
+              if (!aprsAgwEnabled || aprsAgwPort != 33124) fail("the settings of the program do not have the AGWPE values");
+              if (!qs.value("GPS/aprsAgwEnabled").toBool() || qs.value("GPS/aprsAgwPort").toInt() != 33124) fail("the AGWPE values are not in the settings file");
+              if (!sc->agwStatus().contains("33124")) fail("the AGWPE status does not say which port it listens on: " + sc->agwStatus().toLocal8Bit());
+              QTcpSocket agwClient;
+              agwClient.connectToHost("127.0.0.1", 33124);
+              if (!agwClient.waitForConnected(3000)) fail("an AGWPE program cannot connect to the port");
+              QTest::qWait(300);
+              if (!sc->agwStatus().contains("1 program")) fail("the AGWPE status does not count the program: " + sc->agwStatus().toLocal8Bit());
+              if (st && !shownText(st, "33124")) fail("the AGWPE port is not shown while it is on");
+              agwClient.disconnectFromHost();
+              sc->setAgwOn(false);
+              if (agwServer::instance().isListening() || sc->agwStatus() != "Off") fail("AGWPE is still on after the switch was turned off");
               sc->setKissOn(true);   // on again for the picture
+              sc->setAgwOn(true);
               QTest::qWait(200);
             }
           if (scene == "settings-advanced")

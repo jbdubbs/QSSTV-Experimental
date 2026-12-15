@@ -49,6 +49,9 @@ class SettingsController : public QObject
   Q_PROPERTY(bool kissOn READ kissOn WRITE setKissOn NOTIFY positionChanged)                 //!< position of a received picture to an APRS program on a KISS TCP port (#241)
   Q_PROPERTY(QString kissPort READ kissPortText WRITE setKissPortText NOTIFY positionChanged)
   Q_PROPERTY(QString kissStatus READ kissStatus NOTIFY positionChanged)
+  Q_PROPERTY(bool agwOn READ agwOn WRITE setAgwOn NOTIFY positionChanged)                    //!< the same through the AGW packet engine interface (AGWPE)
+  Q_PROPERTY(QString agwPort READ agwPortText WRITE setAgwPortText NOTIFY positionChanged)
+  Q_PROPERTY(QString agwStatus READ agwStatus NOTIFY positionChanged)
   Q_PROPERTY(int gpsState READ gpsState NOTIFY positionChanged)                        //!< 0 off, 1 waiting for a position, 2 position known, 3 cannot get one
   Q_PROPERTY(QString gpsReason READ gpsReason NOTIFY positionChanged)                  //!< why not (permission, service off ...)
   Q_PROPERTY(QString positionText READ positionText NOTIFY positionChanged)            //!< the position now, in the chosen format
@@ -145,6 +148,11 @@ public:
   QString kissPortText() const;
   void setKissPortText(const QString &port);
   QString kissStatus() const;
+  bool agwOn() const;
+  void setAgwOn(bool on);
+  QString agwPortText() const;
+  void setAgwPortText(const QString &port);
+  QString agwStatus() const;
   int gpsState() const;
   QString gpsReason() const {return m_gpsReason;}
   QString positionText() const;

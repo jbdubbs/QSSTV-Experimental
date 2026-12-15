@@ -16,6 +16,10 @@ extern QString micePath;           //!< digipeater path of the burst, as typed  
 extern bool    aprsKissEnabled;    //!< hand the Mic-E burst after a received picture to an APRS program on a KISS TNC port (#241)
 extern int     aprsKissPort;       //!< its TCP port on 127.0.0.1, KISS_DEFAULT_PORT unless changed
 
+extern bool    aprsAgwEnabled;     //!< the same through the AGW packet engine interface (AGWPE), for YAAC, UI-View32 ... (#241)
+extern int     aprsAgwPort;        //!< its TCP port on 127.0.0.1, AGW_DEFAULT_PORT unless changed
+
+const int AGW_DEFAULT_PORT=29002;    //!< AGWPE is usually on 8000: a port above the ones software TNCs use does not get in the way of one
 const int KISS_DEFAULT_PORT=29001;   //!< above the ports software TNCs use (Dire Wolf 8001, AGWPE 8000, 8100, 9100 ...) and below the ephemeral ports
 
 namespace Ui {

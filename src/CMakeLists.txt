@@ -193,7 +193,10 @@ set(QSSTV_SOURCES
     aprs/mice.cpp
     aprs/afskrx.cpp
     aprs/micereceiver.cpp
+    aprs/aprsserver.cpp
     aprs/kissserver.cpp
+    aprs/agwframes.cpp
+    aprs/agwserver.cpp
     aprs/pictureposition.cpp
     gps/gpsreader.cpp
     gps/locationsource.h

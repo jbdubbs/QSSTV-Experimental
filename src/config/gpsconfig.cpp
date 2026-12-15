@@ -11,6 +11,7 @@
 #include "rigcontrol.h"
 #include "serialports.h"
 #include "kissserver.h"
+#include "agwserver.h"
 #include "filedecoder.h"
 
 #include <QMessageBox>
@@ -28,6 +29,8 @@ int     miceSymbolIndex;
 QString micePath;
 bool    aprsKissEnabled;
 int     aprsKissPort;
+bool    aprsAgwEnabled;
+int     aprsAgwPort;
 
 gpsConfig::gpsConfig(QWidget *parent) : baseConfig(parent), ui(new Ui::gpsConfig)
 {
@@ -43,6 +46,7 @@ gpsConfig::gpsConfig(QWidget *parent) : baseConfig(parent), ui(new Ui::gpsConfig
     }
   connect(ui->micePathLineEdit,SIGNAL(editingFinished()),SLOT(slotCheckMicePath()));
   connect(&kissServer::instance(),&kissServer::statusChanged,this,&gpsConfig::slotKissStatus);
+  connect(&agwServer::instance(),&agwServer::statusChanged,this,&gpsConfig::slotKissStatus);
   connect(ui->miceGroupBox,SIGNAL(toggled(bool)),SLOT(slotMiceToggled(bool)));
   if(gpsReaderPtr!=nullptr && gpsReaderPtr->usesLocationService())
     {
@@ -91,6 +95,9 @@ void gpsConfig::readSettings()
   aprsKissEnabled=qSettings.value("aprsKissEnabled",false).toBool();
   aprsKissPort=qSettings.value("aprsKissPort",KISS_DEFAULT_PORT).toInt();
   if(aprsKissPort<1024 || aprsKissPort>65535) aprsKissPort=KISS_DEFAULT_PORT;
+  aprsAgwEnabled=qSettings.value("aprsAgwEnabled",false).toBool();
+  aprsAgwPort=qSettings.value("aprsAgwPort",AGW_DEFAULT_PORT).toInt();
+  if(aprsAgwPort<1024 || aprsAgwPort>65535) aprsAgwPort=AGW_DEFAULT_PORT;
   qSettings.endGroup();
   setParams();
 }
@@ -134,12 +141,16 @@ void gpsConfig::writeSettings()
   qSettings.setValue("micePath",micePath);
   qSettings.setValue("aprsKissEnabled",aprsKissEnabled);
   qSettings.setValue("aprsKissPort",aprsKissPort);
+  qSettings.setValue("aprsAgwEnabled",aprsAgwEnabled);
+  qSettings.setValue("aprsAgwPort",aprsAgwPort);
   qSettings.endGroup();
   // the server follows the page; a port that cannot be opened is said in the box (and in the log), not in a message box that would be in the way here
   if(fileDecoderPtr==nullptr || !fileDecoderPtr->isBatch() || fileDecoderPtr->isListening())   // a --decode run opens no port
     {
       if(!kissServer::instance().configure(aprsKissEnabled,aprsKissPort))
         addToLog("APRS KISS port: "+kissServer::instance().lastError(),LOGPARAM);
+      if(!agwServer::instance().configure(aprsAgwEnabled,aprsAgwPort))
+        addToLog("APRS AGWPE port: "+agwServer::instance().lastError(),LOGPARAM);
     }
   slotKissStatus();
 }
@@ -159,6 +170,8 @@ void gpsConfig::getParams()
   const QString pathCopy=micePath;
   const bool kissCopy=aprsKissEnabled;
   const int kissPortCopy=aprsKissPort;
+  const bool agwCopy=aprsAgwEnabled;
+  const int agwPortCopy=aprsAgwPort;
 
   getValue(gpsEnabled,ui->enableCheckBox);
   gpsPort=ui->portComboBox->currentText().trimmed();
@@ -172,12 +185,14 @@ void gpsConfig::getParams()
   getIndex(miceSymbolIndex,ui->miceSymbolComboBox);
   if(miceSymbolIndex<0) miceSymbolIndex=0;
   micePath=ui->micePathLineEdit->text().trimmed().toUpper();
-  aprsKissEnabled=ui->kissGroupBox->isChecked();
+  aprsKissEnabled=ui->kissCheckBox->isChecked();
   aprsKissPort=ui->kissPortSpinBox->value();
+  aprsAgwEnabled=ui->agwCheckBox->isChecked();
+  aprsAgwPort=ui->agwPortSpinBox->value();
 
   changed=(enabledCopy!=gpsEnabled || portCopy!=gpsPort || baudCopy!=gpsBaud || placeCopy!=gpsPlaceLookup ||
            formatCopy!=gpsCoordFormat || miceCopy!=miceEnabled || miceBaudCopy!=miceBaud || ssidCopy!=miceSsid || messageCopy!=miceMessage ||
-           symbolCopy!=miceSymbolIndex || pathCopy!=micePath || kissCopy!=aprsKissEnabled || kissPortCopy!=aprsKissPort);
+           symbolCopy!=miceSymbolIndex || pathCopy!=micePath || kissCopy!=aprsKissEnabled || kissPortCopy!=aprsKissPort || agwCopy!=aprsAgwEnabled || agwPortCopy!=aprsAgwPort);
 }
 
 void gpsConfig::setParams()
@@ -193,8 +208,10 @@ void gpsConfig::setParams()
   setIndex(miceMessage,ui->miceMessageComboBox);
   setIndex(miceSymbolIndex,ui->miceSymbolComboBox);
   ui->micePathLineEdit->setText(micePath);
-  ui->kissGroupBox->setChecked(aprsKissEnabled);
+  ui->kissCheckBox->setChecked(aprsKissEnabled);
   ui->kissPortSpinBox->setValue(aprsKissPort);
+  ui->agwCheckBox->setChecked(aprsAgwEnabled);
+  ui->agwPortSpinBox->setValue(aprsAgwPort);
   slotKissStatus();
   ui->resultLabel->clear();
 }
@@ -218,6 +235,7 @@ void gpsConfig::slotMiceToggled(bool on)
 void gpsConfig::slotKissStatus()
 {
   ui->kissStatusLabel->setText(tr("Status: %1").arg(kissServer::instance().statusText()));
+  ui->agwStatusLabel->setText(tr("Status: %1").arg(agwServer::instance().statusText()));
 }
 
 // a path that cannot be sent is told at once, not when the first burst is skipped

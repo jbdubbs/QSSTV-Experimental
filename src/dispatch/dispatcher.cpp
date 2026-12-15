@@ -49,6 +49,7 @@ It also starts, stops and synchronizes the threads.
 #include "nmeaparser.h"
 #include "pictureposition.h"
 #include "kissserver.h"
+#include "agwserver.h"
 #include "gpsconfig.h"
 #include "imageviewer.h"
 #ifndef Q_OS_ANDROID   // the Qt Quick screens have their own template editor (#215)
@@ -90,6 +91,8 @@ void dispatcher::init()
     {
       if(!kissServer::instance().configure(aprsKissEnabled,aprsKissPort))
         addToLog("APRS KISS port: "+kissServer::instance().lastError(),LOGDISPATCH);
+      if(!agwServer::instance().configure(aprsAgwEnabled,aprsAgwPort))
+        addToLog("APRS AGWPE port: "+agwServer::instance().lastError(),LOGDISPATCH);
     }
 }
 
@@ -675,7 +678,11 @@ void dispatcher::positionBurst(const QByteArray &record,const QByteArray &frame)
 {
   if(!positionOpen || positionSince.hasExpired(120000)) return;
   positionRecord=record;
-  if(!frame.isEmpty()) kissServer::instance().send(frame);   // the APRS program on the KISS port (#241)
+  if(!frame.isEmpty())   // the APRS programs on the KISS and AGWPE ports (#241)
+    {
+      kissServer::instance().send(frame);
+      agwServer::instance().send(frame);
+    }
   if(!positionPicture.isEmpty() && !picturePosition::write(positionPicture,record))
     addToLog(QString("dispatcher: cannot write %1").arg(picturePosition::sidecarName(positionPicture)),LOGDISPATCH);
 }
