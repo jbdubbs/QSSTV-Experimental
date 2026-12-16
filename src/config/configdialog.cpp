@@ -207,6 +207,7 @@ int configDialog::exec()
   }
   else
   {
+    ui->gpsWidget->revertOutputs();   // the ports of the APRS outputs act while the page is open: back to what is saved
     return QDialog::Rejected;
   }
 }

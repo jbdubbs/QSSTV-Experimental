@@ -346,6 +346,69 @@ int main(int argc,char **argv)
     miceBaud=1200;
   }
 
+  printf("== the outputs for APRS programs act at once\n");
+  {
+    gpsConfig *cfg=configDialogPtr->findChild<gpsConfig *>();
+    QCheckBox *kbox=cfg->findChild<QCheckBox *>("kissCheckBox");
+    QSpinBox *kport=cfg->findChild<QSpinBox *>("kissPortSpinBox");
+    QLabel *kstat=cfg->findChild<QLabel *>("kissStatusLabel");
+    QCheckBox *abox=cfg->findChild<QCheckBox *>("agwCheckBox");
+    QLabel *astat=cfg->findChild<QLabel *>("agwStatusLabel");
+    QCheckBox *sbox=cfg->findChild<QCheckBox *>("kissSerialCheckBox");
+    QLabel *sstat=cfg->findChild<QLabel *>("kissSerialStatusLabel");
+    if(QTabWidget *tabs=configDialogPtr->findChild<QTabWidget *>())
+      for(QWidget *pg=cfg;pg;pg=pg->parentWidget()) if(tabs->indexOf(pg)>=0) {tabs->setCurrentWidget(pg);break;}
+    configDialogPtr->show();
+    QTest::qWait(300);
+    check(kbox->isChecked() && abox->isChecked() && sbox->isChecked() && kissServer::instance().isListening(),"all three are on (saved) to begin with");
+    // a check box acts at once, without OK, and the status line follows
+    kbox->click();
+    QTest::qWait(100);
+    check(!kbox->isChecked() && !kissServer::instance().isListening() && kstat->text()=="Status: Off","KISS over TCP unticked: closed at once, "+kstat->text());
+    kbox->click();
+    QTest::qWait(100);
+    check(kbox->isChecked() && kissServer::instance().isListening() && kissServer::instance().port()==kissPort && kstat->text()=="Status: Listening","ticked again: open at once, "+kstat->text());
+    abox->click();
+    QTest::qWait(100);
+    check(!agwServer::instance().isListening() && astat->text()=="Status: Off","AGWPE unticked: closed at once");
+    abox->click();
+    QTest::qWait(100);
+    check(agwServer::instance().isListening() && astat->text()=="Status: Listening","AGWPE ticked again: open at once");
+    sbox->click();
+    QTest::qWait(100);
+    check(!kissSerial::instance().isOpen() && sstat->text()=="Status: Off","the serial port unticked: closed at once");
+    sbox->click();
+    QTest::qWait(100);
+    check(kissSerial::instance().isOpen() && sstat->text()=="Status: Open","ticked again: open at once, "+sstat->text());
+    // a port number takes effect when it has been left alone for a moment, not at every digit
+    int other=0;
+    {
+      QTcpServer probe;
+      probe.listen(QHostAddress::LocalHost,0);
+      other=probe.serverPort();
+    }
+    kport->setValue(other);
+    QTest::qWait(100);
+    check(kissServer::instance().port()==kissPort,"a new port number does not act at once");
+    QTest::qWait(900);
+    check(kissServer::instance().isListening() && kissServer::instance().port()==other,"but a moment later it does");
+    // a port that is taken is said in the status line
+    QTcpServer taker;
+    taker.listen(QHostAddress::LocalHost,0);
+    kport->setValue(taker.serverPort());
+    QTest::qWait(1000);
+    check(!kissServer::instance().isListening() && kstat->text().startsWith("Status: ") && kstat->text()!="Status: Off" && kstat->text()!="Status: Listening","a port in use shows why: "+kstat->text());
+    // Cancel: the page and the ports are back to what is saved
+    kport->setValue(other);
+    kbox->click();   // off
+    QTest::qWait(100);
+    QTimer::singleShot(400,[]{configDialogPtr->reject();});
+    configDialogPtr->exec();
+    check(kbox->isChecked() && kport->value()==kissPort && kissServer::instance().isListening() && kissServer::instance().port()==kissPort && kstat->text()=="Status: Listening",
+          "after Cancel the page and the port are as saved: "+kstat->text());
+    check(agwServer::instance().isListening() && kissSerial::instance().isOpen(),"and the others too");
+  }
+
   printf("== ticking the option with a call sign that cannot be sent\n");
   {
     gpsConfig *cfg=configDialogPtr->findChild<gpsConfig *>();

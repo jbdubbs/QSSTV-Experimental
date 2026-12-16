@@ -1,6 +1,7 @@
 #ifndef GPSCONFIG_H
 #define GPSCONFIG_H
 #include "baseconfig.h"
+#include <QTimer>
 
 extern bool    gpsEnabled;
 extern QString gpsPort;
@@ -41,6 +42,8 @@ public:
   void writeSettings();
   void getParams();
   void setParams();
+  //! Cancel: the three outputs for APRS programs (and the boxes of the page) follow the saved settings again; they act at once while the page is open
+  void revertOutputs();
 
 private slots:
   void slotRescanPorts();
@@ -52,9 +55,13 @@ private slots:
   void slotSymbolTyped();
   void slotKissStatus();
   void slotCheckKissSerial();
+  void slotApplyOutputs();     //!< the three outputs follow the page now, without OK (the status lines show how that went)
+  void slotApplySoon();        //!< a port or baud rate was changed: apply when it has been left alone for a moment
 
 private:
   void showSymbol(const QString &chars);   //!< the symbol on the page: the characters and the matching preset
+  QTimer applyTimer;                       //!< waits for a port number to be finished before the port is opened
+  void applyOutputs(bool kissOn,int kissPort,bool agwOn,int agwPort,bool serialOn,const QString &serialPort,int serialBaud);
   QString goodSymbol;                      //!< the last pair of characters that could be sent
   QString portConflict(const QString &port) const;
   QString kissSerialConflict(const QString &port) const;   //!< why the serial KISS output cannot use \a port, empty when it can

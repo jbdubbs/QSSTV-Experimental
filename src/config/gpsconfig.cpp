@@ -56,6 +56,19 @@ gpsConfig::gpsConfig(QWidget *parent) : baseConfig(parent), ui(new Ui::gpsConfig
   connect(&agwServer::instance(),&agwServer::statusChanged,this,&gpsConfig::slotKissStatus);
   connect(&kissSerial::instance(),&kissSerial::statusChanged,this,&gpsConfig::slotKissStatus);
   connect(ui->kissSerialCheckBox,SIGNAL(clicked()),SLOT(slotCheckKissSerial()));
+  // the outputs for APRS programs act as soon as the page says so (a check box at once, a port or baud rate when it is left alone for a moment), so
+  // that the status lines tell right away whether it works. The serial check above comes first: a port that is in use elsewhere unticks the box.
+  applyTimer.setSingleShot(true);
+  applyTimer.setInterval(500);
+  connect(&applyTimer,&QTimer::timeout,this,&gpsConfig::slotApplyOutputs);
+  connect(ui->kissCheckBox,SIGNAL(clicked()),SLOT(slotApplyOutputs()));
+  connect(ui->agwCheckBox,SIGNAL(clicked()),SLOT(slotApplyOutputs()));
+  connect(ui->kissSerialCheckBox,SIGNAL(clicked()),SLOT(slotApplyOutputs()));
+  connect(ui->kissPortSpinBox,SIGNAL(valueChanged(int)),SLOT(slotApplySoon()));
+  connect(ui->agwPortSpinBox,SIGNAL(valueChanged(int)),SLOT(slotApplySoon()));
+  connect(ui->kissSerialPortComboBox,SIGNAL(activated(int)),SLOT(slotApplySoon()));
+  if(ui->kissSerialPortComboBox->lineEdit()!=nullptr) connect(ui->kissSerialPortComboBox->lineEdit(),SIGNAL(editingFinished()),SLOT(slotApplySoon()));
+  connect(ui->kissSerialBaudComboBox,SIGNAL(activated(int)),SLOT(slotApplySoon()));
   connect(ui->kissSerialPortComboBox,SIGNAL(activated(int)),SLOT(slotCheckKissSerial()));
   if(ui->kissSerialPortComboBox->lineEdit()!=nullptr) connect(ui->kissSerialPortComboBox->lineEdit(),SIGNAL(editingFinished()),SLOT(slotCheckKissSerial()));
   ui->kissSerialBaudComboBox->setCurrentText("9600");
@@ -292,6 +305,48 @@ void gpsConfig::slotMiceToggled(bool on)
   const QString problem=miceCallsignProblem(call);
   if(!problem.isEmpty())
     QMessageBox::warning(this,"Mic-E position burst",QString("The burst will not be sent: %1.\n\nIt is also skipped when the Lat and Long boxes of the Transmit tab hold no position.").arg(problem));
+}
+
+// The three outputs for APRS programs follow these values; the status lines come from the servers' own signals.
+void gpsConfig::applyOutputs(bool kissOn,int kissPort,bool agwOn,int agwPort,bool serialOn,const QString &serialPort,int serialBaud)
+{
+  if(fileDecoderPtr!=nullptr && fileDecoderPtr->isBatch() && !fileDecoderPtr->isListening()) return;   // a --decode run opens no port
+  kissServer::instance().configure(kissOn,kissPort);
+  agwServer::instance().configure(agwOn,agwPort);
+#ifndef Q_OS_ANDROID
+  kissSerial::instance().configure(serialOn,serialPort,serialBaud);
+#else
+  Q_UNUSED(serialOn);Q_UNUSED(serialPort);Q_UNUSED(serialBaud);
+#endif
+  slotKissStatus();
+}
+
+void gpsConfig::slotApplyOutputs()
+{
+  applyTimer.stop();
+  applyOutputs(ui->kissCheckBox->isChecked(),ui->kissPortSpinBox->value(),ui->agwCheckBox->isChecked(),ui->agwPortSpinBox->value(),
+               ui->kissSerialCheckBox->isChecked(),ui->kissSerialPortComboBox->currentText().trimmed(),ui->kissSerialBaudComboBox->currentText().toInt());
+}
+
+void gpsConfig::slotApplySoon()
+{
+  if(isVisible()) applyTimer.start();   // not while the page is filled from the settings
+}
+
+void gpsConfig::revertOutputs()
+{
+  applyTimer.stop();
+  {
+    const QSignalBlocker b1(ui->kissCheckBox),b2(ui->kissPortSpinBox),b3(ui->agwCheckBox),b4(ui->agwPortSpinBox),b5(ui->kissSerialCheckBox),b6(ui->kissSerialPortComboBox),b7(ui->kissSerialBaudComboBox);
+    ui->kissCheckBox->setChecked(aprsKissEnabled);
+    ui->kissPortSpinBox->setValue(aprsKissPort);
+    ui->agwCheckBox->setChecked(aprsAgwEnabled);
+    ui->agwPortSpinBox->setValue(aprsAgwPort);
+    ui->kissSerialCheckBox->setChecked(aprsKissSerialEnabled);
+    ui->kissSerialPortComboBox->setCurrentText(aprsKissSerialPort);
+    ui->kissSerialBaudComboBox->setCurrentText(QString::number(aprsKissSerialBaud));
+  }
+  applyOutputs(aprsKissEnabled,aprsKissPort,aprsAgwEnabled,aprsAgwPort,aprsKissSerialEnabled,aprsKissSerialPort,aprsKissSerialBaud);
 }
 
 // what the KISS port is doing now: listening with how many programs, or why it is not
