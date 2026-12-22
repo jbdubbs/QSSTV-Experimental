@@ -223,6 +223,7 @@ syncProcessor::syncProcessor(bool narrow, QObject *parent) :  QObject(parent),st
   pendingVisStart=false;
   visRestart.valid=false;
   visSeen.valid=false;
+  ofdmVis.valid=false;
   trHits=trFarHits=trFreezes=trResyncs=trMaxGapLines=0;
   trStripes=trStarts=trAccepted=trRetrace=trVis=trGateOpen=0;
   trLevelSum=0;
@@ -311,9 +312,9 @@ void syncProcessor::init()
   //  syncAvg=0;
 
   selectedModes(idxStart,idxEnd);
-  if((sstvModeIndexRx!=0) && (idxStart>=AVT24)&&(idxStart<=AVT94))
+  if((sstvModeIndexRx!=0) && (((idxStart>=AVT24)&&(idxStart<=AVT94)) || isOfdmMode(idxStart)))
   {
-    enableSyncDetection=false;
+    enableSyncDetection=false;      // (no sync pulses in these: an AVT picture is started by its VIS code, an analog OFDM one by sstvRx)
   }
   visMode=NOTVALID; // and reset the visMode
   syncProcesState=MODEDETECT;
@@ -346,6 +347,7 @@ void syncProcessor::init()
   }
   visRestart.valid=false;
   visSeen.valid=false;
+  ofdmVis.valid=false;
 }
 
 /**
@@ -937,6 +939,14 @@ void syncProcessor::chainUpdated(bool added)
  * @return true if so; the next picture then starts from the code (init() takes visRestart as the start of the picture)
  */
 
+bool syncProcessor::takeOfdmVis(esstvMode &mode)
+{
+  if(!ofdmVis.valid) return false;
+  ofdmVis.valid=false;
+  mode=ofdmVis.mode;
+  return true;
+}
+
 bool syncProcessor::takeSeenVis(uint &visCounter)
 {
   if(!visSeen.valid || (int)visSeen.counter<=(int)trustedEnd) return false;
@@ -958,6 +968,17 @@ void syncProcessor::slotNewCall(QString call)
 void syncProcessor::slotVisCodeDetected(int mode,uint visSampleCounter)
 {
   trVis++;
+  if(isOfdmMode(mode))
+  {
+    // an analog OFDM picture is not received line by line: sstvRx takes it from here, from the audio it has kept (the receiver of the mode
+    // finds the leader and the code itself). Only the wide processor hears these codes; the picture of another mode that is running keeps going.
+    if(!detectNarrow && (sstvModeIndexRx==(esstvMode)0 || (int)sstvModeIndexRx-1==mode))
+    {
+      ofdmVis.valid=true; ofdmVis.mode=(esstvMode)mode; ofdmVis.counter=visSampleCounter;
+    }
+    if(rxTraceOn()) rxTrace("VIS",QString("%1\tproc=%2\tmode=%3\tofdm=%4").arg(traceTime(sampleCounter)).arg(detectNarrow?"N":"W").arg(getSSTVModeNameShort((esstvMode)mode)).arg(ofdmVis.valid));
+    return;
+  }
   esstvMode first=idxStart;
   esstvMode last=idxEnd;
   // A code that ends the picture that runs is the start of the next one. That is a picture that a VIS code started (it runs by the

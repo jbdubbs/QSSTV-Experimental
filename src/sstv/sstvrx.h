@@ -6,6 +6,7 @@
 #include "appdefs.h"
 #include "buffermanag.h"
 #include "syncprocessor.h"
+#include "ofdmrx.h"
 
 
 
@@ -28,7 +29,7 @@ class sstvRx : public QObject
 
   Q_OBJECT
 public:
-  enum eSSTVState {HUNTING,PROCESSING,WAITFORSYNC,SLANTADJUST,RESTART,SYNCLOST,WAIT,END};
+  enum eSSTVState {HUNTING,PROCESSING,WAITFORSYNC,SLANTADJUST,RESTART,SYNCLOST,WAIT,OFDMRX,END};
   explicit sstvRx(QObject *parent = 0);
   ~sstvRx();
   void init();
@@ -44,7 +45,7 @@ public:
     return((SSTVState!=HUNTING) && (SSTVState!=END));
   }
   // True while a picture is being received (its mode's canvas exists and it is painting it).
-  bool isReceivingImage() const { return SSTVState==PROCESSING || SSTVState==WAITFORSYNC || SSTVState==SLANTADJUST; }
+  bool isReceivingImage() const { return SSTVState==PROCESSING || SSTVState==WAITFORSYNC || SSTVState==SLANTADJUST || (SSTVState==OFDMRX && ofdm.receiving()); }
 #ifndef QT_NO_DEBUG
   unsigned int setOffset(unsigned int offset,bool ask);
 #endif
@@ -60,6 +61,8 @@ private:
   void switchState(eSSTVState  newState);
   void resetParams(bool bufferReset);
   void saveImage(const char *why);
+  void startOfdm(esstvMode mode);   //!< an analog OFDM picture (JB31) starts: the receiver gets the audio of the last seconds, then every stripe
+  void endOfdm(const char *why);
   void advanceBuffers();
   void rewindBuffers(uint rlen);
   quint16 *modeDemodPtr();
@@ -92,6 +95,7 @@ private:
   buffer<DSPFLOAT,22> bufferSync1900Vol;  // 2^22= 4194304, divided by samplingrate 12000 gives 349 seconds buffering
   buffer<DSPFLOAT,22> bufferInputVol;  // 2^22= 4194304, divided by samplingrate 12000 gives 349 seconds buffering
   buffer<float,22> bufferInputAudio;   // the audio as received, for the VIS tone detector
+  buffer<float,17> bufferRawAudio;     // the audio before the noise blanker (11 s), for an analog OFDM picture: the blanker takes a fade for a burst of static (1.3 dB)
 //  buffer<unsigned int,22> bufferInputVol;  // 2^22= 4194304, divided by samplingrate 12000 gives 349 seconds buffering
   //  buffer<quint16,22> bufferInputVolume;
 
@@ -115,6 +119,7 @@ private:
   int videoTrack;                    // the track the picture is read from now
   int forcedTrack;                   // >=0: always this track (tests), -1: the Picture filter setting, -2: the first track only (no wider filters are run)
   eSSTVState SSTVState;
+  ofdmRx ofdm;                       //!< the analog OFDM picture that is being received (SSTVState OFDMRX)
   unsigned int bufferCounter;
   QString lastUsedModeStr;
   QString lastModeLongStr;

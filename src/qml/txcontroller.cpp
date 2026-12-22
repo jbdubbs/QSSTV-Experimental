@@ -231,7 +231,7 @@ QVariantList TxController::allModes() const
   for(int i=0;i<NUMSSTVMODES;i++)
     {
       const sSSTVParam &p=SSTVTable[i];
-      if(p.name.isEmpty()) continue;
+      if(p.name.isEmpty() || isOfdmMode(i)) continue;      // (the analog OFDM modes are received only, for now)
       const int seconds=int(p.imageTime+0.5);
       QVariantMap e;
       e["mode"]=i;

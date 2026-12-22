@@ -14,7 +14,7 @@
 <h1>SSTV modes</h1>
 <p>A <em>mode</em> defines how a picture is turned into audio: its size, whether it is color, and how long it takes. The sender and receiver must use the
 same mode. When receiving, leave <strong>Mode</strong> on <strong>Auto</strong> and the receiver identifies the mode from the transmission's header; when transmitting,
-pick the mode on the <a href="transmit.html">Transmit</a> tab. The 48 modes below are the list in the program (<code>qsstv --list-modes</code> prints the
+pick the mode on the <a href="transmit.html">Transmit</a> tab. The 49 modes below are the list in the program (<code>qsstv --list-modes</code> prints the
 short names).</p>
 <div class="table-wrap"><table class="compact"><tr><th>Family</th><th>Name in the mode list</th><th><code>--mode</code> name</th><th>Duration</th><th>Picture size</th></tr>
 <tr><td>Martin</td><td>Martin 1</td><td><code>M1</code></td><td>114.3 s</td><td>320x256</td></tr>
@@ -65,6 +65,7 @@ short names).</p>
 <tr><td></td><td>MC110-Narrow</td><td><code>MC110-N</code></td><td>109.7 s</td><td>320x256</td></tr>
 <tr><td></td><td>MC140-Narrow</td><td><code>MC140-N</code></td><td>140.4 s</td><td>320x256</td></tr>
 <tr><td></td><td>MC180-Narrow</td><td><code>MC180-N</code></td><td>180.4 s</td><td>320x256</td></tr>
+<tr><td>Analog OFDM</td><td>JB31</td><td><code>JB31</code></td><td>31 s and up</td><td>320x240</td></tr>
 </table></div>
 <p>Durations are the picture transmission time in seconds, not counting the calibration header. The exact time for your picture is shown on the
 Transmit tab.</p>
@@ -80,6 +81,12 @@ Transmit tab.</p>
 <li>Black and white modes (B/W 8, B/W 12) are the quickest. Robot 24 and AVT24 are low-resolution fast color modes.</li>
 <li>Every mode is received through the same video filter, whose width you choose with the <span class="ui">Filter</span> option on the Receive tab (Quality Enhance dialog): Standard, Sharp or Sharpest. Sharper edges come with more noise, so Standard is best on a weak signal. Robot 36, with the fastest pixels of the common modes, gains most from Sharp or Sharpest.</li>
 <li>The <em>Narrow</em> modes are narrow-bandwidth variants.</li>
+<li><strong>JB31</strong> (analog OFDM) is not a line-by-line mode. The picture is sent as the values of its transform coefficients on 96 carriers between 300 and
+ 2675 Hz, with no digital data: the picture gets better the longer the transmission lasts, so the sender decides how long it runs and a receiver shows a
+ usable picture early. It is meant for SSB radios and for the audio of FM radios, which pass the same band. This version of the program <strong>receives</strong> JB31
+ (Mode <strong>Auto</strong>, or JB31 chosen) and cannot send it yet; as far as is known, no other SSTV program decodes it. The picture is drawn while it arrives and is
+ finished when the signal ends (a transmission is over when the carriers have been gone for about a second and a half). A picture of less than 3 seconds is not kept, and
+ <span class="ui">Save if Complete</span> does not apply to it, because it has no lines.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="configuration.html" rel="prev">&larr; Configuration</a><a class="next" href="drm.html" rel="next">Digital SSTV (DRM) &rarr;</a></nav>

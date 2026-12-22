@@ -80,12 +80,15 @@ enum esstvMode
   MC110N,
   MC140N,
   MC180N,
+  JB31,
   NOTVALID
 };
 
 #define NUMSSTVMODES NOTVALID //!< Number of SSTV Modes for RX and TX
 #define STARTNARROW MP73N
 #define ENDNARROW MC180N
+#define STARTOFDM JB31          //!< the analog OFDM modes (src/analogofdm): not line by line, no sync pulses, received by sstvRx, started by its VIS code
+#define ENDOFDM JB31
 
 #define FAX480PHASINGLINES 20   // white lines with a sync pulse that FAX480 sends before its 480 lines of picture
 #define STARTWIDE M1
@@ -153,6 +156,7 @@ bool txLeadingSync(esstvMode m);          //!< the transmitter sends the sync pu
 bool  initializeSSTVParametersIndex(esstvMode modeIndex,bool tx);
 //bool  initializeFAXParametersIndex(efaxMode modeIndex,bool tx);
 esstvMode lookupVIS(unsigned int vc);
+inline bool isOfdmMode(int m) {return m>=STARTOFDM && m<=ENDOFDM;}
 QString getSSTVModeNameLong(esstvMode m);
 QString getSSTVModeNameShort(esstvMode m);
 

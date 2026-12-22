@@ -35,6 +35,7 @@ const QString stateStr[sstvRx::END+1]=
   "Restart",
   "Sync Lost",
   "Wait",
+  "OfdmRx",
   "End"
 };
 
@@ -99,6 +100,7 @@ void sstvRx::init()
 }
 void sstvRx::resetParams(bool bufferReset)
 {
+  if(ofdm.active()) ofdm.abort();     // (a stop or a restart: nothing of the picture is kept; the end of a picture goes through endOfdm())
   SSTVState=HUNTING;
   bufferCounter=0;
   videoTrack=0;
@@ -116,6 +118,7 @@ void sstvRx::resetParams(bool bufferReset)
       bufferSync1900Vol.reset();
       bufferInputVol.reset();
       bufferInputAudio.reset();
+      bufferRawAudio.reset();
       syncNarrowProc.reset();
       syncWideProc.reset();
       rxTraceLatency()=0;      // the sample counters start again: from here on they count from this point of the input, the blanker's delay is no longer in them
@@ -162,6 +165,9 @@ void sstvRx::setFilters()
 void sstvRx::run(DSPFLOAT *dataPtr,DSPFLOAT *volumePtr)
 {
   DSPFLOAT cleaned[RXSTRIPE],volume[RXSTRIPE];
+  float rawAudio[RXSTRIPE];
+  for(int i=0;i<RXSTRIPE;i++) rawAudio[i]=(float)dataPtr[i];
+  bufferRawAudio.putNoCheck(rawAudio,RXSTRIPE);
   if(blankerPtr)
     {
       // bursts of static out before every filter of the receiver; the audio comes out one stripe later, so does the volume. Switched off on the
@@ -241,6 +247,8 @@ void sstvRx::run(DSPFLOAT *dataPtr,DSPFLOAT *volumePtr)
   bufferSync1900Vol.putNoCheck(syncFilterPtr->detect1900Ptr,RXSTRIPE);
   bufferInputVol.putNoCheck(volumePtr ,RXSTRIPE);
   bufferInputAudio.putNoCheck(audio,RXSTRIPE);
+  // an analog OFDM picture takes the audio itself, the stripes that follow the one that started it
+  if(SSTVState==OFDMRX && !ofdm.feed(rawAudio,RXSTRIPE)) endOfdm(ofdm.receiving() ? "carrier" : "no lock");
 
   while (bufferVideoDemod.count())
     {
@@ -495,7 +503,26 @@ void sstvRx::process()
   syncProcessor::esyncProcessState syncState;
   rxSSTVStatusEvent *stce;
 
+  if(ofdm.active() && SSTVState!=OFDMRX) ofdm.abort();      // the state was changed from outside (the user stopped the reception)
+  if(SSTVState==OFDMRX)
+    {
+      // the line machinery does not look at this audio: the receiver of the picture has it (run()), the buffers only move on
+      advanceBuffers();
+      return;
+    }
   syncWideProc.process();
+  {
+    esstvMode om;
+    if(syncWideProc.takeOfdmVis(om) && SSTVState==HUNTING && syncWideProc.getSyncState(syncPosition)==syncProcessor::MODEDETECT)
+      {
+        startOfdm(om);
+        if(SSTVState==OFDMRX)
+          {
+            advanceBuffers();
+            return;
+          }
+      }
+  }
 
   syncStateWide=syncWideProc.getSyncState(syncPosition);
 
@@ -741,6 +768,30 @@ void sstvRx::process()
     }
 }
 
+/**
+ * An analog OFDM picture starts: the VIS code of the mode was heard. The receiver of the mode takes it from here: it is given the audio of the
+ * last 3 seconds (the preamble, the leader and the code, which it reads itself), and in run() every stripe after that.
+ */
+void sstvRx::startOfdm(esstvMode mode)
+{
+  unsigned int n=3*SAMPLERATE;
+  if(n>audioHist) n=audioHist;
+  std::vector<float> history(n);
+  bufferRawAudio.copyLast(history.data(),n);
+  ofdm.start(mode,history.data(),n);
+  lastUsedModeStr=getSSTVModeNameShort(mode);
+  lastModeLongStr=getSSTVModeNameLong(mode);
+  lastMicEText.clear();
+  emit (resetCall());
+  switchState(OFDMRX);
+}
+
+void sstvRx::endOfdm(const char *why)
+{
+  ofdm.finish(why);
+  resetParams(false);                // back to hunting (the line machinery starts again from here)
+}
+
 void sstvRx::saveImage(const char *why)
 {
   bool done=false;
@@ -784,6 +835,7 @@ void sstvRx::finishInput()
       memset(z,0,sizeof(z)); memset(v,0,sizeof(v));
       run(z,v);
     }
+  if(ofdm.active()) {endOfdm("stop"); return;}
   if(syncProcPtr && isReceivingImage()) saveImage("stop");
 }
 

@@ -49,12 +49,11 @@ namespace aofdm
     uint32_t visCode;     //!< extended VIS code, low byte 0x23 (see sstvTx::sendVIS)
     double pilotAmp;      //!< amplitude of the pilots relative to the data carriers (rms 1)
     int dataCarriers() const {return nc-nc/8;}      //!< a pilot on every 8th carrier, the comb moves by 4 every symbol
-    int slots() const {return 2*dataCarriers();}    //!< real values per symbol (I and Q of every data carrier)
+    int numSlots() const {return 2*dataCarriers();}    //!< real values per symbol (I and Q of every data carrier)
     double snrC() const;                            //!< SNR per carrier the allocation is made for
     double unit() const;                            //!< amplitude of one unit of noise deviation in the carrier scale
   };
-  const Config &ssbConfig();      //!< 300-2675 Hz, for SSB radios
-  const Config &fmConfig();       //!< 300-2875 Hz, for the audio of an FM radio
+  const Config &jb31Config();     //!< 300-2675 Hz: for SSB radios and for the audio of FM radios
   const Config *configForVis(uint32_t code);
   /** For experiments only: changes the design SNR of both modes in this process (transmitter and receiver must agree). */
   void debugSetDesignSnr(double db);
@@ -64,9 +63,9 @@ namespace aofdm
   /**
    * Which coefficient goes into which slot of which symbol, and how much power it gets.
    *
-   * Every symbol has the same energy and `slots()` places. A coefficient that has the power p so far has the error
+   * Every symbol has the same energy and `numSlots()` places. A coefficient that has the power p so far has the error
    * lambda/(1+p) (lambda: its variance in the profile); the energy of a symbol is given to the coefficients where it lowers the
-   * error most (water filling over the 'slots()' coefficients with the largest gain per unit of energy). Both ends compute this
+   * error most (water filling over the 'numSlots()' coefficients with the largest gain per unit of energy). Both ends compute this
    * from the profile alone, so the result has to be identical on every machine: only + - * / and sqrt are used on doubles
    * (compile this file with -ffp-contract=off) and ties are broken by index. tests/analogofdm checks a checksum.
    */
@@ -76,7 +75,7 @@ namespace aofdm
     explicit Scheduler(const Config &cfg,const float *profile=nullptr);
     /** The next symbol: idx[s] is a coefficient (increasing order) or -1, inc[s] its extra power in noise variances. */
     void next(int *idx,double *inc);
-    int slots() const {return slots_;}
+    int numSlots() const {return slots_;}
     double lambda(int coef) const {return lam_[coefClass(coef)];}
     double classLambda(int c) const {return lam_[c];}
     int symbolsDone() const {return done_;}
@@ -158,6 +157,8 @@ namespace aofdm
      *  has arrived, the channel estimate needs both neighbors). Returns the number decoded so far. */
     int decode(int limit=0x7fffffff);
     int symbolsDecoded() const {return decoded_;}
+    /** data symbols that have arrived so far (decoded or not) */
+    int symbolsArrived() const;
     const AcqInfo &info() const {return info_;}
     /** no signal for the last 1.35 s (the pilots are down in the noise): the transmission is over, or it is lost */
     bool carrierLost() const;

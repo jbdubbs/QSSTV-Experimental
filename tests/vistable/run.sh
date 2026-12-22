@@ -24,6 +24,7 @@ command -v ffmpeg >/dev/null || { echo "ffmpeg is needed to cut the transmission
 command -v python3 >/dev/null || { echo "python3 is needed"; exit 2; }
 
 declare -A EXCEPTIONS=(
+  [JB31]="analog OFDM: received only for now, there is no transmitter to read it back from (tests/analogofdm/run.sh decodes it)"
 )
 
 T=$(mktemp -d)

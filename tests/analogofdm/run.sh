@@ -27,7 +27,7 @@ echo "== internal checks"
 
 echo "== the schedule is the same on every machine (golden checksums, 686 symbols)"
 got=$("$BIN" --checksum 686)
-GOLD="ssb 0x7978A584  fm 0x742EB56C"
+GOLD="jb31 0x7978A584"
 [ "$got" = "$GOLD" ] && ok "schedule checksums $got" || bad "schedule checksums changed: $got (golden: $GOLD)"
 
 echo "== SSB mode, picture '$PIC', $NSYM symbols ($(awk -v n=$NSYM 'BEGIN{printf "%.1f",n*0.045}') s)"
@@ -65,26 +65,39 @@ done
 sp=$(nice -n 19 "$BIN" ssb --snr 20 --image "$PIC" --nsym $NSYM --taus 1.0 --decoder smooth | awk '/PSNR/{print $7}'); wp=$(nice -n 19 "$BIN" ssb --snr 20 --image "$PIC" --nsym $NSYM --taus 1.0 --decoder wiener | awk '/PSNR/{print $7}')
 within "the smooth decoder costs no PSNR (smooth $sp, Wiener $wp)" "$sp" "$wp" 0.3
 
-echo "== FM radio mode (pre-emphasis, deviation limiter, f^2 noise, de-emphasis, 300-3000 Hz)"
+echo "== through the audio of an FM radio (pre-emphasis, deviation limiter, f^2 noise, de-emphasis, 300-3000 Hz)"
 fm25=$(psnr fm --snr 25); echo "  reference: SNR 25 dB -> $fm25 dB"
-v=$(nice -n 19 "$BIN" fm --snr 25 --image "$PIC" --nsym 60 --taus 1.0 | awk '/vis 0x/{print $2,$3}')
-[ "$v" = "0x1A23 (JB31F)" ] && ok "VIS code names the JB31F mode ($v)" || bad "VIS code of the FM mode: $v"
 v=$(nice -n 19 "$BIN" ssb --snr 25 --image "$PIC" --nsym 60 --taus 1.0 | awk '/vis 0x/{print $2,$3}')
-[ "$v" = "0x1923 (JB31)" ] && ok "VIS code names the JB31 mode ($v)" || bad "VIS code of the SSB mode: $v"
+[ "$v" = "0x1923 (JB31)" ] && ok "VIS code names the JB31 mode ($v)" || bad "VIS code of JB31: $v"
 within "limiter at 0.8 of the clean peak"  "$(psnr fm --snr 25 --fm-limit 0.8)" "$fm25" 3
 within "limiter at 0.6 of the clean peak"  "$(psnr fm --snr 25 --fm-limit 0.6)" "$fm25" 6
 within "late start and clock error"        "$(psnr fm --snr 25 --tshift 500 --clock-err 0.0001)" "$fm25" 1.0
 
-echo "== the existing application ignores this audio (no phantom pictures, no crash)"
+echo "== the application receives JB31 (the real receiver, headless --batch)"
 if [ -x "$QSSTV" ]; then
   T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+  WT="env HOME=$HOME python3 $HERE/wavtool.py"      # (numpy and Pillow are in the real home's site-packages)
   export HOME=$T/home XDG_CONFIG_HOME=$T/home/.config XDG_DATA_HOME=$T/home/.local/share; mkdir -p "$HOME"
+  # decode: file, name -> the pictures it made, in order (names of the files)
+  decode() { rm -rf "$T/o_$2"; timeout 600 "$QSSTV" --batch -o "$T/o_$2" "$1" >"$T/$2.log" 2>&1; echo $?; ls "$T/o_$2" 2>/dev/null | tr '\n' ' '; }
   for m in ssb fm; do
-    nice -n 19 "$BIN" $m --snr 20 --image "$PIC" --nsym 120 --wav "$T/$m.wav" >/dev/null
-    timeout 300 "$QSSTV" --batch -o "$T/o_$m" "$T/$m.wav" >"$T/$m.log" 2>&1; rc=$?
+    nice -n 19 "$BIN" $m --snr 20 --image "$PIC" --nsym 686 --taus 1.0 --wav "$T/$m.wav" --shots "$T/h_$m" >/dev/null
+    r=$(decode "$T/$m.wav" $m); rc=$(echo "$r" | head -1); files=$(echo "$r" | tail -1)
     n=$(ls "$T/o_$m" 2>/dev/null | wc -l)
-    [ $rc = 1 ] && [ "$n" = 0 ] && ok "$m: the application decodes no picture from it (exit $rc)" || bad "$m: exit $rc, $n files written"
+    if [ "$rc" = 0 ] && [ "$n" = 1 ] && [[ "$files" == *_JB31.png* ]]; then
+      d=$($WT psnr "$T/o_$m/$(ls "$T/o_$m" | head -1)" "$T/h_${m}_00.png")
+      awk -v d="$d" 'BEGIN{exit !(d>=35)}' && ok "$m: the application decodes JB31 ($files), as the harness does (agree to $d dB)" || bad "$m: the picture differs from the harness (agree to $d dB only)"
+    else bad "$m: exit $rc, files: $files"; fi
   done
+  # with line modes in the same recording: Robot 36, JB31, Martin 1, in this order
+  for md in R36 M1; do timeout 300 "$QSSTV" --encode "$REPO/tests/jb60_loopback/images/card.png" --mode $md --wav-out "$T/$md.wav" >/dev/null 2>&1; done
+  $WT mix "$T/mix.wav" "$T/R36.wav" "$T/ssb.wav" "$T/M1.wav"
+  r=$(decode "$T/mix.wav" mix); files=$(echo "$r" | tail -1)
+  [[ "$files" == *_R36.png* && "$files" == *_JB31.png* && "$files" == *_M1.png* && "$(ls "$T/o_mix" | wc -l)" = 3 ]] && ok "Robot 36, JB31 and Martin 1 in one recording: all three ($files)" || bad "mixed recording: $files"
+  # nothing but noise
+  $WT noise "$T/noise.wav" 40
+  r=$(decode "$T/noise.wav" noise)
+  [ "$(ls "$T/o_noise" 2>/dev/null | wc -l)" = 0 ] && ok "noise only: no picture" || bad "noise only: $(echo "$r" | tail -1)"
 else
   echo "  skipped (no application at $QSSTV)"
 fi

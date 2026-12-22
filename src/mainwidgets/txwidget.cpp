@@ -1274,6 +1274,7 @@ void txWidget::rebuildModeComboBox()
   for(int i=0;i<NUMSSTVMODES;i++)
     {
       esstvMode m=(esstvMode)i;
+      if(isOfdmMode(m)) continue;      // (received only, for now)
       ui->sstvModeComboBox->addItem(getSSTVModeNameLong(m));
       txModeList.append(m);
     }
@@ -1651,6 +1652,7 @@ void txWidget::sendRepeaterImage(esstvMode rxMode)
     {
       if(repeaterTxMode==0) txMode=rxMode; // 0 index = Same as RX
       else txMode=(esstvMode)(repeaterTxMode-1);
+      if(isOfdmMode(txMode)) txMode=R36;   // an analog OFDM picture cannot be sent yet: the repeater sends it in Robot 36 (320x240 as well)
       slotModeChanged(txMode);
     }
 }

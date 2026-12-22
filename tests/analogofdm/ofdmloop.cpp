@@ -324,11 +324,8 @@ namespace
 
   // ------------------------------------------------------------------------------------------------ one pass
   bool isFm(const std::string &m) {return m.rfind("fm",0)==0;}
-  const aofdm::Config &cfgFor(const std::string &m)
-  {
-    if(m=="fm") return aofdm::fmConfig();
-    return aofdm::ssbConfig();
-  }
+  // both scenarios send JB31; "fm" is the FM radio chain (the receiver has the same 2.8 kHz filter as in the program)
+  const aofdm::Config &cfgFor(const std::string &) {return aofdm::jb31Config();}
 
   struct Run
   {
@@ -377,7 +374,7 @@ namespace
     std::vector<double> tx=transmit(o,cfg,rgb,&r.txSeconds);
     std::vector<double> rx=channel(tx,o,isFm(o.mode));
     if(keepAudio) *keepAudio=rx;
-    std::vector<float> r12=downsample(rx,isFm(o.mode));
+    std::vector<float> r12=downsample(rx,false);
     if(getenv("AOFDM_DUMP12")) {FILE *f=fopen(getenv("AOFDM_DUMP12"),"wb"); if(f) {fwrite(r12.data(),4,r12.size(),f); fclose(f);}}
     aofdm::Receiver rcv;
     if(!rcv.acquire(r12)) {r.info=rcv.info(); return r;}
@@ -458,7 +455,7 @@ int main(int argc,char **argv)
     else if(a=="--design") aofdm::debugSetDesignSnr(atof(val()));
     else if(a=="--eps") aofdm::debugSetEps(atof(val()));
     else if(a=="--selftest") o.selftest=true;
-    else if(a=="--checksum") {int n=atoi(val()); printf("ssb 0x%08X  fm 0x%08X\n",aofdm::scheduleChecksum(aofdm::ssbConfig(),n),aofdm::scheduleChecksum(aofdm::fmConfig(),n)); return 0;}
+    else if(a=="--checksum") {int n=atoi(val()); printf("jb31 0x%08X\n",aofdm::scheduleChecksum(aofdm::jb31Config(),n)); return 0;}
     else if(a=="--compare" && i+2<argc)
     {
       QGuiApplication capp(argc,argv);

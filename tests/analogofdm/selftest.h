@@ -6,7 +6,7 @@ namespace
   {
     int fail=0;
     auto check=[&](bool ok,const char *what,double v) {printf("  %s %s (%.3f)\n",ok?"ok  ":"FAIL",what,v); if(!ok) fail++;};
-    const aofdm::Config &cfg=aofdm::ssbConfig();
+    const aofdm::Config &cfg=aofdm::jb31Config();
     QImage src=loadImage("card");
     std::vector<uint8_t> rgb; toRgb(src,rgb);
 
@@ -22,8 +22,8 @@ namespace
     {
       const uint32_t a=aofdm::scheduleChecksum(cfg,30),b=aofdm::scheduleChecksum(cfg,30);
       check(a==b,"schedule checksum repeatable",(double)a);
-      printf("       SSB schedule checksum (30 symbols) 0x%08X  FM 0x%08X\n",a,aofdm::scheduleChecksum(aofdm::fmConfig(),30));
-      check(aofdm::configForVis(aofdm::ssbConfig().visCode)==&aofdm::ssbConfig() && aofdm::configForVis(aofdm::fmConfig().visCode)==&aofdm::fmConfig(),"VIS codes name their configurations",0);
+      printf("       JB31 schedule checksum (30 symbols) 0x%08X\n",a);
+      check(aofdm::configForVis(aofdm::jb31Config().visCode)==&aofdm::jb31Config() && aofdm::configForVis(0x1A23)==nullptr,"VIS codes name their configurations",0);
     }
     // clean loop: no channel at all
     {

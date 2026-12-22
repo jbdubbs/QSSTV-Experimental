@@ -160,15 +160,15 @@ namespace aofdm
     detail::analyze(rgb,coef);
     Scheduler sch(cfg);
     Fft bwd(kNfft,false);
-    const int slots=cfg.slots(),dps=cfg.dataCarriers();
+    const int nslots=cfg.numSlots(),dps=cfg.dataCarriers();
     const double unit=cfg.unit();
-    std::vector<int> idx(slots);
-    std::vector<double> inc(slots),x(slots);
+    std::vector<int> idx(nslots);
+    std::vector<double> inc(nslots),x(nslots);
     std::vector<cd> s((size_t)nsym*kSymLen);
     for(int j=0;j<nsym;j++)
     {
       sch.next(idx.data(),inc.data());
-      for(int q=0;q<slots;q++)
+      for(int q=0;q<nslots;q++)
         x[q]=(idx[q]>=0)?coef[idx[q]]*std::sqrt(inc[q]/sch.lambda(idx[q]))*scramble(j,q):0.0;
       const std::vector<int> perm=permutation(j,dps),dc=dataCarriers(cfg,j);
       std::vector<cd> X(cfg.nc);
@@ -667,7 +667,7 @@ namespace aofdm
     Impl &I=*d_;
     if(!info_.ok) return decoded_;
     const Config &cfg=*I.cfg;
-    const int dps=cfg.dataCarriers(),slots=cfg.slots();
+    const int dps=cfg.dataCarriers(),nslots=cfg.numSlots();
     const double unit=cfg.unit();
     double n0mean=0;
     for(int k=0;k<cfg.nc;k++) n0mean+=I.n0[k];
@@ -758,8 +758,8 @@ namespace aofdm
         double hm=0;
         for(int k=0;k<cfg.nc;k++) hm+=std::abs(H[k]);
         hm/=cfg.nc;
-        std::vector<int> idx(slots);
-        std::vector<double> inc(slots);
+        std::vector<int> idx(nslots);
+        std::vector<double> inc(nslots);
         I.sch->next(idx.data(),inc.data());
         const std::vector<int> perm=permutation(j,dps),dc=dataCarriers(cfg,j);
         for(int m=0;m<dps;m++)
@@ -791,6 +791,7 @@ namespace aofdm
   }
 
   void Receiver::decodeSymbols(int n) {decode(n);}
+  int Receiver::symbolsArrived() const {return info_.ok ? d_->symbolsIn() : 0;}
   int Receiver::windowSlip() const {return d_->slip;}
   bool Receiver::carrierLost() const {return info_.ok && d_->lowCount>=kCarrierLostSymbols;}
 

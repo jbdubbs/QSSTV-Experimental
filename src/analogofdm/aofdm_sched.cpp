@@ -11,21 +11,16 @@
 
 namespace aofdm
 {
-  // JB31 (SSB) and JB31F (the audio of an FM radio). The VIS codes are extended codes (low byte 0x23, as MR, MP and ML); the high byte
-  // is 0x19 and 0x1A: the family nibble 1 is not used by any other mode (MP 2, MR 4, ML 8; checked on 2026-12-22 against the SSTV
-  // Handbook's table of modes and this program's own; not against the source of MMSSTV or other programs).
-  static Config kSsb={"JB31",96,12,15.0,6.0,0x1923,1.6};
-  static Config kFm ={"JB31F",104,12,15.0,6.0,0x1A23,1.6};
+  // JB31, for SSB and for the audio of an FM radio alike (an FM radio with 104 carriers instead of 96 gained 0.1 to 0.25 dB at best, and
+  // would need a wider receive filter than the program's 2.8 kHz). The VIS code is an extended code (low byte 0x23, as MR, MP and ML);
+  // the high byte 0x19: the family nibble 1 is not used by any other mode (MP 2, MR 4, ML 8; checked on 2026-12-22 against the SSTV
+  // Handbook's table of modes and this program's own; not against the source of MMSSTV or other programs). 0x1A23 is kept free.
+  static Config kJb31={"JB31",96,12,15.0,6.0,0x1923,1.6};
 
-  const Config &ssbConfig() {return kSsb;}
-  const Config &fmConfig() {return kFm;}
-  const Config *configForVis(uint32_t code)
-  {
-    for(const Config *c:{&kSsb,&kFm}) if(code==c->visCode) return c;
-    return nullptr;
-  }
+  const Config &jb31Config() {return kJb31;}
+  const Config *configForVis(uint32_t code) {return code==kJb31.visCode ? &kJb31 : nullptr;}
 
-  void debugSetDesignSnr(double db) {kSsb.designSnrDb=kFm.designSnrDb=db;}
+  void debugSetDesignSnr(double db) {kJb31.designSnrDb=db;}
 
   double Config::snrC() const
   {
@@ -38,7 +33,7 @@ namespace aofdm
   Scheduler::Scheduler(const Config &cfg,const float *profile)
   {
     if(!profile) profile=kProfile;
-    slots_=cfg.slots();
+    slots_=cfg.numSlots();
     es_=cfg.snrC()*slots_;
     done_=0;
     lam_.resize(kNumClasses);
@@ -106,14 +101,14 @@ namespace aofdm
   uint32_t scheduleChecksum(const Config &cfg,int symbols)
   {
     Scheduler sch(cfg);
-    std::vector<int> idx(sch.slots());
-    std::vector<double> inc(sch.slots());
+    std::vector<int> idx(sch.numSlots());
+    std::vector<double> inc(sch.numSlots());
     uint32_t h=2166136261u;
     auto mix=[&h](uint32_t v) {for(int b=0;b<4;b++) {h^=(v>>(8*b))&0xFF; h*=16777619u;}};
     for(int j=0;j<symbols;j++)
     {
       sch.next(idx.data(),inc.data());
-      for(int s=0;s<sch.slots();s++) {mix((uint32_t)idx[s]); mix((uint32_t)(int64_t)std::llround(inc[s]*1000.0));}
+      for(int s=0;s<sch.numSlots();s++) {mix((uint32_t)idx[s]); mix((uint32_t)(int64_t)std::llround(inc[s]*1000.0));}
     }
     return h;
   }

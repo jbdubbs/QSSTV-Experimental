@@ -17,7 +17,7 @@ QVector<SizePreset> sstvSizePresets()
   for (int m = 0; m < NUMSSTVMODES; m++)
     {
       const sSSTVParam &p = SSTVTable[m];
-      if (p.numberOfPixels == 0 || p.numberOfDisplayLines == 0) continue;
+      if (p.numberOfPixels == 0 || p.numberOfDisplayLines == 0 || isOfdmMode(m)) continue;     // (the analog OFDM modes are received only, for now)
       const QString name = p.shortName.isEmpty() ? p.name : p.shortName;
       if (!name.isEmpty()) bySize[qMakePair(int(p.numberOfPixels), int(p.numberOfDisplayLines))].append(name);
     }

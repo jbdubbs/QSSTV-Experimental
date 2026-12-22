@@ -169,6 +169,20 @@ public:
     for(int i=0; i< (1<<N) ;i++) memblock[i]=f;
     mutex.unlock();
   }
+  /** the last n values that were put in (up to the write index), whether they were read or not: the history of what went through. The
+   *  caller knows that n values have been put in since the last reset. */
+  void copyLast(T *dst,unsigned int n)
+  {
+    mutex.lock();
+    const unsigned int mask=(1<<N)-1;
+    if(n>mask) n=mask;
+    const unsigned int start=(writeIndex-n)&mask;
+    unsigned int first=(1<<N)-start;
+    if(first>n) first=n;
+    memcpy(dst,&memblock[start],first*sizeof(T));
+    if(first<n) memcpy(dst+first,memblock,(n-first)*sizeof(T));
+    mutex.unlock();
+  }
   T *readPointer() { return &memblock[readIndex];}
   T *writePointer() { return &memblock[writeIndex];}
   T *basePointer() { return memblock;}

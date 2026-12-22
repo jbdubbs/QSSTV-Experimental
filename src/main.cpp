@@ -841,6 +841,13 @@ int main( int argc, char ** argv )
         }
       QImage img;
       loadImageAutoRotate(img,parser.value(encodeOpt));   // like the Transmit tab: a photo's EXIF/HEIF orientation is applied
+      if(isOfdmMode(txMode))
+        {
+          fprintf(stderr,"--encode: %s can be received but not transmitted yet\n",getSSTVModeNameShort(txMode).toLatin1().constData());
+          mainWindowPtr->shutdown(false);
+          globalEnd();
+          return fileDecoder::EXIT_BADFILE;
+        }
       if(txMode==NOTVALID || img.isNull())
         {
           fprintf(stderr,"--encode needs a readable image and a valid --mode (see --list-modes)\n");

@@ -1,12 +1,11 @@
-# Analog OFDM image modes: JB31 and JB31F
+# Analog OFDM image mode: JB31
 
 Work in progress on the `analog-ofdm` branch. Nothing in the application calls this module yet (the module, its streaming receiver and its
 tests are in the build; the receive and transmit paths of the program are not hooked up).
 
 A picture is sent as the values of the coefficients of a lapped transform (MLT) on OFDM carriers: no bits, no constellation, the values are
 the amplitudes of the I and Q parts of the carriers. The picture gets better the longer the transmission lasts, so the length is the
-operator's choice and a receiver shows a usable picture early. Two modes: **JB31** (300 to 2675 Hz, for SSB) and **JB31F** (300 to 2875 Hz, for the
-audio of an FM radio). 31 s is the default length; the operator can send for as long as wanted. There is no header besides the usual SSTV leader and VIS code (an extended 16 bit code) and two training symbols.
+operator's choice and a receiver shows a usable picture early. The mode is **JB31** (300 to 2675 Hz), for SSB and for the audio of an FM radio alike. 31 s is the default length; the operator can send for as long as wanted. There is no header besides the usual SSTV leader and VIS code (an extended 16 bit code) and two training symbols.
 
 ## Files
 
@@ -53,5 +52,6 @@ The receiver's estimator (the prior, the smooth decoder) is not part of the form
 sound card clock error, HF fading, SNR, progressive order, block structure, the FM chain with a deviation limiter, golden checksums, and
 that the application itself decodes nothing from this audio.
 
-The VIS codes are `0x1923` (JB31) and `0x1A23` (JB31F). No other mode of the SSTV Handbook's table or of this program uses the high bytes
-0x19 and 0x1A (families MP 0x2x, MR 0x4x, ML 0x8x).
+The VIS code is `0x1923`. No other mode of the SSTV Handbook's table or of this program uses the high byte 0x19 (families MP 0x2x, MR 0x4x,
+ML 0x8x). `0x1A23` is kept free: a version with 104 carriers (to 2875 Hz) for FM radios was tried and gained 0.1 to 0.25 dB at best through
+the FM chain, and would need a receive filter wider than the program's 2.8 kHz.

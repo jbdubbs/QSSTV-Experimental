@@ -312,6 +312,9 @@ sSSTVParam SSTVTable[NUMSSTVMODES+1]=
   {"MC110-Narrow" ,"MC110-N",   MC110N,   109.696000, 320,256,256,   0x05456D,0.00800,0.00000,0.00050,0.00000,0.00800,0.00000,0.00050,0.00000,0.,2172,128 },
   {"MC140-Narrow" ,"MC140-N",   MC140N,   140.416000, 320,256,256,   0x01556D,0.00800,0.00000,0.00050,0.00000,0.00800,0.00000,0.00050,0.00000,0.,2172,128 },
   {"MC180-Narrow" ,"MC180-N",   MC180N,   180.352000, 320,256,256,   0x0D656D,0.00800,0.00000,0.00050,0.00000,0.00800,0.00000,0.00050,0.00000,0.,2172,128 },
+// analog OFDM (src/analogofdm): the picture is sent as the values of transform coefficients on OFDM carriers, for as long as the operator
+// wants; imageTime is the default length (686 symbols of 45 ms). No sync pulses: the table values of a line mode mean nothing here.
+  {"JB31"      ,"JB31",   JB31,     30.87000,320,240,240,0x1923,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.,1900,400 },
   {"No Mode"   ,"NOTVALID",NOTVALID ,0.00000,0,0,0,0x0000,0.00000,0.00000,0.000000,0.0000,0.00000,0.00000,0.000000,0.0000,0.,0,0}
 };
 

@@ -335,6 +335,7 @@ set(QSSTV_SOURCES
     utils/hybridcrypt.cpp
     sstv/visfskid.cpp
     sstv/synctrain.cpp
+    sstv/ofdmrx.cpp
     analogofdm/aofdm_image.cpp
     analogofdm/aofdm_modem.cpp
     analogofdm/aofdm_sched.cpp
