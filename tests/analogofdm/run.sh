@@ -68,9 +68,9 @@ within "the smooth decoder costs no PSNR (smooth $sp, Wiener $wp)" "$sp" "$wp" 0
 echo "== FM radio mode (pre-emphasis, deviation limiter, f^2 noise, de-emphasis, 300-3000 Hz)"
 fm25=$(psnr fm --snr 25); echo "  reference: SNR 25 dB -> $fm25 dB"
 v=$(nice -n 19 "$BIN" fm --snr 25 --image "$PIC" --nsym 60 --taus 1.0 | awk '/vis 0x/{print $2,$3}')
-[ "$v" = "0x1A23 (FM)" ] && ok "VIS code names the FM mode ($v)" || bad "VIS code of the FM mode: $v"
+[ "$v" = "0x1A23 (JB31F)" ] && ok "VIS code names the JB31F mode ($v)" || bad "VIS code of the FM mode: $v"
 v=$(nice -n 19 "$BIN" ssb --snr 25 --image "$PIC" --nsym 60 --taus 1.0 | awk '/vis 0x/{print $2,$3}')
-[ "$v" = "0x1923 (SSB)" ] && ok "VIS code names the SSB mode ($v)" || bad "VIS code of the SSB mode: $v"
+[ "$v" = "0x1923 (JB31)" ] && ok "VIS code names the JB31 mode ($v)" || bad "VIS code of the SSB mode: $v"
 within "limiter at 0.8 of the clean peak"  "$(psnr fm --snr 25 --fm-limit 0.8)" "$fm25" 3
 within "limiter at 0.6 of the clean peak"  "$(psnr fm --snr 25 --fm-limit 0.6)" "$fm25" 6
 within "late start and clock error"        "$(psnr fm --snr 25 --tshift 500 --clock-err 0.0001)" "$fm25" 1.0

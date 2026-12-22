@@ -1,12 +1,12 @@
-# Analog OFDM image modes
+# Analog OFDM image modes: JB31 and JB31F
 
-Work in progress on the `analog-ofdm` branch. Nothing in the application calls this module yet (phase 1 of the integration: the module and
-its tests are in the build, the receive and transmit paths are not hooked up).
+Work in progress on the `analog-ofdm` branch. Nothing in the application calls this module yet (the module, its streaming receiver and its
+tests are in the build; the receive and transmit paths of the program are not hooked up).
 
 A picture is sent as the values of the coefficients of a lapped transform (MLT) on OFDM carriers: no bits, no constellation, the values are
 the amplitudes of the I and Q parts of the carriers. The picture gets better the longer the transmission lasts, so the length is the
-operator's choice and a receiver shows a usable picture early. Two modes: **SSB** (300 to 2675 Hz) and **FM** (300 to 2875 Hz, for the
-audio of an FM radio). There is no header besides the usual SSTV leader and VIS code (an extended 16 bit code) and two training symbols.
+operator's choice and a receiver shows a usable picture early. Two modes: **JB31** (300 to 2675 Hz, for SSB) and **JB31F** (300 to 2875 Hz, for the
+audio of an FM radio). 31 s is the default length; the operator can send for as long as wanted. There is no header besides the usual SSTV leader and VIS code (an extended 16 bit code) and two training symbols.
 
 ## Files
 
@@ -17,6 +17,22 @@ audio of an FM radio). There is no header besides the usual SSTV leader and VIS 
 | `aofdm_image.cpp` | picture <-> coefficients (4:2:0, lapped transform of 8x8 blocks) and the smooth (total variation) decoder |
 | `aofdm_modem.cpp` | OFDM symbols, VIS header, clipping and filtering, and the receiver: leader, VIS, training, tracking, equalizer, combining, estimates |
 | `aofdm_profile.h` | the power profile (192 numbers). Made by `tools/aofdm-profile.py` |
+
+## The receiver
+
+`Receiver` takes 12 kHz audio in pieces of any size and gives the same result whatever the pieces are (tested down to one sample):
+
+```
+Receiver r;
+r.feed(samples, n);          // from before the leader; it finds leader, VIS code and training symbols itself
+r.decode();                  // as many symbols as have arrived (a symbol waits for its successor: the channel estimate needs both)
+Snapshot s = r.snapshot();   // a copy: renderImage(s, rgb, smooth, iters) can run on another thread
+r.finish(); r.decode();      // at the end of the audio
+```
+
+It keeps all audio it is given while it searches, so a program that listens all day should feed it only after it has heard a VIS code
+(with what it has kept of the last two or three seconds). `carrierLost()` says that the pilots have been in the noise for 1.35 s.
+`renderImage` with 30 iterations of the smooth decoder is good for a live view (0.1 s on a desktop), 120 for the final picture (0.3 s).
 
 ## What is the on-air format
 
@@ -37,4 +53,5 @@ The receiver's estimator (the prior, the smooth decoder) is not part of the form
 sound card clock error, HF fading, SNR, progressive order, block structure, the FM chain with a deviation limiter, golden checksums, and
 that the application itself decodes nothing from this audio.
 
-The VIS codes (`0x1923`, `0x1A23`) are provisional.
+The VIS codes are `0x1923` (JB31) and `0x1A23` (JB31F). No other mode of the SSTV Handbook's table or of this program uses the high bytes
+0x19 and 0x1A (families MP 0x2x, MR 0x4x, ML 0x8x).

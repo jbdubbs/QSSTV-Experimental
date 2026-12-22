@@ -78,6 +78,7 @@ namespace aofdm
     void next(int *idx,double *inc);
     int slots() const {return slots_;}
     double lambda(int coef) const {return lam_[coefClass(coef)];}
+    double classLambda(int c) const {return lam_[c];}
     int symbolsDone() const {return done_;}
   private:
     int slots_;
@@ -113,26 +114,65 @@ namespace aofdm
     int symbolsAvailable=0;
   };
 
+  /** What the receiver knows of the coefficients so far; a copy, so that the picture can be made on another thread while the
+   *  receiver goes on. */
+  struct Snapshot
+  {
+    bool ok=false;
+    std::vector<double> num,prec;   //!< combined observation (numerator) and its precision (0: nothing received)
+    std::vector<double> lam;        //!< the 192 class variances of the profile
+    int symbols=0;                  //!< data symbols behind it
+  };
+  /** The combined observation (chm) and its variance (vm, -1: none received) of every coefficient, the prior variance used (lamr) and the
+   *  Wiener estimate (chat). */
+  void estimates(const Snapshot &s,std::vector<double> &chm,std::vector<double> &vm,std::vector<double> &lamr,std::vector<double> &chat);
+  /** The picture (320x240 RGB) as far as it is received. `smooth`: the smoothest picture that agrees with every coefficient within its
+   *  uncertainty (no squares in flat areas; takes about a second on a desktop, `tvIters` iterations: -1 the default of 120, fewer for a
+   *  quick look); false: the plain Wiener estimate (a few ms). Thread safe: it only reads the snapshot. */
+  void renderImage(const Snapshot &s,uint8_t *rgb,bool smooth=true,int tvIters=-1);
+
+  /**
+   * The receiver, for audio that arrives in pieces (or all at once).
+   *
+   *   feed() 12 kHz audio, as many samples as there are       (the audio has to start before the leader: a program that sees the
+   *   decode()                                                 VIS code first feeds what it has kept of the last seconds)
+   *   ... snapshot() and renderImage() whenever a picture is wanted
+   *   finish() when the audio is over (decodes the last symbols)
+   *
+   * It finds the leader, the VIS code and the training symbols itself (and goes on looking behind a code that is not one of the analog
+   * OFDM modes); once locked it follows the carrier frequency, the window and the channel. The result does not depend on how the audio
+   * is cut into pieces. During the search it keeps everything it is given, so a program that listens all day feeds it only when it
+   * has heard a VIS code. One receiver per transmission: reset() for the next one.
+   */
   class Receiver
   {
   public:
+    enum State {Searching,Receiving,Finished,Failed};
     Receiver();
     ~Receiver();
-    /** Finds the leader, reads the VIS code, locks to the training symbols. `audio` is 12 kHz. */
-    bool acquire(const std::vector<float> &audio);
-    const AcqInfo &info() const {return info_;}
-    /** Decodes data symbols up to (not including) n; can be called again with a larger n. */
-    void decodeSymbols(int n);
+    void reset();
+    void feed(const float *x,int n);
+    void finish();
+    State state() const;
+    /** Decodes data symbols (up to `limit`, at most as many as the audio that has arrived allows; a symbol is decoded when the next one
+     *  has arrived, the channel estimate needs both neighbors). Returns the number decoded so far. */
+    int decode(int limit=0x7fffffff);
     int symbolsDecoded() const {return decoded_;}
-    /** What the receiver knows of every coefficient: the combined observation (chm) and its variance (vm, -1: none received), the
-     *  prior variance used (lamr) and the Wiener estimate (chat). For experiments with other decoders. */
-    void estimates(std::vector<double> &chm,std::vector<double> &vm,std::vector<double> &lamr,std::vector<double> &chat) const;
-    /** The picture as far as it is received (320x240 RGB). `smooth`: the smoothest picture that agrees with every coefficient within its
-     *  uncertainty (no squares in flat areas); false: the plain Wiener estimate. */
-    void image(uint8_t *rgb,bool smooth=true) const;
+    const AcqInfo &info() const {return info_;}
+    /** no signal for the last 1.35 s (the pilots are down in the noise): the transmission is over, or it is lost */
+    bool carrierLost() const;
+    Snapshot snapshot() const;
     /** samples the receive window has been moved by to follow the sound card clock difference */
     int windowSlip() const;
+
+    // for a whole recording and for experiments
+    /** reset(), feed() and finish() of a whole recording of 12 kHz audio. */
+    bool acquire(const std::vector<float> &audio);
+    void decodeSymbols(int n);
+    void estimates(std::vector<double> &chm,std::vector<double> &vm,std::vector<double> &lamr,std::vector<double> &chat) const;
+    void image(uint8_t *rgb,bool smooth=true) const;
   private:
+    void search();
     struct Impl;
     Impl *d_;
     AcqInfo info_;

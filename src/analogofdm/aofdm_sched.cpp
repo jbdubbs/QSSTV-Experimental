@@ -11,9 +11,11 @@
 
 namespace aofdm
 {
-  // The VIS codes are extended codes (low byte 0x23, as MR, MP and ML) in a family of their own (high nibble 1).
-  static Config kSsb={"SSB",96,12,15.0,6.0,0x1923,1.6};
-  static Config kFm ={"FM",104,12,15.0,6.0,0x1A23,1.6};
+  // JB31 (SSB) and JB31F (the audio of an FM radio). The VIS codes are extended codes (low byte 0x23, as MR, MP and ML); the high byte
+  // is 0x19 and 0x1A: the family nibble 1 is not used by any other mode (MP 2, MR 4, ML 8; checked on 2026-12-22 against the SSTV
+  // Handbook's table of modes and this program's own; not against the source of MMSSTV or other programs).
+  static Config kSsb={"JB31",96,12,15.0,6.0,0x1923,1.6};
+  static Config kFm ={"JB31F",104,12,15.0,6.0,0x1A23,1.6};
 
   const Config &ssbConfig() {return kSsb;}
   const Config &fmConfig() {return kFm;}

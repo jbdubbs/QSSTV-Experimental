@@ -137,23 +137,6 @@ namespace aofdm
         if(phase>2*kPi) phase-=2*kPi;
       }
     }
-
-    std::vector<cd> analytic(const std::vector<float> &x)
-    {
-      const int n=(int)x.size();
-      const int m=niceSize(n);
-      Fft fwd(m,true),bwd(m,false);
-      std::vector<cd> a(m,cd(0,0)),b(m);
-      for(int i=0;i<n;i++) a[i]=x[i];
-      fwd.run(a.data(),b.data());
-      for(int k=1;k<(m+1)/2;k++) b[k]*=2.0;
-      if(m%2==0) {/* Nyquist stays */}
-      for(int k=(m+2)/2;k<m;k++) b[k]=0;
-      for(int k=0;k<m;k++) b[k]/=m;
-      bwd.run(b.data(),a.data());
-      a.resize(n);
-      return a;
-    }
   }
 
   // ======================================================================================================== transmit
@@ -244,46 +227,43 @@ namespace aofdm
   }
 
   // ======================================================================================================== receive
-  struct Receiver::Impl
-  {
-    const Config *cfg=nullptr;
-    std::vector<cd> ra;                   // analytic signal, shifted back by the frequency offset
-    long trainStart=0;
-    int nsymAvail=0;
-    std::vector<double> n0;               // noise power of a carrier value, per carrier (receiver scale)
-    std::unique_ptr<Fft> fwd;
-    std::unique_ptr<Scheduler> sch;
-    std::vector<std::vector<int>> slotIdx;
-    std::vector<std::vector<double>> slotInc;
-    // per symbol, as far as computed
-    std::vector<std::vector<cd>> Y;       // carrier values, window slips undone
-    std::vector<std::vector<cd>> Hp;      // pilot channel values
-    std::vector<double> psiNom;           // phase per carrier of the channel at each symbol, in the frame of the nominal window
-    int computedY=0;
-    int slip=0;                           // samples the window has been moved by
-    double psiRef=0;                      // phase per carrier of the channel at the training symbols (mean delay + the early window)
-    double tauFilt=0;                     // slow estimate of how far the signal has moved against the window since then (samples)
-    // accumulated observations of the coefficients
-    std::vector<double> num,prec;
-
-    void carriers(long start,std::vector<cd> &Yc) const      // the carriers of the window that starts at sample `start`
-    {
-      std::vector<cd> in(kNfft,cd(0,0)),out(kNfft);
-      for(int n=0;n<kNfft;n++) {const long p=start+n; if(p>=0 && p<(long)ra.size()) in[n]=ra[p];}
-      fwd->run(in.data(),out.data());
-      const double g=std::sqrt((double)cfg->nc)/kNfft;
-      Yc.resize(cfg->nc);
-      for(int k=0;k<cfg->nc;k++) Yc[k]=out[cfg->bin0+k]*g;
-    }
-    long windowStart(int symbol) const {return trainStart+(long)(kTrainSymbols+symbol)*kSymLen+kCp-kBackoff;}
-  };
-
-  Receiver::Receiver():d_(new Impl) {}
-  Receiver::~Receiver() {delete d_;}
-
   namespace
   {
-    /** |sum x w e^{-j 2 pi f n / fs}|^2 over a Hann window of 2*half samples centerd on `center` */
+    /** Hilbert transformer: a linear phase FIR with the odd taps only (Kaiser window). The analytic signal comes out kHilbertDelay
+     *  samples after the sample it belongs to; the real part is that sample itself. */
+    const int kHilbertDelay=127;
+    class Hilbert
+    {
+    public:
+      Hilbert():buf_(256,0.f),h_(kHilbertDelay+1,0.0)
+      {
+        const double beta=7.0;
+        auto i0=[](double v) {double s=1,t=1; for(int k=1;k<40;k++) {t*=(v/(2*k))*(v/(2*k)); s+=t;} return s;};
+        for(int m=1;m<=kHilbertDelay;m+=2)
+        {
+          const double r=(double)m/(kHilbertDelay+1);
+          h_[m]=2.0/(kPi*m)*i0(beta*std::sqrt(1-r*r))/i0(beta);
+        }
+      }
+      /** takes the next sample; true when the analytic signal of an earlier one is ready (`out`) */
+      bool push(float v,cd &out)
+      {
+        buf_[n_&255]=v;
+        n_++;
+        if(n_<=kHilbertDelay) return false;
+        const long c=n_-1-kHilbertDelay;
+        double im=0;
+        for(int m=1;m<=kHilbertDelay;m+=2) im+=h_[m]*((double)buf_[(c-m)&255]-(double)buf_[(c+m)&255]);
+        out=cd((double)buf_[c&255],im);
+        return true;
+      }
+    private:
+      std::vector<float> buf_;
+      std::vector<double> h_;
+      long n_=0;
+    };
+
+    /** |sum x w e^{-j 2 pi f n / fs}|^2 over a Hann window of 2*half samples centered on `center` */
     double toneEnergy(const std::vector<float> &x,long center,double f,int half)
     {
       cd acc(0,0);
@@ -297,362 +277,557 @@ namespace aofdm
       }
       return std::norm(acc);
     }
+
+    const int kLeaderFrame=2400,kLeaderHop=240,kLeaderFft=8192;
+    const double kCarrierLostRatio=3.0;      // pilot power over noise power per carrier, below which a symbol counts as "no signal"
+    const int kCarrierLostSymbols=30;        // in a row: 1.35 s
+  }
+
+  struct Receiver::Impl
+  {
+    const Config *cfg=nullptr;
+
+    // ---- the audio, as it arrives
+    std::vector<float> x;                 // 12 kHz samples
+    Hilbert hil;
+    long rawN=0;                          // samples of the analytic signal so far (index = index of the audio sample)
+    std::vector<cd> ra0;                  // analytic signal while the frequency offset is not known
+    std::vector<cd> ra;                   // analytic signal, shifted back by the frequency offset (from the acquisition on)
+    bool mixing=false;
+    cd mixCur=cd(1,0),mixRot=cd(1,0);
+    bool ended=false;
+
+    // ---- the search for leader, VIS code and training symbols
+    int phase=0;                          // 0 leader, 1 start bit, 2 VIS code, 3 training symbols
+    long scanPos=0,runStart=-1;
+    int runLen=0;
+    std::vector<double> runF;
+    double lastF=0,delta=0;
+    long edge=-1,visEnd=0;
+    uint32_t code=0;
+    const char *lastFailure="";
+    std::unique_ptr<Fft> ffr;
+    std::vector<cd> fin,fout;
+    std::vector<double> win,pw,med;
+
+    // ---- what the training symbols give
+    long trainStart=0;
+    std::vector<double> n0;               // noise power of a carrier value, per carrier (receiver scale)
+    std::unique_ptr<Fft> fwd;
+    std::unique_ptr<Scheduler> sch;
+    // per symbol, as far as computed
+    std::vector<std::vector<cd>> Y;       // carrier values, window slips undone
+    std::vector<std::vector<cd>> Hp;      // pilot channel values
+    std::vector<double> psiNom;           // phase per carrier of the channel at each symbol, in the frame of the nominal window
+    int computedY=0;
+    int slip=0;                           // samples the window has been moved by
+    double psiRef=0;                      // phase per carrier of the channel at the training symbols (mean delay + the early window)
+    double tauFilt=0;                     // slow estimate of how far the signal has moved against the window since then (samples)
+    int lowCount=0;                       // symbols in a row without a signal
+    // accumulated observations of the coefficients
+    std::vector<double> num,prec;
+
+    void pushAnalytic(const cd &v)
+    {
+      if(!mixing) ra0.push_back(v);
+      else
+      {
+        ra.push_back(v*mixCur);
+        mixCur*=mixRot;
+        if((ra.size()&1023)==0) mixCur/=std::abs(mixCur);
+      }
+      rawN++;
+    }
+    /** shifts the analytic signal so far back by `f` Hz (from ra0) and keeps doing so for what comes */
+    void remix(double f)
+    {
+      mixCur=cd(1,0);
+      mixRot=std::polar(1.0,-2*kPi*f/kFs);
+      ra.clear();
+      ra.reserve(ra0.size()+(size_t)kFs*20);
+      mixing=true;
+      rawN=0;
+      for(const cd &v:ra0) pushAnalytic(v);
+    }
+    void carriers(long start,std::vector<cd> &Yc) const      // the carriers of the window that starts at sample `start`
+    {
+      std::vector<cd> in(kNfft,cd(0,0)),out(kNfft);
+      for(int n=0;n<kNfft;n++) {const long p=start+n; if(p>=0 && p<(long)ra.size()) in[n]=ra[p];}
+      fwd->run(in.data(),out.data());
+      const double g=std::sqrt((double)cfg->nc)/kNfft;
+      Yc.resize(cfg->nc);
+      for(int k=0;k<cfg->nc;k++) Yc[k]=out[cfg->bin0+k]*g;
+    }
+    long windowStart(int symbol) const {return trainStart+(long)(kTrainSymbols+symbol)*kSymLen+kCp-kBackoff;}
+    long firstWindow() const {return windowStart(0);}
+    /** symbols whose window lies in what has arrived */
+    int symbolsIn() const {return (int)std::max(0L,((long)ra.size()-firstWindow()-kNfft)/kSymLen+1);}
+  };
+
+  Receiver::Receiver():d_(new Impl) {}
+  Receiver::~Receiver() {delete d_;}
+
+  void Receiver::reset()
+  {
+    delete d_;
+    d_=new Impl;
+    info_=AcqInfo();
+    decoded_=0;
+  }
+
+  Receiver::State Receiver::state() const
+  {
+    if(info_.ok) return d_->ended ? Finished : Receiving;
+    return d_->ended ? Failed : Searching;
+  }
+
+  void Receiver::feed(const float *x,int n)
+  {
+    Impl &I=*d_;
+    if(I.ended || n<=0) return;
+    for(int i=0;i<n;i++)
+    {
+      I.x.push_back(x[i]);
+      cd a;
+      if(I.hil.push(x[i],a)) I.pushAnalytic(a);
+    }
+    if(!info_.ok) search();
+  }
+
+  void Receiver::finish()
+  {
+    Impl &I=*d_;
+    if(I.ended) return;
+    // the last samples of the analytic signal come out of the filter with zeros behind the audio
+    for(int i=0;i<kHilbertDelay;i++) {cd a; if(I.hil.push(0.f,a)) I.pushAnalytic(a);}
+    I.ended=true;
+    if(!info_.ok)
+    {
+      search();
+      if(!info_.ok)
+      {
+        info_=AcqInfo();
+        info_.failure=I.lastFailure[0]?I.lastFailure:((long)I.x.size()<kFs*2?"recording too short":"no 1900 Hz leader found");
+      }
+    }
+    info_.symbolsAvailable=info_.ok?I.symbolsIn():0;
   }
 
   bool Receiver::acquire(const std::vector<float> &audio)
   {
+    reset();
+    feed(audio.data(),(int)audio.size());
+    finish();
+    return info_.ok;
+  }
+
+  /** Where the search for a transmission stands: runs as far as the audio that has arrived goes. */
+  void Receiver::search()
+  {
     Impl &I=*d_;
-    info_=AcqInfo();
-    decoded_=0;
-    const long N=(long)audio.size();
-    if(N<kFs*2) {info_.failure="recording too short"; return false;}
-
-    // ---- 1. the 1900 Hz leader: a tone far above the noise, found in 200 ms frames, for at least 80 ms
-    const int FL=2400,HOP=240,NF=8192;
-    Fft ffr(NF,true);
-    std::vector<cd> fin(NF),fout(NF);
-    std::vector<double> win(FL);
-    for(int n=0;n<FL;n++) win[n]=0.5-0.5*std::cos(2*kPi*(n+0.5)/FL);
-    const int kLo=(int)(300.0*NF/kFs),kHi=(int)(3300.0*NF/kFs),tLo=(int)(1750.0*NF/kFs),tHi=(int)(2050.0*NF/kFs);
-    std::vector<double> pw(NF/2),med;
-    long runStart=-1;
-    int runLen=0;
-    std::vector<double> runF;
-    double lastF=0;
-    for(long pos=0;pos+FL<=N;pos+=HOP)
+    const long N=(long)I.x.size();
+    auto fail=[&](const char *msg)
     {
-      for(int n=0;n<FL;n++) fin[n]=audio[pos+n]*win[n];
-      for(int n=FL;n<NF;n++) fin[n]=0;
-      ffr.run(fin.data(),fout.data());
-      for(int k=0;k<NF/2;k++) pw[k]=std::norm(fout[k]);
-      int kp=tLo;
-      for(int k=tLo;k<=tHi;k++) if(pw[k]>pw[kp]) kp=k;
-      med.assign(pw.begin()+kLo,pw.begin()+kHi);
-      std::nth_element(med.begin(),med.begin()+med.size()/2,med.end());
-      const double ratio=pw[kp]/(med[med.size()/2]+1e-30);
-      bool hit=ratio>100.0;
-      double f=0;
-      if(hit)
-      {
-        const double a=std::log(pw[kp-1]+1e-30),b=std::log(pw[kp]+1e-30),c=std::log(pw[kp+1]+1e-30);
-        const double den=a-2*b+c;
-        f=(kp+((den!=0)?0.5*(a-c)/den:0.0))*(double)kFs/NF;
-        // the tone has to be there all through the frame (not just the end of a tone that has started or is about to stop)
-        double e[3];
-        for(int q=0;q<3;q++) e[q]=toneEnergy(audio,pos+FL/6+q*(FL/3),f,FL/6);
-        const double emax=std::max(e[0],std::max(e[1],e[2])),emin=std::min(e[0],std::min(e[1],e[2]));
-        if(emin<0.1*emax) hit=false;
-      }
-      if(hit)
-      {
-        if(runLen>0 && std::fabs(f-lastF)>6.0) {runLen=0; runF.clear(); runStart=-1;}
-      }
-      if(hit)
-      {
-        if(runLen==0) runStart=pos;
-        runLen++; runF.push_back(f); lastF=f;
-      }
-      else
-      {
-        if(runLen>=4) break;
-        runLen=0; runF.clear(); runStart=-1;
-      }
-    }
-    if(runLen<4) {info_.failure="no 1900 Hz leader found"; return false;}
-    std::sort(runF.begin(),runF.end());
-    info_.leaderHz=runF[runF.size()/2];
-    const double delta=info_.leaderHz-1900.0;
-    info_.freqOffsetHz=delta;
-
-    // ---- 2. the end of the leader: where the start bit (1200 Hz) takes over from the 1900 Hz tone. Found at 1 ms steps
-    //         with 10 ms windows, at the shifted frequencies. A start bit has to last 24 ms (the break between the two leaders is 10).
-    const int step=12,half=60;
-    long edge=-1;
+      I.lastFailure=msg;
+      I.phase=0; I.runStart=-1; I.runLen=0; I.runF.clear();
+      I.scanPos+=kLeaderHop;                       // go on behind this leader
+    };
+    for(;;)
     {
-      const long from=runStart+(long)(0.20*kFs),to=std::min(runStart+(long)(1.00*kFs),N-kFs/10);
-      bool inLeader=false;
-      long lead=0;
-      std::vector<double> dv;
-      long t0=from;
-      for(long t=from;t<to;t+=step)
+      // ---- 1. the 1900 Hz leader: a tone far above the noise, found in 200 ms frames, for at least 80 ms
+      if(I.phase==0)
       {
-        const double e19=toneEnergy(audio,t,1900+delta,half),e12=toneEnergy(audio,t,1200+delta,half);
-        dv.push_back((e19-e12)/(e19+e12+1e-30));
-      }
-      for(size_t i=0;i<dv.size();i++)
-      {
-        if(dv[i]>0.5) lead++; else if(dv[i]<0.0) lead=lead; else {}
-        if(!inLeader && lead>=40) inLeader=true;
-        if(inLeader && dv[i]<0.0)
+        const int FL=kLeaderFrame,HOP=kLeaderHop,NF=kLeaderFft;
+        if(!I.ffr)
         {
-          // the 1200 Hz has to last
-          size_t j=i; while(j<dv.size() && j<i+24 && dv[j]<0.0) j++;
-          if(j>=i+24 || j==dv.size())
-          {
-            // crossing between i-1 and i: interpolate
-            const double a=(i>0)?dv[i-1]:1.0,b=dv[i];
-            const double fr=(a-b!=0)?a/(a-b):0.0;
-            edge=t0+(long)std::lround(((double)(i-1)+fr)*step);
-            break;
-          }
-          else inLeader=false,lead=0;
+          I.ffr.reset(new Fft(NF,true));
+          I.fin.resize(NF); I.fout.resize(NF);
+          I.win.resize(FL);
+          for(int n=0;n<FL;n++) I.win[n]=0.5-0.5*std::cos(2*kPi*(n+0.5)/FL);
+          I.pw.resize(NF/2);
         }
+        const int kLo=(int)(300.0*NF/kFs),kHi=(int)(3300.0*NF/kFs),tLo=(int)(1750.0*NF/kFs),tHi=(int)(2050.0*NF/kFs);
+        bool found=false;
+        for(;I.scanPos+FL<=N;I.scanPos+=HOP)
+        {
+          const long pos=I.scanPos;
+          for(int n=0;n<FL;n++) I.fin[n]=I.x[pos+n]*I.win[n];
+          for(int n=FL;n<NF;n++) I.fin[n]=0;
+          I.ffr->run(I.fin.data(),I.fout.data());
+          for(int k=0;k<NF/2;k++) I.pw[k]=std::norm(I.fout[k]);
+          int kp=tLo;
+          for(int k=tLo;k<=tHi;k++) if(I.pw[k]>I.pw[kp]) kp=k;
+          I.med.assign(I.pw.begin()+kLo,I.pw.begin()+kHi);
+          std::nth_element(I.med.begin(),I.med.begin()+I.med.size()/2,I.med.end());
+          const double ratio=I.pw[kp]/(I.med[I.med.size()/2]+1e-30);
+          bool hit=ratio>100.0;
+          double f=0;
+          if(hit)
+          {
+            const double a=std::log(I.pw[kp-1]+1e-30),b=std::log(I.pw[kp]+1e-30),c=std::log(I.pw[kp+1]+1e-30);
+            const double den=a-2*b+c;
+            f=(kp+((den!=0)?0.5*(a-c)/den:0.0))*(double)kFs/NF;
+            // the tone has to be there all through the frame (not just the end of a tone that has started or is about to stop)
+            double e[3];
+            for(int q=0;q<3;q++) e[q]=toneEnergy(I.x,pos+FL/6+q*(FL/3),f,FL/6);
+            const double emax=std::max(e[0],std::max(e[1],e[2])),emin=std::min(e[0],std::min(e[1],e[2]));
+            if(emin<0.1*emax) hit=false;
+          }
+          if(hit)
+          {
+            if(I.runLen>0 && std::fabs(f-I.lastF)>6.0) {I.runLen=0; I.runF.clear(); I.runStart=-1;}
+            if(I.runLen==0) I.runStart=pos;
+            I.runLen++; I.runF.push_back(f); I.lastF=f;
+          }
+          else
+          {
+            if(I.runLen>=4) {found=true; break;}
+            I.runLen=0; I.runF.clear(); I.runStart=-1;
+          }
+        }
+        if(!found && I.ended && I.runLen>=4) found=true;        // the recording ends in the leader
+        if(!found) return;
+        std::vector<double> rf(I.runF);
+        std::sort(rf.begin(),rf.end());
+        info_=AcqInfo();
+        info_.leaderHz=rf[rf.size()/2];
+        I.delta=info_.leaderHz-1900.0;
+        info_.freqOffsetHz=I.delta;
+        I.phase=1;
       }
-    }
-    if(edge<0) {info_.failure="no start bit after the leader"; return false;}
 
-    // ---- 3. the 16 bits of the code and the stop bit
-    uint32_t code=0;
-    for(int i=0;i<16;i++)
-    {
-      const long c=edge+(long)std::lround((0.030*(1+i)+0.015)*kFs);
-      const double e11=toneEnergy(audio,c,1100+delta,120),e13=toneEnergy(audio,c,1300+delta,120);
-      if(e11>e13) code|=1u<<i;
-    }
-    {
-      const long c=edge+(long)std::lround((0.030*17+0.015)*kFs);
-      const double e12=toneEnergy(audio,c,1200+delta,120),e11=toneEnergy(audio,c,1100+delta,120),e13=toneEnergy(audio,c,1300+delta,120);
-      if(!(e12>e11 && e12>e13)) {info_.failure="no stop bit"; return false;}
-    }
-    info_.visCode=code;
-    I.cfg=configForVis(code);
-    info_.cfg=I.cfg;
-    if(!I.cfg) {info_.failure="VIS code is not an analog OFDM mode"; return false;}
-    const Config &cfg=*I.cfg;
-    const long visEnd=edge+(long)std::lround(0.030*18*kFs);
-    info_.visEndSec=(double)visEnd/kFs;
-
-    // ---- 4. analytic signal, shifted back
-    I.ra=analytic(audio);
-    {
-      const cd rot=std::polar(1.0,-2*kPi*delta/kFs);
-      cd cur(1,0);
-      for(long n=0;n<N;n++) {I.ra[n]*=cur; cur*=rot; if((n&1023)==1023) cur/=std::abs(cur);}
-    }
-
-    // ---- 5. the training symbols: correlation with the known chirp, around where the VIS code says
-    I.fwd.reset(new Fft(kNfft,true));
-    Fft bwd(kNfft,false);
-    const std::vector<cd> tr=trainingSymbol(cfg,bwd);
-    const int R=kSymLen*2;                       // +-90 ms
-    std::vector<double> cm(2*R+1+kSymLen,0.0);
-    for(int i=0;i<(int)cm.size();i++)
-    {
-      const long p=visEnd-R+i;
-      cd acc(0,0);
-      if(p>=0 && p+kSymLen<=(long)I.ra.size())
-        for(int n=0;n<kSymLen;n++) acc+=I.ra[p+n]*std::conj(tr[n]);
-      cm[i]=std::abs(acc);
-    }
-    std::vector<double> M(2*R+1);
-    for(int i=0;i<=2*R;i++) M[i]=cm[i]+cm[i+kSymLen];
-    int best=0;
-    for(int i=1;i<=2*R;i++) if(M[i]>M[best]) best=i;
-    {
-      std::vector<double> tmp(M);
-      std::nth_element(tmp.begin(),tmp.begin()+tmp.size()/2,tmp.end());
-      if(M[best]<5.0*tmp[tmp.size()/2]) {info_.failure="training symbols not found"; return false;}
-    }
-    // an earlier path of nearly the same strength: the window has to start before the first echo
-    int pick=best;
-    for(int i=std::max(0,best-3*kCp/2);i<best-1;i++)
-      if(M[i]>=0.5*M[best] && M[i]>=M[i-(i>0)] && M[i]>=M[i+1]) {pick=i; break;}
-    I.trainStart=visEnd-R+pick;
-    info_.trainStartSec=(double)I.trainStart/kFs;
-
-    // ---- 6. the two training symbols give the frequency offset left over and the noise of every carrier
-    {
-      std::vector<cd> a,b;
-      I.carriers(I.trainStart+kCp-kBackoff,a);
-      I.carriers(I.trainStart+kSymLen+kCp-kBackoff,b);
-      cd acc(0,0);
-      for(int n=0;n<kNfft;n++)
+      // ---- 2. the end of the leader: where the start bit (1200 Hz) takes over from the 1900 Hz tone. Found at 1 ms steps
+      //         with 10 ms windows, at the shifted frequencies. A start bit has to last 24 ms (the break between the two leaders is 10).
+      if(I.phase==1)
       {
-        const long p1=I.trainStart+kCp+n,p2=p1+kSymLen;
-        if(p2<(long)I.ra.size()) acc+=I.ra[p2]*std::conj(I.ra[p1]);
+        if(!I.ended && N<I.runStart+(long)(1.10*kFs)) return;
+        const double delta=I.delta;
+        const int step=12,half=60;
+        long edge=-1;
+        {
+          const long from=I.runStart+(long)(0.20*kFs),to=std::min(I.runStart+(long)(1.00*kFs),N-kFs/10);
+          bool inLeader=false;
+          long lead=0;
+          std::vector<double> dv;
+          const long t0=from;
+          for(long t=from;t<to;t+=step)
+          {
+            const double e19=toneEnergy(I.x,t,1900+delta,half),e12=toneEnergy(I.x,t,1200+delta,half);
+            dv.push_back((e19-e12)/(e19+e12+1e-30));
+          }
+          for(size_t i=0;i<dv.size();i++)
+          {
+            if(dv[i]>0.5) lead++;
+            if(!inLeader && lead>=40) inLeader=true;
+            if(inLeader && dv[i]<0.0)
+            {
+              // the 1200 Hz has to last
+              size_t j=i; while(j<dv.size() && j<i+24 && dv[j]<0.0) j++;
+              if(j>=i+24 || j==dv.size())
+              {
+                // crossing between i-1 and i: interpolate
+                const double a=(i>0)?dv[i-1]:1.0,b=dv[i];
+                const double fr=(a-b!=0)?a/(a-b):0.0;
+                edge=t0+(long)std::lround(((double)(i-1)+fr)*step);
+                break;
+              }
+              else inLeader=false,lead=0;
+            }
+          }
+        }
+        if(edge<0) {fail("no start bit after the leader"); if(I.ended) return; continue;}
+        I.edge=edge;
+        I.phase=2;
       }
-      double fres=std::arg(acc)*kFs/(2*kPi*kSymLen);
-      if(std::fabs(fres)>8.0) fres=0;
-      if(std::fabs(fres)>0.02)
+
+      // ---- 3. the 16 bits of the code and the stop bit
+      if(I.phase==2)
       {
-        const cd rot=std::polar(1.0,-2*kPi*fres/kFs);
-        cd cur(1,0);
-        for(size_t n=0;n<I.ra.size();n++) {I.ra[n]*=cur; cur*=rot; if((n&1023)==1023) cur/=std::abs(cur);}
-        info_.freqOffsetHz+=fres;
+        if(!I.ended && N<I.edge+(long)(0.60*kFs)) return;
+        const double delta=I.delta;
+        const long edge=I.edge;
+        uint32_t code=0;
+        for(int i=0;i<16;i++)
+        {
+          const long c=edge+(long)std::lround((0.030*(1+i)+0.015)*kFs);
+          const double e11=toneEnergy(I.x,c,1100+delta,120),e13=toneEnergy(I.x,c,1300+delta,120);
+          if(e11>e13) code|=1u<<i;
+        }
+        {
+          const long c=edge+(long)std::lround((0.030*17+0.015)*kFs);
+          const double e12=toneEnergy(I.x,c,1200+delta,120),e11=toneEnergy(I.x,c,1100+delta,120),e13=toneEnergy(I.x,c,1300+delta,120);
+          if(!(e12>e11 && e12>e13)) {fail("no stop bit"); if(I.ended) return; continue;}
+        }
+        info_.visCode=code;
+        I.cfg=configForVis(code);
+        info_.cfg=I.cfg;
+        if(!I.cfg) {fail("VIS code is not an analog OFDM mode"); if(I.ended) return; continue;}
+        I.visEnd=edge+(long)std::lround(0.030*18*kFs);
+        info_.visEndSec=(double)I.visEnd/kFs;
+        I.phase=3;
+      }
+
+      // ---- 4. the training symbols: correlation with the known chirp, around where the VIS code says
+      if(I.phase==3)
+      {
+        const int R=kSymLen*2;                       // +-90 ms
+        if(!I.ended && I.rawN<I.visEnd+R+2*kSymLen) return;
+        const Config &cfg=*I.cfg;
+        const double delta=I.delta;
+        const long visEnd=I.visEnd;
+        I.remix(delta);                              // the analytic signal, shifted back
+        I.fwd.reset(new Fft(kNfft,true));
+        Fft bwd(kNfft,false);
+        const std::vector<cd> tr=trainingSymbol(cfg,bwd);
+        std::vector<double> cm(2*R+1+kSymLen,0.0);
+        for(int i=0;i<(int)cm.size();i++)
+        {
+          const long p=visEnd-R+i;
+          cd acc(0,0);
+          if(p>=0 && p+kSymLen<=(long)I.ra.size())
+            for(int n=0;n<kSymLen;n++) acc+=I.ra[p+n]*std::conj(tr[n]);
+          cm[i]=std::abs(acc);
+        }
+        std::vector<double> M(2*R+1);
+        for(int i=0;i<=2*R;i++) M[i]=cm[i]+cm[i+kSymLen];
+        int best=0;
+        for(int i=1;i<=2*R;i++) if(M[i]>M[best]) best=i;
+        {
+          std::vector<double> tmp(M);
+          std::nth_element(tmp.begin(),tmp.begin()+tmp.size()/2,tmp.end());
+          if(M[best]<5.0*tmp[tmp.size()/2])
+          {
+            I.mixing=false; I.ra.clear(); I.rawN=(long)I.ra0.size(); I.fwd.reset();
+            fail("training symbols not found"); if(I.ended) return; continue;
+          }
+        }
+        // an earlier path of nearly the same strength: the window has to start before the first echo
+        int pick=best;
+        for(int i=std::max(0,best-3*kCp/2);i<best-1;i++)
+          if(M[i]>=0.5*M[best] && M[i]>=M[i-(i>0)] && M[i]>=M[i+1]) {pick=i; break;}
+        I.trainStart=visEnd-R+pick;
+        info_.trainStartSec=(double)I.trainStart/kFs;
+
+        // ---- 5. the two training symbols give the frequency offset left over and the noise of every carrier
+        std::vector<cd> a,b;
         I.carriers(I.trainStart+kCp-kBackoff,a);
         I.carriers(I.trainStart+kSymLen+kCp-kBackoff,b);
-      }
-      {
         cd acc(0,0);
-        std::vector<cd> h0(cfg.nc);
-        for(int k=0;k<cfg.nc;k++) h0[k]=(a[k]+b[k])*0.5*std::polar(1.0,-kPi*(double)k*k/cfg.nc);
-        for(int k=0;k+1<cfg.nc;k++) acc+=h0[k+1]*std::conj(h0[k]);
-        I.psiRef=std::arg(acc);
-      }
-      std::vector<double> raw(cfg.nc),sig(cfg.nc);
-      for(int k=0;k<cfg.nc;k++) {raw[k]=std::norm(a[k]-b[k])/2.0; sig[k]=std::norm((a[k]+b[k])/2.0);}
-      I.n0.assign(cfg.nc,0.0);
-      double sn=0,ss=0;
-      for(int k=0;k<cfg.nc;k++)
-      {
-        double s=0; int c=0;
-        for(int d=-4;d<=4;d++) {const int q=k+d; if(q>=0 && q<cfg.nc) {s+=raw[q]; c++;}}
-        I.n0[k]=std::max(s/c,1e-12);
-        sn+=I.n0[k]; ss+=sig[k];
-      }
-      info_.snrDb=10*std::log10(std::max(ss/cfg.nc-sn/cfg.nc/2,1e-12)/(sn/cfg.nc));
-    }
+        for(int n=0;n<kNfft;n++)
+        {
+          const long p1=I.trainStart+kCp+n,p2=p1+kSymLen;
+          if(p2<(long)I.ra.size()) acc+=I.ra[p2]*std::conj(I.ra[p1]);
+        }
+        double fres=std::arg(acc)*kFs/(2*kPi*kSymLen);
+        if(std::fabs(fres)>8.0) fres=0;
+        if(std::fabs(fres)>0.02)
+        {
+          I.remix(delta+fres);
+          info_.freqOffsetHz+=fres;
+          I.carriers(I.trainStart+kCp-kBackoff,a);
+          I.carriers(I.trainStart+kSymLen+kCp-kBackoff,b);
+        }
+        I.ra0.clear(); I.ra0.shrink_to_fit();        // the analytic signal that comes from now on is shifted as it arrives
+        {
+          cd acc2(0,0);
+          std::vector<cd> h0(cfg.nc);
+          for(int k=0;k<cfg.nc;k++) h0[k]=(a[k]+b[k])*0.5*std::polar(1.0,-kPi*(double)k*k/cfg.nc);
+          for(int k=0;k+1<cfg.nc;k++) acc2+=h0[k+1]*std::conj(h0[k]);
+          I.psiRef=std::arg(acc2);
+        }
+        std::vector<double> raw(cfg.nc),sig(cfg.nc);
+        for(int k=0;k<cfg.nc;k++) {raw[k]=std::norm(a[k]-b[k])/2.0; sig[k]=std::norm((a[k]+b[k])/2.0);}
+        I.n0.assign(cfg.nc,0.0);
+        double sn=0,ss=0;
+        for(int k=0;k<cfg.nc;k++)
+        {
+          double s=0; int c=0;
+          for(int d=-4;d<=4;d++) {const int q=k+d; if(q>=0 && q<cfg.nc) {s+=raw[q]; c++;}}
+          I.n0[k]=std::max(s/c,1e-12);
+          sn+=I.n0[k]; ss+=sig[k];
+        }
+        info_.snrDb=10*std::log10(std::max(ss/cfg.nc-sn/cfg.nc/2,1e-12)/(sn/cfg.nc));
 
-    // ---- 7. what is there to decode
-    const long first=I.windowStart(0);
-    I.nsymAvail=(int)std::max(0L,((long)I.ra.size()-first-kNfft)/kSymLen+1);
-    info_.symbolsAvailable=I.nsymAvail;
-    I.sch.reset(new Scheduler(cfg));
-    I.num.assign(kNumCoef,0.0);
-    I.prec.assign(kNumCoef,0.0);
-    I.Y.clear(); I.Hp.clear(); I.psiNom.clear(); I.slotIdx.clear(); I.slotInc.clear();
-    I.computedY=0; I.slip=0; I.tauFilt=0;
-    info_.ok=true;
-    return true;
+        // ---- 6. ready to decode
+        I.sch.reset(new Scheduler(cfg));
+        I.num.assign(kNumCoef,0.0);
+        I.prec.assign(kNumCoef,0.0);
+        I.Y.clear(); I.Hp.clear(); I.psiNom.clear();
+        I.computedY=0; I.slip=0; I.tauFilt=0; I.lowCount=0;
+        decoded_=0;
+        info_.symbolsAvailable=I.symbolsIn();
+        info_.ok=true;
+        return;
+      }
+    }
   }
 
-  void Receiver::decodeSymbols(int n)
+  int Receiver::decode(int limit)
   {
     Impl &I=*d_;
-    if(!info_.ok) return;
+    if(!info_.ok) return decoded_;
     const Config &cfg=*I.cfg;
-    n=std::min(n,I.nsymAvail);
     const int dps=cfg.dataCarriers(),slots=cfg.slots();
     const double unit=cfg.unit();
-    // carrier values (one symbol ahead: the channel at a symbol uses the pilots of both neighbours)
-    const int need=std::min(n+1,I.nsymAvail);
-    while(I.computedY<need)
+    double n0mean=0;
+    for(int k=0;k<cfg.nc;k++) n0mean+=I.n0[k];
+    n0mean/=cfg.nc;
+    bool progress=true;
+    while(progress)
     {
-      const int j=I.computedY;
-      const int used=I.slip;                       // the window of this symbol is moved by this many samples
-      std::vector<cd> y;
-      I.carriers(I.windowStart(j)+used,y);
-      double t1=0;
+      progress=false;
+      // carrier values (one symbol ahead: the channel at a symbol uses the pilots of both neighbors)
+      while((long)I.computedY<(long)limit+1 && I.computedY<I.symbolsIn() && (I.ended || (long)I.ra.size()>=I.windowStart(I.computedY)+I.slip+kNfft))
       {
-        // how far the signal has moved against the window since the training symbols: the phase between pilots 8 carriers apart
-        // (200 Hz), relative to what the training symbols had. Multipath moves it from symbol to symbol, a drifting sound card clock
-        // moves it steadily: a slow filter and a wide threshold move the window only for the second.
-        cd acc(0,0);
-        std::vector<cd> hr(cfg.nc,cd(0,0));
-        for(int k=0;k<cfg.nc;k++) if(isPilot(cfg,j,k)) hr[k]=y[k]/std::polar(cfg.pilotAmp,pilotPhase(j,k));
-        for(int k=0;k+8<cfg.nc;k++) if(isPilot(cfg,j,k) && isPilot(cfg,j,k+8)) acc+=hr[k+8]*std::conj(hr[k]);
-        const double dtau=-std::arg(acc*std::polar(1.0,-8*I.psiRef))*kFs/(2*kPi*200.0);
-        I.tauFilt=0.97*I.tauFilt+0.03*dtau;
-        t1=I.tauFilt;
-        if(std::fabs(I.tauFilt)>=4.0)
+        const int j=I.computedY;
+        const int used=I.slip;                       // the window of this symbol is moved by this many samples
+        std::vector<cd> y;
+        I.carriers(I.windowStart(j)+used,y);
+        double t1=0;
         {
-          const int sl=(int)std::lround(I.tauFilt);
-          I.slip+=sl; I.tauFilt-=sl;
+          // how far the signal has moved against the window since the training symbols: the phase between pilots 8 carriers apart
+          // (200 Hz), relative to what the training symbols had. Multipath moves it from symbol to symbol, a drifting sound card clock
+          // moves it steadily: a slow filter and a wide threshold move the window only for the second.
+          cd acc(0,0);
+          std::vector<cd> hr(cfg.nc,cd(0,0));
+          for(int k=0;k<cfg.nc;k++) if(isPilot(cfg,j,k)) hr[k]=y[k]/std::polar(cfg.pilotAmp,pilotPhase(j,k));
+          for(int k=0;k+8<cfg.nc;k++) if(isPilot(cfg,j,k) && isPilot(cfg,j,k+8)) acc+=hr[k+8]*std::conj(hr[k]);
+          const double dtau=-std::arg(acc*std::polar(1.0,-8*I.psiRef))*kFs/(2*kPi*200.0);
+          I.tauFilt=0.97*I.tauFilt+0.03*dtau;
+          t1=I.tauFilt;
+          if(std::fabs(I.tauFilt)>=4.0)
+          {
+            const int sl=(int)std::lround(I.tauFilt);
+            I.slip+=sl; I.tauFilt-=sl;
+          }
         }
+        {
+          // is anything there? the power of the pilots against the noise of the training symbols
+          double pp=0; int np=0;
+          for(int k=0;k<cfg.nc;k++) if(isPilot(cfg,j,k)) {pp+=std::norm(y[k]); np++;}
+          if(np>0 && pp/np<kCarrierLostRatio*n0mean) I.lowCount++; else I.lowCount=0;
+        }
+        // undo the slip of this symbol's window so that the channel stays continuous from symbol to symbol
+        if(used!=0)
+          for(int k=0;k<cfg.nc;k++) y[k]*=std::polar(1.0,-2*kPi*(double)(cfg.bin0+k)*used/kNfft);
+        std::vector<cd> hp(cfg.nc,cd(0,0));
+        for(int k=0;k<cfg.nc;k++) if(isPilot(cfg,j,k)) hp[k]=y[k]/std::polar(cfg.pilotAmp,pilotPhase(j,k));
+        I.psiNom.push_back(I.psiRef-2*kPi*(t1+(double)used)/kNfft);     // the signal has moved by what the window has slipped and the filter still sees
+        I.Y.push_back(y);
+        I.Hp.push_back(hp);
+        I.computedY++;
+        progress=true;
       }
-      // undo the slip of this symbol's window so that the channel stays continuous from symbol to symbol
-      if(used!=0)
-        for(int k=0;k<cfg.nc;k++) y[k]*=std::polar(1.0,-2*kPi*(double)(cfg.bin0+k)*used/kNfft);
-      std::vector<cd> hp(cfg.nc,cd(0,0));
-      for(int k=0;k<cfg.nc;k++) if(isPilot(cfg,j,k)) hp[k]=y[k]/std::polar(cfg.pilotAmp,pilotPhase(j,k));
-      I.psiNom.push_back(I.psiRef-2*kPi*(t1+(double)used)/kNfft);     // the signal has moved by what the window has slipped and the filter still sees
-      I.Y.push_back(y);
-      I.Hp.push_back(hp);
-      I.computedY++;
+      while(decoded_<limit && decoded_<I.computedY && (decoded_+1<I.computedY || I.ended))
+      {
+        const int j=decoded_;
+        // channel at symbol j
+        std::vector<cd> Hc(cfg.nc,cd(0,0));
+        std::vector<int> pk;
+        for(int k=0;k<cfg.nc;k+=4)
+        {
+          const int par=(k%8==4)?1:0;
+          cd h;
+          if((j&1)==par) h=I.Hp[j][k];
+          else
+          {
+            const bool hasPrev=j>0,hasNext=j+1<I.computedY;
+            if(hasPrev && hasNext) h=(I.Hp[j-1][k]+I.Hp[j+1][k])*0.5;
+            else if(hasPrev) h=I.Hp[j-1][k];
+            else h=I.Hp[j+1][k];
+          }
+          Hc[k]=h; pk.push_back(k);
+        }
+        // The channel has a steep phase ramp across the carriers (the mean delay of the paths and the early window): take it out,
+        // interpolate what is left, put it back.
+        const double psi=I.psiNom[j];                             // radians per carrier
+        for(int k:pk) Hc[k]*=std::polar(1.0,-psi*k);
+        std::vector<cd> H(cfg.nc);
+        for(int k=0;k<cfg.nc;k++)
+        {
+          if(k<=pk.front()) H[k]=Hc[pk.front()];
+          else if(k>=pk.back()) H[k]=Hc[pk.back()];
+          else
+          {
+            const int a=(k/4)*4,b=a+4;
+            const double w=(double)(k-a)/4.0;
+            H[k]=Hc[a]*(1-w)+Hc[b]*w;
+          }
+          H[k]*=std::polar(1.0,psi*k);
+        }
+        double hm=0;
+        for(int k=0;k<cfg.nc;k++) hm+=std::abs(H[k]);
+        hm/=cfg.nc;
+        std::vector<int> idx(slots);
+        std::vector<double> inc(slots);
+        I.sch->next(idx.data(),inc.data());
+        const std::vector<int> perm=permutation(j,dps),dc=dataCarriers(cfg,j);
+        for(int m=0;m<dps;m++)
+        {
+          const int k=dc[perm[m]];
+          const double ah=std::max(std::abs(H[k]),1e-3*hm);
+          const cd xh=I.Y[j][k]/H[k]*(std::abs(H[k])/ah);
+          const double sn=I.n0[k]/(2*ah*ah)/(unit*unit);       // noise variance of one real value, in noise units of the schedule
+          const double zv[2]={xh.real()/unit,xh.imag()/unit};
+          for(int h=0;h<2;h++)
+          {
+            const int s=2*m+h;
+            if(idx[s]<0) continue;
+            const double z=zv[h]*scramble(j,s);
+            const double g=std::sqrt(inc[s]/I.sch->lambda(idx[s]));
+            const double zr=zv[h]*zv[h];                       // what was actually received in this slot (it is large for the strong DC of a picture with big flat areas)
+            const double se=sn+gEps*(gEpsObs?std::max(inc[s],zr):inc[s]);       // the noise of the carrier plus an error in proportion to the power sent
+            const double w=g/se;
+            I.num[idx[s]]+=w*z;
+            I.prec[idx[s]]+=g*w;
+          }
+        }
+        decoded_++;
+        progress=true;
+      }
     }
-    (void)dps;
-    while(decoded_<n)
-    {
-      const int j=decoded_;
-      // channel at symbol j
-      std::vector<cd> Hc(cfg.nc,cd(0,0));
-      std::vector<int> pk;
-      for(int k=0;k<cfg.nc;k+=4)
-      {
-        const int par=(k%8==4)?1:0;
-        cd h;
-        if((j&1)==par) h=I.Hp[j][k];
-        else
-        {
-          const bool hasPrev=j>0,hasNext=j+1<I.computedY;
-          if(hasPrev && hasNext) h=(I.Hp[j-1][k]+I.Hp[j+1][k])*0.5;
-          else if(hasPrev) h=I.Hp[j-1][k];
-          else h=I.Hp[j+1][k];
-        }
-        Hc[k]=h; pk.push_back(k);
-      }
-      // The channel has a steep phase ramp across the carriers (the mean delay of the paths and the early window): take it out,
-      // interpolate what is left, put it back.
-      const double psi=I.psiNom[j];                             // radians per carrier
-      for(int k:pk) Hc[k]*=std::polar(1.0,-psi*k);
-      std::vector<cd> H(cfg.nc);
-      for(int k=0;k<cfg.nc;k++)
-      {
-        if(k<=pk.front()) H[k]=Hc[pk.front()];
-        else if(k>=pk.back()) H[k]=Hc[pk.back()];
-        else
-        {
-          const int a=(k/4)*4,b=a+4;
-          const double w=(double)(k-a)/4.0;
-          H[k]=Hc[a]*(1-w)+Hc[b]*w;
-        }
-        H[k]*=std::polar(1.0,psi*k);
-      }
-      double hm=0;
-      for(int k=0;k<cfg.nc;k++) hm+=std::abs(H[k]);
-      hm/=cfg.nc;
-      std::vector<int> idx(slots);
-      std::vector<double> inc(slots);
-      I.sch->next(idx.data(),inc.data());
-      const std::vector<int> perm=permutation(j,dps),dc=dataCarriers(cfg,j);
-      for(int m=0;m<dps;m++)
-      {
-        const int k=dc[perm[m]];
-        const double ah=std::max(std::abs(H[k]),1e-3*hm);
-        const cd xh=I.Y[j][k]/H[k]*(std::abs(H[k])/ah);
-        const double sn=I.n0[k]/(2*ah*ah)/(unit*unit);       // noise variance of one real value, in noise units of the schedule
-        const double zv[2]={xh.real()/unit,xh.imag()/unit};
-        for(int h=0;h<2;h++)
-        {
-          const int s=2*m+h;
-          if(idx[s]<0) continue;
-          const double z=zv[h]*scramble(j,s);
-          const double g=std::sqrt(inc[s]/I.sch->lambda(idx[s]));
-          const double zr=zv[h]*zv[h];                       // what was actually received in this slot (it is large for the strong DC of a picture with big flat areas)
-          const double se=sn+gEps*(gEpsObs?std::max(inc[s],zr):inc[s]);       // the noise of the carrier plus an error in proportion to the power sent
-          const double w=g/se;
-          I.num[idx[s]]+=w*z;
-          I.prec[idx[s]]+=g*w;
-        }
-      }
-      decoded_++;
-    }
+    info_.symbolsAvailable=I.symbolsIn();
+    return decoded_;
   }
 
+  void Receiver::decodeSymbols(int n) {decode(n);}
   int Receiver::windowSlip() const {return d_->slip;}
+  bool Receiver::carrierLost() const {return info_.ok && d_->lowCount>=kCarrierLostSymbols;}
 
-  void Receiver::estimates(std::vector<double> &chm,std::vector<double> &vm,std::vector<double> &lamr,std::vector<double> &chat) const
+  // ---------------------------------------------------------------------------------------------------- the picture
+  Snapshot Receiver::snapshot() const
   {
-    const Impl &I=*d_;
+    Snapshot s;
+    if(!info_.ok) return s;
+    s.ok=true;
+    s.num=d_->num; s.prec=d_->prec;
+    s.lam.resize(kNumClasses);
+    for(int c=0;c<kNumClasses;c++) s.lam[c]=d_->sch->classLambda(c);
+    s.symbols=decoded_;
+    return s;
+  }
+
+  void estimates(const Snapshot &S,std::vector<double> &chm,std::vector<double> &vm,std::vector<double> &lamr,std::vector<double> &chat)
+  {
     chm.assign(kNumCoef,0.0); vm.assign(kNumCoef,-1.0); lamr.assign(kNumCoef,0.0); chat.assign(kNumCoef,0.0);
-    if(!info_.ok) return;
+    if(!S.ok) return;
     const int nk=detail::numTileKeys();
     std::vector<double> ee(nk,0.0),nn(nk,0.0);
     for(int i=0;i<kNumCoef;i++)
-      if(I.prec[i]>0)
+      if(S.prec[i]>0)
       {
-        chm[i]=I.num[i]/I.prec[i]; vm[i]=1.0/I.prec[i];
+        chm[i]=S.num[i]/S.prec[i]; vm[i]=1.0/S.prec[i];
         const int key=detail::tileKey(i);
         ee[key]+=chm[i]*chm[i]-vm[i]; nn[key]+=1;
       }
     const double n0=8.0;
     for(int i=0;i<kNumCoef;i++)
-      if(I.prec[i]>0)
+      if(S.prec[i]>0)
       {
         const int key=detail::tileKey(i);
-        const double l0=I.sch->lambda(i);
+        const double l0=S.lam[coefClass(i)];
         // measured from what has been received, but never more than 4 times the profile: one wild value (noise, a bad channel estimate)
-        // would otherwise raise the variance of its own tile, lose its shrinkage and drag its neighbours with it
+        // would otherwise raise the variance of its own tile, lose its shrinkage and drag its neighbors with it
         lamr[i]=std::min(std::max((ee[key]+n0*l0)/(nn[key]+n0),1e-3),4.0*l0);
         chat[i]=chm[i]*lamr[i]/(lamr[i]+vm[i]);
       }
@@ -662,12 +837,13 @@ namespace aofdm
   static int gTvIters=120;
   void debugSetSmooth(double kappa,int iters) {gKappa=kappa; gTvIters=iters;}
 
-  void Receiver::image(uint8_t *rgb,bool smooth) const
+  void renderImage(const Snapshot &S,uint8_t *rgb,bool smooth,int tvIters)
   {
+    if(!S.ok) {std::fill(rgb,rgb+kW*kH*3,128); return;}
+    if(tvIters<0) tvIters=gTvIters;
     std::vector<double> chm,vm,lamr,chat;
-    if(!info_.ok) {std::fill(rgb,rgb+kW*kH*3,128); return;}
-    estimates(chm,vm,lamr,chat);
-    if(!smooth || gTvIters<=0) {detail::synthesize(chat,rgb); return;}
+    estimates(S,chm,vm,lamr,chat);
+    if(!smooth || tvIters<=0) {detail::synthesize(chat,rgb); return;}
     // After the Wiener step every coefficient has a value and an uncertainty (what has not been received: its prior). The picture
     // is the smoothest one that agrees with all of them: noise that is independent from block to block (flat areas show it as
     // squares) is what a smoothness measure removes, what was measured well cannot move.
@@ -675,8 +851,18 @@ namespace aofdm
     for(int i=0;i<kNumCoef;i++)
     {
       if(vm[i]>0) sd[i]=std::sqrt(1.0/(1.0/std::max(vm[i],1e-9)+1.0/std::max(lamr[i],1e-9)));
-      else sd[i]=std::sqrt(d_->sch->lambda(i));
+      else sd[i]=std::sqrt(S.lam[coefClass(i)]);
     }
-    detail::smoothDecode(chat,sd,gKappa,gTvIters,rgb);
+    detail::smoothDecode(chat,sd,gKappa,tvIters,rgb);
+  }
+
+  void Receiver::estimates(std::vector<double> &chm,std::vector<double> &vm,std::vector<double> &lamr,std::vector<double> &chat) const
+  {
+    aofdm::estimates(snapshot(),chm,vm,lamr,chat);
+  }
+
+  void Receiver::image(uint8_t *rgb,bool smooth) const
+  {
+    renderImage(snapshot(),rgb,smooth,-1);
   }
 }

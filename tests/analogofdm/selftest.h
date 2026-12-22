@@ -38,6 +38,96 @@ namespace
         check(r.psnrAll.front()<r.psnrAll.back()-3,"quality rises with time",r.psnrAll.back()-r.psnrAll.front());
       }
     }
+    // streaming: audio that arrives in pieces of any size
+    {
+      const int nsym=300;
+      std::vector<float> body=aofdm::makeBody(cfg,rgb.data(),nsym),head=aofdm::makeVisHeader(cfg);
+      std::mt19937 rng(7);
+      std::normal_distribution<double> gauss(0.0,1.0);
+      double pw=0; for(float v:body) pw+=(double)v*v;
+      const double sigma=std::sqrt(pw/body.size())*std::pow(10.0,-25.0/20.0);      // noise 25 dB under the signal
+      auto noise=[&](std::vector<float> &a,double seconds) {for(int i=0;i<(int)(seconds*aofdm::kFs);i++) a.push_back((float)(sigma*gauss(rng)));};
+      auto add=[&](std::vector<float> &a,const std::vector<float> &x) {for(float v:x) a.push_back(v+(float)(sigma*gauss(rng)));};
+      std::vector<float> audio; noise(audio,3.0); add(audio,head); add(audio,body); noise(audio,1.0);
+      auto run=[&](const std::vector<float> &a,int chunk,aofdm::Snapshot *snap,std::vector<uint8_t> *img)
+      {
+        aofdm::Receiver r;
+        for(size_t p=0;p<a.size();p+=chunk) {r.feed(a.data()+p,(int)std::min((size_t)chunk,a.size()-p)); r.decode();}
+        r.finish(); r.decode();
+        if(snap) *snap=r.snapshot();
+        if(img) {img->assign(aofdm::kW*aofdm::kH*3,0); aofdm::renderImage(r.snapshot(),img->data(),false);}
+        return r.info();
+      };
+      aofdm::Snapshot whole;
+      std::vector<uint8_t> wholeImg;
+      const aofdm::AcqInfo iw=run(audio,(int)audio.size(),&whole,&wholeImg);
+      check(iw.ok && iw.visCode==cfg.visCode,"whole recording: found after 3 s of noise",iw.trainStartSec);
+      check(whole.symbols>=nsym-1,"whole recording: every symbol decoded",whole.symbols);
+      {
+        QImage im=fromRgb(wholeImg);
+        check(metrics::psnr(src,im,4)>19.0,"whole recording: picture quality, dB (25 dB SNR, 300 symbols)",metrics::psnr(src,im,4));
+      }
+      for(int chunk:{4096,997,61,1})
+      {
+        aofdm::Snapshot sn; std::vector<uint8_t> img;
+        const aofdm::AcqInfo ic=run(audio,chunk,&sn,&img);
+        const bool same=ic.ok && sn.num==whole.num && sn.prec==whole.prec && img==wholeImg && ic.trainStartSec==iw.trainStartSec && ic.freqOffsetHz==iw.freqOffsetHz;
+        char what[96]; snprintf(what,sizeof what,"pieces of %d samples give exactly the same result as the whole recording",chunk);
+        check(same,what,chunk);
+      }
+      // the decoding keeps up with the audio: what has arrived (but the last 0.3 s) is decoded
+      {
+        aofdm::Receiver r;
+        int worst=0;
+        const int step=aofdm::kFs;                              // one second at a time
+        for(size_t p=0;p<audio.size();p+=step)
+        {
+          r.feed(audio.data()+p,(int)std::min((size_t)step,audio.size()-p)); r.decode();
+          if(r.state()==aofdm::Receiver::Receiving)
+          {
+            const double got=(double)std::min(audio.size(),p+step)/aofdm::kFs-r.info().trainStartSec-2*aofdm::kSymLen/(double)aofdm::kFs;          // seconds of data symbols that have arrived
+            const double lag=got-r.symbolsDecoded()*aofdm::kSymLen/(double)aofdm::kFs;
+            worst=std::max(worst,(int)std::lround(lag*1000));
+          }
+        }
+        check(worst<=120,"decoding keeps up with the audio: worst lag in ms",worst);
+      }
+      // the carrier goes away
+      {
+        aofdm::Receiver r;
+        r.feed(audio.data(),(int)audio.size()-(int)(0.9*aofdm::kFs)); r.decode();
+        const bool during=r.carrierLost();
+        r.feed(audio.data()+audio.size()-(int)(0.9*aofdm::kFs),(int)(0.9*aofdm::kFs));
+        std::vector<float> more; noise(more,4.0); r.feed(more.data(),(int)more.size()); r.decode();
+        check(!during && r.carrierLost(),"carrier lost is reported 1.35 s after the signal ends, not before",r.carrierLost());
+      }
+      // a leader that is not ours first: the search goes on behind it
+      {
+        aofdm::Config other=cfg; other.visCode=0x2A23;
+        std::vector<float> a; noise(a,2.0); add(a,aofdm::makeVisHeader(other)); noise(a,3.0); add(a,head); add(a,body); noise(a,1.0);
+        aofdm::Snapshot sn; std::vector<uint8_t> img;
+        const aofdm::AcqInfo i2=run(a,2048,&sn,&img);
+        QImage im=fromRgb(img);
+        check(i2.ok && i2.visCode==cfg.visCode && metrics::psnr(src,im,4)>19.0,"a header of another mode first: the search goes on and finds ours",i2.ok?metrics::psnr(src,im,4):0.0);
+      }
+      // nothing but noise
+      {
+        std::vector<float> a; noise(a,12.0);
+        aofdm::Receiver r; r.feed(a.data(),(int)a.size()); r.finish();
+        check(!r.info().ok && r.state()==aofdm::Receiver::Failed,"noise only: nothing found",0);
+      }
+      // a snapshot does not change when the receiver goes on
+      {
+        aofdm::Receiver r;
+        r.feed(audio.data(),(int)audio.size()/2); r.decode(100);
+        const aofdm::Snapshot s1=r.snapshot();
+        std::vector<uint8_t> a(aofdm::kW*aofdm::kH*3),b(a.size());
+        aofdm::renderImage(s1,a.data(),false);
+        r.feed(audio.data()+audio.size()/2,(int)(audio.size()-audio.size()/2)); r.decode();
+        aofdm::renderImage(s1,b.data(),false);
+        check(a==b && s1.symbols==100 && r.symbolsDecoded()>100,"a snapshot is frozen: the picture of it does not change",s1.symbols);
+      }
+    }
     printf("%s\n",fail?"SELFTEST FAILED":"selftest passed");
     return fail?1:0;
   }
