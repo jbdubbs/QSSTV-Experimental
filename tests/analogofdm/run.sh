@@ -1,0 +1,92 @@
+#!/bin/bash
+# Test suite of the analog OFDM modes: TX -> channel -> RX through the loopback harness.
+# Every impairment is judged against a reference run of the same picture, so the thresholds do not depend on the picture.
+#
+#   run.sh                         builds ./build/ofdmloop, then runs everything
+#   PICTURE=file.png run.sh        another picture (default: the card of tests/jb60_loopback)
+#   QSSTV_BIN=/path/to/app run.sh  the coexistence check uses this application (default build-cmake/qsstv-experimental)
+HERE=$(cd "$(dirname "$0")" && pwd)
+REPO=$(cd "$HERE/../.." && pwd)
+BIN=$HERE/build/ofdmloop
+PIC=${PICTURE:-card}
+QSSTV=${QSSTV_BIN:-$REPO/build-cmake/qsstv-experimental}
+"$HERE/build.sh" >/dev/null || { echo "build failed"; exit 2; }
+export QT_QPA_PLATFORM=offscreen
+NSYM=300
+pass=0; fail=0
+ok()  { echo "  ok   $1"; pass=$((pass+1)); }
+bad() { echo "  FAIL $1"; fail=$((fail+1)); }
+# last PSNR (all channels) of a run, or NA when the receiver did not lock
+psnr() { nice -n 19 "$BIN" "$@" --image "$PIC" --nsym $NSYM --taus 1.0 | awk '/PSNR/{p=$7} /NOT ACQUIRED/{p="NA"} END{print (p==""?"NA":p)}'; }
+ge() { awk -v a="$1" -v b="$2" 'BEGIN{exit !(a!="NA" && a>=b)}'; }
+# within "name" "value" "reference" "allowed loss in dB"
+within() { if ge "$2" "$(awk -v r="$3" -v d="$4" 'BEGIN{print r-d}')"; then ok "$1: $2 dB (reference $3, may lose $4)"; else bad "$1: $2 dB (reference $3, may lose $4)"; fi; }
+
+echo "== internal checks"
+"$BIN" --selftest | sed 's/^/  /' | grep -E "ok|FAIL|passed|FAILED" | grep -v "^  *SSB schedule" ; [ ${PIPESTATUS[0]} = 0 ] && pass=$((pass+1)) || fail=$((fail+1))
+
+echo "== the schedule is the same on every machine (golden checksums, 686 symbols)"
+got=$("$BIN" --checksum 686)
+GOLD="ssb 0x7978A584  fm 0x742EB56C"
+[ "$got" = "$GOLD" ] && ok "schedule checksums $got" || bad "schedule checksums changed: $got (golden: $GOLD)"
+
+echo "== SSB mode, picture '$PIC', $NSYM symbols ($(awk -v n=$NSYM 'BEGIN{printf "%.1f",n*0.045}') s)"
+base25=$(psnr ssb --snr 25); echo "  reference: SNR 25 dB -> $base25 dB"
+clean=$(psnr ssb);            echo "  reference: no noise  -> $clean dB"
+within "carrier offset +45 Hz (found from the leader)"  "$(psnr ssb --snr 25 --foff 45)"  "$base25" 1.0
+within "carrier offset -45 Hz"                          "$(psnr ssb --snr 25 --foff -45)" "$base25" 1.0
+within "starts 900 ms late"                              "$(psnr ssb --snr 25 --tshift 900)" "$base25" 0.5
+within "sound card clock +150 ppm"                       "$(psnr ssb --snr 25 --clock-err 0.00015)"  "$base25" 1.0
+within "sound card clock -150 ppm"                       "$(psnr ssb --snr 25 --clock-err -0.00015)" "$base25" 1.0
+within "HF fading, good"                                 "$(psnr ssb --snr 25 --fade good)"     "$base25" 6
+within "HF fading, moderate"                             "$(psnr ssb --snr 25 --fade moderate)" "$base25" 8
+within "HF fading, poor"                                 "$(psnr ssb --snr 25 --fade poor)"     "$base25" 12
+f=$(psnr ssb --snr 25 --fade flutter); echo "  info   flutter fading (10 Hz Doppler spread): $f dB (the 25 Hz carrier spacing cannot follow it: expected to fail)"
+base15=$(psnr ssb --snr 15); base10=$(psnr ssb --snr 10)
+ge "$base25" "$(awk -v a=$base15 'BEGIN{print a+1}')" && ge "$base15" "$(awk -v a=$base10 'BEGIN{print a+1}')" && ok "quality follows SNR: 25 dB $base25, 15 dB $base15, 10 dB $base10" || bad "quality does not follow SNR: 25 dB $base25, 15 dB $base15, 10 dB $base10"
+
+echo "== progressive: every prefix of a transmission is as good as a transmission made for that length"
+out=$(nice -n 19 "$BIN" ssb --snr 25 --image "$PIC" --nsym $NSYM --taus 0.1,0.2,0.4,0.7,1.0 | awk '/PSNR/{print $7}' | paste -sd' ')
+echo "  prefix PSNR at 10/20/40/70/100 %: $out"
+echo "$out" | awk '{m=1; for(i=2;i<=NF;i++) if($i<$(i-1)-0.05) m=0; exit !m}' && ok "quality never falls as more is received" || bad "quality falls as more is received"
+pre=$(nice -n 19 "$BIN" ssb --snr 25 --image "$PIC" --nsym $NSYM --taus 0.4 | awk '/PSNR/{print $7}')
+ded=$(nice -n 19 "$BIN" ssb --snr 25 --image "$PIC" --nsym $((NSYM*4/10)) --taus 1.0 | awk '/PSNR/{print $7}')
+within "first 40% of a $NSYM symbol transmission vs one made for $((NSYM*4/10)) symbols" "$pre" "$ded" 0.7
+
+echo "== flat areas: block structure of the error (1.0 = none; the block DCT it replaced had 2.8 at 40% and 1.9 at 100% of the time)"
+blk() { nice -n 19 "$BIN" "$@" --snr 20 --image "$PIC" --nsym $NSYM --taus 0.4,1.0 | awk '/PSNR/{split($NF,a,"/"); v=v" "a[1]} END{print v}'; }
+lw=$(blk ssb --decoder wiener); ls_=$(blk ssb --decoder smooth)
+echo "  Wiener:$lw   smooth decoder:$ls_   (at 40% / 100%)"
+for i in 1 2; do
+  l=$(echo $ls_ | awk -v i=$i '{print $i}'); lwi=$(echo $lw | awk -v i=$i '{print $i}')
+  awk -v l=$l 'BEGIN{exit !(l<=1.3)}' && ok "smooth decoder: almost no block structure ($l)" || bad "smooth decoder: block structure $l"
+  awk -v l=$lwi 'BEGIN{exit !(l<=1.6)}' && ok "even plain Wiener has almost no block structure ($lwi)" || bad "plain Wiener: block structure $lwi"
+done
+sp=$(nice -n 19 "$BIN" ssb --snr 20 --image "$PIC" --nsym $NSYM --taus 1.0 --decoder smooth | awk '/PSNR/{print $7}'); wp=$(nice -n 19 "$BIN" ssb --snr 20 --image "$PIC" --nsym $NSYM --taus 1.0 --decoder wiener | awk '/PSNR/{print $7}')
+within "the smooth decoder costs no PSNR (smooth $sp, Wiener $wp)" "$sp" "$wp" 0.3
+
+echo "== FM radio mode (pre-emphasis, deviation limiter, f^2 noise, de-emphasis, 300-3000 Hz)"
+fm25=$(psnr fm --snr 25); echo "  reference: SNR 25 dB -> $fm25 dB"
+v=$(nice -n 19 "$BIN" fm --snr 25 --image "$PIC" --nsym 60 --taus 1.0 | awk '/vis 0x/{print $2,$3}')
+[ "$v" = "0x1A23 (FM)" ] && ok "VIS code names the FM mode ($v)" || bad "VIS code of the FM mode: $v"
+v=$(nice -n 19 "$BIN" ssb --snr 25 --image "$PIC" --nsym 60 --taus 1.0 | awk '/vis 0x/{print $2,$3}')
+[ "$v" = "0x1923 (SSB)" ] && ok "VIS code names the SSB mode ($v)" || bad "VIS code of the SSB mode: $v"
+within "limiter at 0.8 of the clean peak"  "$(psnr fm --snr 25 --fm-limit 0.8)" "$fm25" 3
+within "limiter at 0.6 of the clean peak"  "$(psnr fm --snr 25 --fm-limit 0.6)" "$fm25" 6
+within "late start and clock error"        "$(psnr fm --snr 25 --tshift 500 --clock-err 0.0001)" "$fm25" 1.0
+
+echo "== the existing application ignores this audio (no phantom pictures, no crash)"
+if [ -x "$QSSTV" ]; then
+  T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+  export HOME=$T/home XDG_CONFIG_HOME=$T/home/.config XDG_DATA_HOME=$T/home/.local/share; mkdir -p "$HOME"
+  for m in ssb fm; do
+    nice -n 19 "$BIN" $m --snr 20 --image "$PIC" --nsym 120 --wav "$T/$m.wav" >/dev/null
+    timeout 300 "$QSSTV" --batch -o "$T/o_$m" "$T/$m.wav" >"$T/$m.log" 2>&1; rc=$?
+    n=$(ls "$T/o_$m" 2>/dev/null | wc -l)
+    [ $rc = 1 ] && [ "$n" = 0 ] && ok "$m: the application decodes no picture from it (exit $rc)" || bad "$m: exit $rc, $n files written"
+  done
+else
+  echo "  skipped (no application at $QSSTV)"
+fi
+echo "== $pass passed, $fail failed"
+[ $fail = 0 ]

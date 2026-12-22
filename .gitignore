@@ -72,3 +72,6 @@ tests/template/legacy-golden/gen
 
 # native .deb/.rpm output (packaging/linux/make-packages.sh)
 /packages-out/
+
+# analog OFDM test harness build output (tests/analogofdm/build.sh)
+tests/analogofdm/build/

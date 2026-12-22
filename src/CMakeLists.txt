@@ -335,6 +335,9 @@ set(QSSTV_SOURCES
     utils/hybridcrypt.cpp
     sstv/visfskid.cpp
     sstv/synctrain.cpp
+    analogofdm/aofdm_image.cpp
+    analogofdm/aofdm_modem.cpp
+    analogofdm/aofdm_sched.cpp
     dsp/filters.cpp
     dsp/noiseblanker.cpp
     dsp/cnrmeter.cpp
@@ -468,7 +471,7 @@ if(WIN32 OR APPLE)
 endif()
 
 target_include_directories(qsstv PRIVATE
-    aprs config dispatch drmrx drmtx dsp editor gps logbook mainwidgets
+    analogofdm aprs config dispatch drmrx drmtx dsp editor gps logbook mainwidgets
     rig scope sound sstv template utils widgets xmlrpc videocapt android qml nr
 )
 
@@ -483,6 +486,10 @@ set_target_properties(qsstv PROPERTIES OUTPUT_NAME qsstv-experimental)
 set_target_properties(qsstv PROPERTIES
     AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR};${CMAKE_CURRENT_SOURCE_DIR}/config;${CMAKE_CURRENT_SOURCE_DIR}/dispatch;${CMAKE_CURRENT_SOURCE_DIR}/drmrx;${CMAKE_CURRENT_SOURCE_DIR}/drmtx;${CMAKE_CURRENT_SOURCE_DIR}/dsp;${CMAKE_CURRENT_SOURCE_DIR}/logbook;${CMAKE_CURRENT_SOURCE_DIR}/mainwidgets;${CMAKE_CURRENT_SOURCE_DIR}/rig;${CMAKE_CURRENT_SOURCE_DIR}/scope;${CMAKE_CURRENT_SOURCE_DIR}/sound;${CMAKE_CURRENT_SOURCE_DIR}/sstv;${CMAKE_CURRENT_SOURCE_DIR}/utils;${CMAKE_CURRENT_SOURCE_DIR}/widgets;${CMAKE_CURRENT_SOURCE_DIR}/xmlrpc;${CMAKE_CURRENT_SOURCE_DIR}/videocapt"
 )
+
+# The schedule of the analog OFDM modes is the on-air format: transmitter and receiver must compute the same numbers on every machine, so no
+# fused multiply-add (tests/analogofdm checks the checksums).
+set_source_files_properties(analogofdm/aofdm_sched.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
 
 target_compile_definitions(qsstv PRIVATE QT_DEPRECATED_WARNINGS)
 target_compile_options(qsstv PRIVATE -Wno-implicit-fallthrough)
