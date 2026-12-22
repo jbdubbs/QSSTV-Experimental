@@ -12,6 +12,7 @@ extern bool alsaSelected;
 extern bool swapChannel;
 extern bool duplicateChannel;
 extern bool pttToneOtherChannel;
+extern bool cm108CardControls;   //!< Android: set the volumes of a CM108 sound card when the sound starts (#239)
 extern bool useVOX;   //!< send a leading tone before a transmission, so that a VOX keyed transmitter is on when the picture starts
 extern QString inputAudioDevice;
 extern QString outputAudioDevice;

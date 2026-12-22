@@ -2,10 +2,16 @@
 #include "configparams.h"   // inputAudioDevice, outputAudioDevice, micPreset, rxGainDb, the channel options (via soundconfig.h)
 #include "platformpermissions.h"
 #include "androidaudio.h"
+#include "androidusb.h"
+#include "mainwindow.h"
+#include "txwidget.h"
+#include "txfunctions.h"
 
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QMetaObject>
+#include <QThread>
+#include <QTimer>
 
 #include <android/log.h>
 
@@ -101,6 +107,51 @@ void soundAndroid::setRxGainDb(double db)
   gainQ16=int(std::lround(std::pow(10.0,db/20.0)*65536.0));
 }
 
+// The person has not answered the system's box (may the program use the USB device) yet: the sound goes on as it is, and when they have answered
+// the sound is started again, which sets the volumes of the card. Not while a picture is being sent.
+static void retryCardControls()
+{
+  static QTimer *timer=nullptr;
+  if(timer!=nullptr) return;
+  timer=new QTimer(qApp);
+  auto *waited=new QElapsedTimer;
+  waited->start();
+  QObject::connect(timer,&QTimer::timeout,qApp,[waited]
+    {
+      if(waited->elapsed()>10*60*1000)
+        {
+          timer->deleteLater();
+          timer=nullptr;
+          delete waited;
+          return;
+        }
+      if(!androidCm108Permitted()) return;
+      if(txWidgetPtr!=nullptr && txWidgetPtr->functionsPtr()->txBusy()) return;
+      timer->deleteLater();
+      timer=nullptr;
+      delete waited;
+      ALOG("usb card: allowed, the sound is started again to set the volumes");
+      if(mainWindowPtr!=nullptr) mainWindowPtr->soundSettingsChanged();
+    });
+  timer->start(1000);
+}
+
+// the sound goes through a USB sound card: one of the two is chosen by name, or the system picks the route and a USB card is plugged in
+static bool usesUsbCard()
+{
+  auto isUsb=[](bool inputs,const QString &saved)
+    {
+      const int id=androidDeviceId(saved,inputs);
+      for(const androidAudioDevice &d:androidAudioDevices(inputs))
+        {
+          const bool usb=(d.type==11 || d.type==22);   // TYPE_USB_DEVICE, TYPE_USB_HEADSET
+          if(id==0 ? usb : (d.id==id && usb)) return true;
+        }
+      return false;
+    };
+  return isUsb(true,inputAudioDevice) || isUsb(false,outputAudioDevice);
+}
+
 bool soundAndroid::init(int samplerate)
 {
   soundDriverOK=false;
@@ -117,6 +168,18 @@ bool soundAndroid::init(int samplerate)
   // sums a stereo stream for them, which would put the tone into the picture.
   outChannels=(pttToneOtherChannel && !duplicateChannel) ? 2 : 1;
   setRxGainDb(rxGainDb);
+
+  if(cm108CardControls && usesUsbCard())
+    {
+      // #239: a CM108 starts with the output 10 dB down and the automatic gain of its microphone on. This is done before a stream is
+      // opened: the system's audio driver builds the sound card anew, and a stream would keep the old one alive.
+      QStringList log;
+      bool waiting=false;
+      const bool changed=androidCm108CardControls(log,waiting);
+      for(const QString &line:log) ALOG("usb card: %s",qPrintable(line));
+      if(changed) QThread::msleep(2500);   // the new sound card is registered by then
+      if(waiting) retryCardControls();
+    }
 
   // the saved names are the ones androidAudioDevices() makes ("Phone speaker", "USB audio: Digirig Mobile"); 0 lets the system
   // choose the route, which follows a headset being plugged in

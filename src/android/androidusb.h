@@ -2,6 +2,7 @@
 #define ANDROIDUSB_H
 
 #include <QList>
+#include <QStringList>
 #include <QString>
 
 // USB serial adapters on Android (a Digirig, a radio cable): src/android/androidusb.cpp calls
@@ -48,5 +49,15 @@ bool androidCm108Open(const QString &name,QString &why);
 bool androidCm108Send(const QString &name,const unsigned char data[4],QString &why);
 
 void androidCm108Close(const QString &name);
+
+//! Sets the volumes of the mixer of every attached CM108 sound card (the output at its highest, the automatic gain of the input off, its
+//! volume 0 dB; #239) when that has not been done since it was plugged in. The system's audio driver builds the card anew, so this goes
+//! before any sound stream is opened. true when a card was changed (the caller waits a moment for the new card); \a log has what was done.
+//! A card the program may not use yet is asked for (a box over the program) and left alone: \a waiting is set, and androidCm108Permitted()
+//! turns true when the person has answered.
+bool androidCm108CardControls(QStringList &log,bool &waiting);
+
+//! Every attached CM108 interface may be used by the program (true when there is none)
+bool androidCm108Permitted();
 
 #endif // ANDROIDUSB_H

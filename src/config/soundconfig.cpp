@@ -51,6 +51,7 @@ bool alsaSelected;
 bool swapChannel;
 bool duplicateChannel;
 bool pttToneOtherChannel;
+bool cm108CardControls;
 bool useVOX;
 QString inputAudioDevice;
 QString outputAudioDevice;
@@ -217,6 +218,7 @@ void soundConfig::readSettings()
   pulseSelected=qSettings.value("pulseSelected",false).toBool();
   swapChannel=qSettings.value("swapChannel",false).toBool();
   pttToneOtherChannel=qSettings.value("pttToneOtherChannel",false).toBool();
+  cm108CardControls=qSettings.value("cm108CardControls",true).toBool();   // Android: the volumes of a CM108 sound card are set when the sound starts (#239)
   useVOX=qSettings.value("useVOX",QSettings().value("TX/useVOX",false)).toBool();   // the check box used to be on the Transmit tab
   // Default on, except for existing configs that rely on the PTT tone channel (duplicate overrides it)
   duplicateChannel=qSettings.value("duplicateChannel",!pttToneOtherChannel).toBool();
@@ -252,6 +254,7 @@ void soundConfig::writeSettings()
   qSettings.setValue("swapChannel",swapChannel);
   qSettings.setValue("duplicateChannel",duplicateChannel);
   qSettings.setValue("pttToneOtherChannel",pttToneOtherChannel);
+  qSettings.setValue("cm108CardControls",cm108CardControls);
   qSettings.setValue("useVOX",useVOX);
   qSettings.setValue ("soundRoutingInput", soundRoutingInput );
   qSettings.setValue ("soundRoutingOutput",soundRoutingOutput );

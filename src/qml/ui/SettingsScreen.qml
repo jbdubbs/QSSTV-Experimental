@@ -360,6 +360,12 @@ Rectangle {
                 checkable: true; checked: SettingsController.pttToneOtherChannel; enabledRow: !SettingsController.duplicateChannel
                 onToggled: (on) => SettingsController.pttToneOtherChannel = on
             }
+            PreferenceRow {
+                objectName: "cm108CardRow"
+                icon: Icons.volume; title: qsTr("Set the CM108's volumes"); summary: qsTr("Full output, no automatic gain on the input. The sound restarts for a moment when it starts")
+                checkable: true; checked: SettingsController.cm108CardControls
+                onToggled: (on) => SettingsController.cm108CardControls = on
+            }
             PrefGroup { text: qsTr("Radio control") }
             PreferenceRow {
                 icon: Icons.usb; title: qsTr("USB interface"); chevron: true

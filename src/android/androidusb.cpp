@@ -155,3 +155,33 @@ void androidCm108Close(const QString &name)
 {
   QJniObject::callStaticMethod<void>(cm108Helper,"close","(Ljava/lang/String;)V",jstr(name).object<jstring>());
 }
+
+bool androidCm108CardControls(QStringList &log,bool &waiting)
+{
+  bool changed=false;
+  waiting=false;
+  for(const androidUsbPort &dev:androidCm108Devices())
+    {
+      if(!dev.permitted)
+        {
+          // the box of the system comes up, and the answer is not waited for: the sound must not stand still behind it
+          QJniObject::callStaticMethod<void>(cm108Helper,"requestPermission","(Landroid/content/Context;Ljava/lang/String;)V",
+                                             context().object<jobject>(),jstr(dev.name).object<jstring>());
+          log.append(dev.name+": the system is asked whether the program may use it");
+          waiting=true;
+          continue;
+        }
+      const QString text=QJniObject::callStaticObjectMethod(cm108Helper,"setCardControls","(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;",
+                                                            context().object<jobject>(),jstr(dev.name).object<jstring>()).toString();
+      for(const QString &line:text.split('\n',Qt::SkipEmptyParts)) log.append(dev.name+": "+line);
+      if(text.contains("card controls set")) changed=true;
+    }
+  return changed;
+}
+
+bool androidCm108Permitted()
+{
+  for(const androidUsbPort &dev:androidCm108Devices())
+    if(!dev.permitted) return false;
+  return true;
+}

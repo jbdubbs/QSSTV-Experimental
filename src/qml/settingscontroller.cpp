@@ -302,6 +302,7 @@ QString SettingsController::routeDetail() const {return soundIOPtr ? soundIOPtr-
 bool SettingsController::swapChannel() const {return ::swapChannel;}
 bool SettingsController::duplicateChannel() const {return ::duplicateChannel;}
 bool SettingsController::pttToneOtherChannel() const {return ::pttToneOtherChannel;}
+bool SettingsController::cm108CardControls() const {return ::cm108CardControls;}
 
 // the same keys the sound page writes; a changed device or microphone setting reopens the sound device (as OK in the classic dialog does)
 void SettingsController::saveSound(const char *key,const QVariant &value,bool restart)
@@ -369,6 +370,14 @@ void SettingsController::setSwapChannel(bool on)
   if(on==::swapChannel) return;
   ::swapChannel=on;
   saveSound("swapChannel",on,false);
+}
+
+// read when the sound starts: it takes effect the next time the sound is started
+void SettingsController::setCm108CardControls(bool on)
+{
+  if(on==::cm108CardControls) return;
+  ::cm108CardControls=on;
+  saveSound("cm108CardControls",on,false);
 }
 
 void SettingsController::setDuplicateChannel(bool on)

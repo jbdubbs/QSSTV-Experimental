@@ -69,6 +69,7 @@ class SettingsController : public QObject
   Q_PROPERTY(QString routeDetail READ routeDetail NOTIFY audioChanged)                //!< what the sound system really opened
   Q_PROPERTY(bool swapChannel READ swapChannel WRITE setSwapChannel NOTIFY audioChanged)                      //!< the audio in the other channel (not with both channels)
   Q_PROPERTY(bool duplicateChannel READ duplicateChannel WRITE setDuplicateChannel NOTIFY audioChanged)      //!< the same audio in both channels
+  Q_PROPERTY(bool cm108CardControls READ cm108CardControls WRITE setCm108CardControls NOTIFY audioChanged)   //!< the volumes of a CM108 sound card are set when the sound starts (#239)
   Q_PROPERTY(bool pttToneOtherChannel READ pttToneOtherChannel WRITE setPttToneOtherChannel NOTIFY audioChanged)   //!< a key tone in the other channel (not with both channels)
   // identification: CW and the text sent into the waterfall
   Q_PROPERTY(QString cwText READ cwText WRITE setCwText NOTIFY identChanged)
@@ -180,6 +181,8 @@ public:
   bool duplicateChannel() const;
   void setDuplicateChannel(bool on);
   bool pttToneOtherChannel() const;
+  bool cm108CardControls() const;
+  void setCm108CardControls(bool on);
   void setPttToneOtherChannel(bool on);
 
   QString cwText() const;
