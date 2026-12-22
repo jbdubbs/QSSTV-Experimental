@@ -46,26 +46,26 @@ This program is based in part on QSSTV and, like it, is released under the GNU G
 #### Receive
 
 - **Much better receiver** - weak pictures start far more often (VIS and sync-pulse detection), fading and noise no longer split or invent pictures; matches or exceeds MMSSTV 1.13
-- **Noise reduction (experimental)** - saves a cleaned copy of each received picture; runs on the CPU, or optionally as the downloadable *High Quality* (SCUNet) module
+- **Noise reduction (experimental)** - saves a denoised copy of the received SSTV image.  Fast (built-in) or Quality (SCUNet) modes.
 - **Quality Enhance options** - noise blanker, averaged-phase demodulator and a selectable Picture filter (Standard / Sharp / Sharpest)
 - **Auto slant** - corrects a sound clock or transmitter off by up to 4%, as MMSSTV does
 - **Sample-rate calibration** - from WWV time ticks, NTP, or the slant of a received picture
 - **Decode from audio files** - WAV, MP3, FLAC, OGG, AAC, at about 10x real time, from the GUI (*File > Decode SSTV From File...*) or headless
-- **Mic-E position bursts** - received after SSTV and DRM pictures, shown in the viewer, kept next to the picture, and passed to APRS programs such as YAAC over KISS (TCP or serial) or AGWPE
+- **Automatic Picture Reporting Network** - Transmissions can carry GPS info in the form of a packet mic-e burst, which is received and stored with the image, as well as relayed to APRS mapping programs like PinPoint, UIView, or YAAC.  Described by WA8LMF.
 
 #### Transmit
 
-- **New SSTV modes** - *JB60* (~61 s, 640x496 color) and *PD120W* (16:9 widescreen PD120); every mode checked against MMSSTV timing
+- **New Experimental SSTV modes** - *JB60* (~61 s, 640x496 color) and *PD120W* (16:9 widescreen PD120)
 - **Grids, pan and zoom** - 1x2, 2x1 and 2x2 stitched pictures on the larger modes and DRM, with exact framing before sending
 - **WA8LMF Beacon** - sends a webcam picture (or the picture on the tab) at an interval, with Pause/Resume and Send now
 - **GPS in templates** - a serial GPS fills in coordinates, grid square and an internet city/state lookup; optional Mic-E position burst after each transmission
-- **CM108 GPIO PTT** - push-to-talk through a USB sound-card interface
+- **CM108 GPIO PTT** - push-to-talk through a CM108 or CM119 USB interface (Allscan URI, Masters Communications DRA, etc)
 - **Drag and drop** - pictures onto the TX picture and TX Stock, templates onto the Templates page
 
 #### DRM (digital SSTV)
 
 - **Progressive reception** - previews as the picture arrives, improving over time
-- **AVIF encoding** - shorter transmissions at higher quality; new Resolution box and 20-step Quality slider with a live preview
+- **AVIF encoding** - shorter transmissions at higher quality
 - **4.8 kHz bandwidth** - for VHF/UHF FM data-port radios (not for HF)
 
 #### Templates, gallery and images
@@ -76,8 +76,8 @@ This program is based in part on QSSTV and, like it, is released under the GNU G
 
 #### Platforms and everything around the program
 
-- **Android app** - receive, transmit, gallery, template editor, DRM, GPS and CAT on a phone or tablet
-- **Native .deb and .rpm packages**, a Windows installer, an updated AppImage and macOS build; the program announces new releases
+- **Android app** - receive, transmit, gallery, template editor, DRM, GPS and CAT on a phone or tablet. 90% of desktop functionality.
+- **All desktop platforms**, Windows x86, Linux x86 + arm, MacOS x86 + Apple Silicon; the program announces new releases
 - **Command line** - `--listen`, `--batch`, `--encode`, `--denoise` and `--audio-info` for headless use and scripting
 - **ADIF logbook broadcast over UDP**, a separate FSK ID check box (Configuration > ID), desktop theme support, and the User's Guide built in and online
 
@@ -89,7 +89,7 @@ Dozens of bug fixes (audio levels, preamble and postamble tones, CW ID after DRM
 
 Ready-to-run builds are published on the [Releases page](https://github.com/jbdubbs/QSSTV-Experimental/releases):
 
-- **Linux:** download the `.AppImage`, make it executable (`chmod +x QSSTV-Experimental-*.AppImage`) and run it. Debian 13 / Ubuntu 25.10 or newer and Fedora 41 or newer can install the native `.deb` or `.rpm` instead.
+- **Linux:** download the `.AppImage`, make it executable (`chmod +x QSSTV-Experimental-*.AppImage`) and run it. DEB and RPM packages require Debian 13 and Fedora 41 due to Qt version.  WILL NOT work on an older distro.  Use the AppImage instead.
 - **Windows:** download and run the `-win64.exe` installer. The installer is unsigned, so Windows SmartScreen may warn: choose "More info", then "Run anyway".
 - **macOS (experimental):** Released for Intel/Apple Silicon but no testing hardware.  Give it a try, and file an issue if it doesn't work. MacOS 15 or later.
 - **Android:** download and side-load the APK from the releases page.  Android 10 or higher.
@@ -123,5 +123,6 @@ I'd like to record a special thank you to all the testers of QSSTV-Experimental:
 - Stephen WA8LMF (http://wa8lmf.net/) (Extensive Windows SSTV and DRM testing of nearly every test release)
 - Rick KC8LOQ (Testing and feedback on several Windows releases)
 - Finn KF8GTK (Testing and feedback on Linux releases)
+- Jason KF8APM (Testing and feedback on Windows releases)
 - ploeffler (Testing, PRs, and ideas)
 - barnburner6503 (Testing and bug reports)
