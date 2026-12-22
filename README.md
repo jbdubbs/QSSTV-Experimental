@@ -10,7 +10,15 @@ QSSTV-Experimental is an amateur-radio program for sending and receiving **SSTV*
 It is a fork of **QSSTV 9.5.11**, written by **Johan Maes, ON4QZ** (copyright 2000-2019, <https://www.qsl.net/o/on4qz>).
 The HAMDRM software in QSSTV is based on RX/TXAMADRM by **PA0MBO**. Further contributions to the Qt6/macOS/FreeBSD
 porting and fixes came from Jörg Wunsch (DL8DTL), Daniele Forsi, hspil, Ruxton, AsciiWolf, Barry de Graaff, Greg Tangey and
-Sam Saccone. This program is based in part on QSSTV and, like it, is released under the GNU GPL v3 (see `COPYING` and `LICENSE`).
+Sam Saccone.
+
+The credits of the original QSSTV (<https://www.qsl.net/o/on4qz/qsstv/faq.html#Credits>) also thank VK4AES (Erik) for his
+program EasyPal, which Johan Maes used extensively during testing: BSR and Hybrid mode were made compatible with EasyPal.
+They thank David (KI6ZHD), Guido (ON4BAG), Franco (IW2DHW), Richard (KF5OIM),
+Gilles (VE2GQF), Murry (VE9MB), Claude (F5BAI), Al (W2ADS), David (F4BPP) for the installation tutorials, all users of QSSTV, and
+everyone who packages it for a distribution or suggested a feature. We add our thanks.
+
+This program is based in part on QSSTV and, like it, is released under the GNU GPL v3 (see `COPYING` and `LICENSE`).
 
 ## Original QSSTV Features
 
@@ -34,62 +42,54 @@ Sam Saccone. This program is based in part on QSSTV and, like it, is released un
 - **Android** (10 or later)
 
 ### What's New?
-#### Features
 
-- **Sample-rate calibration** - from WWV time ticks, NTP, or the slant of a received SSTV picture
-- **Decode SSTV from audio files** - (WAV, MP3, FLAC, OGG, AAC), from the GUI (*File > Decode SSTV From File...*) at about 10x real time
-- **New SSTV modes:** - *JB60*, a ~61 s 640*496 color mode, and *PD120W*, a 16:9 widescreen PD120
-- **Stitched grid images:** - transmit pictures as 1x2, 2x1 or 2x2 grids on the higher resolution SSTV modes and DRM
-- **Pan/Zoom images for transmission** - Place images exactly how you want them in-frame (and in grids) before transmission
-- **Gallery multi-select** - to delete or send several images to TX, with the Del key for quick deletion
-- **WebP, AVIF and HEIC** - image formats, with EXIF/HEIF orientation applied on import
-- **Image viewer zoom and pan:** - smooth mouse-wheel zoom and drag-to-pan
-- **Clipboard support:** - copy images from anywhere, paste into the transmit window or TX stock
-- **New template editor** - rebuilt from scratch for the overlay on transmitted pictures: undo/redo, zoom, snapping, gradients, shadows, text boxes that wrap and shrink to fit, group resize and rotate, layers, a macro palette, starter templates and color bars, and a size preview of the template on every SSTV mode. 
-- **ADIF logbook broadcast over UDP** - on every OS
-- **DRM Live size-slider preview:** - the picture preview updates as the slider is dragged
-- **DRM Progressive Image Reception** - Image previews as you receive, improving in quality over time
-- **DRM AVIF Encoding** - Allows shorter transmissions at higher image quality
-- **DRM New Bandwidth Option** - Now allows 4.8 kHz bandwidth for VHF/UHF FM data port radios (not to be used on HF)
-- **Follows Desktop Themes** - On Linux builds (also should on other OSs.  I'm not buying a Windows license to find out)
-- **WA8LMF Beacon Mode** - Beacons a connected webcam image at a user-defined interval, with Pause/Resume and Send now buttons
-- **GPS Functionality In Templates** - Connects to a serial GPS device and allows insertion of coordinates and an internet-connected location name lookup
+#### Receive
 
-#### Other changes and updates
+- **Much better receiver** - weak pictures start far more often (VIS and sync-pulse detection), fading and noise no longer split or invent pictures; matches or exceeds MMSSTV 1.13
+- **Noise reduction (experimental)** - saves a cleaned copy of each received picture; runs on the CPU, or optionally as the downloadable *High Quality* (SCUNet) module
+- **Quality Enhance options** - noise blanker, averaged-phase demodulator and a selectable Picture filter (Standard / Sharp / Sharpest)
+- **Auto slant** - corrects a sound clock or transmitter off by up to 4%, as MMSSTV does
+- **Sample-rate calibration** - from WWV time ticks, NTP, or the slant of a received picture
+- **Decode from audio files** - WAV, MP3, FLAC, OGG, AAC, at about 10x real time, from the GUI (*File > Decode SSTV From File...*) or headless
+- **Mic-E position bursts** - received after SSTV and DRM pictures, shown in the viewer, kept next to the picture, and passed to APRS programs such as YAAC over KISS (TCP or serial) or AGWPE
 
-- **Receiver Improved** - Major receiver improvements that now match or exceed performance of MMSSTV 1.13
+#### Transmit
 
-1. Fixed - Changing audio devices results in the receiver not starting back up correctly
-2. Fixed - Images in the viewer show 0x0 dimensions
-3. Fixed - Loading a new image into TX Stock disappears after relaunching the app
-4. Fixed - When deleting an image from the gallery, image properties don't shift with the rest of the images
-5. Fixed - Various size and fitment UI issues
-6. Fixed - Audio level issues compared to MMSSTV, added stereo output
-7. Fixed - Image editor now places elements in the center of the screen (used to disappear)
-8. Fixed - Save Waterfall Image now works
-9. Fixed - Preamble and Postamble TX tones, including FSK ID
-10. Fixed - TX Test Pattern in both SSTV and DRM modes
-11. Fixed - DRM failed to display an image even though one was received on later builds
-12. Fixed - DRM transmitter and receiver mismatched "boosted pilot tables"
-13. Fixed - Crash when aborting file dialog TX with "To sound card and record"
-14. Fixed - Test signal dialog doesn't save user settings
-15. Fixed - Crash when audio device fails to initialize on startup
-16. Fixed - CW ID at the end of a DRM image
-17. Fixed - Camera will not save over 1280x960 image from certain flakey devices
-18. Fixed - Mode and sensitivity combos in SSTV mode needed receiver restart to take effect
-19. Updated - From Qt5/qmake to Qt6/cmake
-20. Updated - From platform-specific audio, camera, and serial port devices to Qt-based abstracted devices (cross-platform)
-21. Updated - Splash and icons
-22. Updated - Documentation.  Now both offline and online.
-23. Removed - Dead or abandoned code or assets
-24. New - Automatic update notifications
-25. New - Receive images from your sound card on the command line (--listen), or encode and decode files as well from various audio formats
+- **New SSTV modes** - *JB60* (~61 s, 640x496 color) and *PD120W* (16:9 widescreen PD120); every mode checked against MMSSTV timing
+- **Grids, pan and zoom** - 1x2, 2x1 and 2x2 stitched pictures on the larger modes and DRM, with exact framing before sending
+- **WA8LMF Beacon** - sends a webcam picture (or the picture on the tab) at an interval, with Pause/Resume and Send now
+- **GPS in templates** - a serial GPS fills in coordinates, grid square and an internet city/state lookup; optional Mic-E position burst after each transmission
+- **CM108 GPIO PTT** - push-to-talk through a USB sound-card interface
+- **Drag and drop** - pictures onto the TX picture and TX Stock, templates onto the Templates page
+
+#### DRM (digital SSTV)
+
+- **Progressive reception** - previews as the picture arrives, improving over time
+- **AVIF encoding** - shorter transmissions at higher quality; new Resolution box and 20-step Quality slider with a live preview
+- **4.8 kHz bandwidth** - for VHF/UHF FM data-port radios (not for HF)
+
+#### Templates, gallery and images
+
+- **New template editor** - undo/redo, snapping, gradients, shadows, layers, text that shrinks to fit, macro palette, starter templates and a size preview on every mode; imports MMSSTV templates
+- **Gallery and viewer** - multi-select, zoom and pan, clipboard copy and paste
+- **WebP, AVIF and HEIC** - with EXIF orientation applied on import
+
+#### Platforms and everything around the program
+
+- **Android app** - receive, transmit, gallery, template editor, DRM, GPS and CAT on a phone or tablet
+- **Native .deb and .rpm packages**, a Windows installer, an updated AppImage and macOS build; the program announces new releases
+- **Command line** - `--listen`, `--batch`, `--encode`, `--denoise` and `--audio-info` for headless use and scripting
+- **ADIF logbook broadcast over UDP**, a separate FSK ID check box (Configuration > ID), desktop theme support, and the User's Guide built in and online
+
+#### And more...
+
+Dozens of bug fixes (audio levels, preamble and postamble tones, CW ID after DRM, crashes when an audio device fails and more), the move from Qt 5/qmake to Qt 6/CMake, new splash and icons, and the full history are on the [Releases page](https://github.com/jbdubbs/QSSTV-Experimental/releases).
 
 ## Download a pre-built release
 
 Ready-to-run builds are published on the [Releases page](https://github.com/jbdubbs/QSSTV-Experimental/releases):
 
-- **Linux:** download the `.AppImage`, make it executable (`chmod +x QSSTV-Experimental-*.AppImage`) and run it.
+- **Linux:** download the `.AppImage`, make it executable (`chmod +x QSSTV-Experimental-*.AppImage`) and run it. Debian 13 / Ubuntu 25.10 or newer and Fedora 41 or newer can install the native `.deb` or `.rpm` instead.
 - **Windows:** download and run the `-win64.exe` installer. The installer is unsigned, so Windows SmartScreen may warn: choose "More info", then "Run anyway".
 - **macOS (experimental):** Released for Intel/Apple Silicon but no testing hardware.  Give it a try, and file an issue if it doesn't work. MacOS 15 or later.
 - **Android:** download and side-load the APK from the releases page.  Android 10 or higher.
