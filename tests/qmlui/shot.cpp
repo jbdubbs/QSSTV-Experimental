@@ -399,6 +399,38 @@ int main(int argc, char **argv)
               tx->setMode(int(M2));   // not a favourite: the extra chip appears next to the four
               QTest::qWait(300);
             }
+          if (scene.startsWith("tx-jb31"))
+            {
+              // JB31 (analog OFDM): chosen on the page, it has a Length of its own, and a preview of how it would be received
+              auto fail = [&](const char *what) {fprintf(stderr, "FAIL: %s: %s\n", qPrintable(scene), what); exitCode = 1;};
+              savedTxMode = tx->mode();
+              tx->setMode(int(JB31));
+              QTest::qWait(400);
+              if (!tx->ofdm()) fail("the mode is not an analog OFDM one");
+              if (tx->modeName() != "JB31") fail("the mode name is not JB31");
+              if (tx->ofdmSeconds() != 31) fail("the Length is not 31 s at first");
+              const QString t31 = tx->timeText();
+              tx->setOfdmSeconds(60);
+              QTest::qWait(300);
+              if (tx->ofdmSeconds() != 60 || ofdmTxSeconds != 60) fail("the Length was not taken");
+              if (tx->timeText() == t31 || !tx->timeText().startsWith("1 min")) fail("the time does not follow the Length");
+              printf("  jb31  time \"%s\" at 31 s, \"%s\" at 60 s\n", qPrintable(t31), qPrintable(tx->timeText()));
+              tx->setOfdmSeconds(31);
+              bool inList = false;
+              for (const QVariant &m : tx->allModes()) if (m.toMap().value("mode").toInt() == int(JB31)) inList = true;
+              if (!inList) fail("JB31 is not in the list of all modes");
+              if (scene == "tx-jb31-preview")
+                {
+                  tx->setOfdmSeconds(15);
+                  tx->setOfdmPreviewLevel(2);
+                  for (int i = 0; i < 160 && !(tx->ofdmPreviewShown() && !tx->ofdmPreviewBusy()); i++) QTest::qWait(250);
+                  if (!tx->ofdmPreviewShown() || tx->ofdmPreviewBusy()) fail("no preview came");
+                  if (!tx->ofdmPreviewCaption().contains("typical signal") || !tx->ofdmPreviewCaption().contains("15 s")) fail("the caption is not the preview's");
+                  if (tx->ofdmPreview().isNull() || tx->ofdmPreview().size() != QSize(320, 240)) fail("the preview picture is not 320x240");
+                  printf("  jb31  preview: \"%s\"\n", qPrintable(tx->ofdmPreviewCaption()));
+                  QTest::qWait(300);
+                }
+            }
           if (scene == "tx-mode")
             {
               // a mode chosen on the page (a chip, or a row of "All modes") takes effect at once (#170): the page's own combo box emits

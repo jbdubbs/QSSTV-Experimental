@@ -1269,6 +1269,24 @@ void txWidget::stopOfdmPreview(bool switchOff)
   ofdmPreviewGeneration++;               // what is being made now is not wanted
   imageViewerPtr->clearReceptionPreview();
   if(switchOff) ui->ofdmPreviewComboBox->setCurrentIndex(0);
+  emit ofdmPreviewChanged();
+}
+
+int txWidget::ofdmPreviewLevel() const {return ui->ofdmPreviewComboBox->currentIndex();}
+
+void txWidget::setOfdmPreviewLevel(int level)
+{
+  level=qBound(0,level,ui->ofdmPreviewComboBox->count()-1);
+  ui->ofdmPreviewComboBox->setCurrentIndex(level);
+  updateOfdmPreview();
+  emit ofdmPreviewChanged();
+}
+
+void txWidget::setOfdmSeconds(int seconds)
+{
+  seconds=qBound(OFDMTXMIN,seconds,OFDMTXMAX);
+  if(ui->ofdmLengthSpinBox->value()==seconds) return;
+  ui->ofdmLengthSpinBox->setValue(seconds);      // valueChanged(): slotOfdmLengthChanged() does the rest
 }
 
 void txWidget::updateOfdmPreview()
@@ -1281,6 +1299,7 @@ void txWidget::updateOfdmPreview()
     }
   imageViewerPtr->setReceptionPreviewBusy(true);        // what is shown (if anything) is for what was before
   ofdmPreviewTimer.start();              // restarts the wait
+  emit ofdmPreviewChanged();
 }
 
 void txWidget::slotOfdmPreviewChanged(int)
@@ -1331,6 +1350,7 @@ void txWidget::slotOfdmPreviewReady(int generation,QImage img,double psnr,bool o
   const int level=ui->ofdmPreviewComboBox->currentIndex();
   if(!ok || level<=0 || generation!=ofdmPreviewGeneration || !isOfdmMode(sstvModeIndexTx)) return;
   imageViewerPtr->setReceptionPreview(img,tr("Estimated reception, %1 (%2 dB), %3 s: %4 dB").arg(tr(ofdmPreviewName[level])).arg((int)ofdmPreviewSnr[level]).arg(ofdmTxSeconds).arg(psnr,0,'f',1));
+  emit ofdmPreviewChanged();
 }
 
 void txWidget::slotOfdmLengthChanged(int s)

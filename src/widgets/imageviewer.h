@@ -165,6 +165,7 @@ public:
   void setReceptionPreviewBusy(bool busy);   //!< what is shown is out of date: it is made again (shown dimmed, with a note)
   bool hasReceptionPreview() const {return !receptionPreview.isNull();}
   QString receptionPreviewCaption() const {return receptionCaption;}
+  const QImage &receptionPreviewImage() const {return receptionPreview;}
   bool receptionPreviewBusy() const {return receptionBusy;}
   bool setLiveFrame(const QImage &frame);   // TXIMG only: show a camera picture with the template over it, without encoding or loading it
   void setGrid(int cols,int rows);   // TXIMG only: stitch cols x rows separately loaded segments

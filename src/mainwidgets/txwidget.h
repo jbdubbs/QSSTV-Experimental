@@ -178,6 +178,10 @@ public slots:
   void slotResizeChanged(int);
   void slotGridChanged(int);
   void slotOfdmLengthChanged(int);
+  // for the Qt Quick screen, which has no boxes of its own
+  int ofdmPreviewLevel() const;                 //!< 0 off, 1 strong, 2 typical, 3 weak
+  void setOfdmPreviewLevel(int level);
+  void setOfdmSeconds(int seconds);             //!< the Length of JB31 (the box follows, and everything that depends on it)
   void slotOfdmPreviewChanged(int);
   void slotOfdmPreviewTimer();
   void slotOfdmPreviewReady(int generation,QImage img,double psnr,bool ok);
@@ -197,6 +201,7 @@ signals:
   void modeSwitch(int);
   void txStopped();
   void progressChanged(int percent); //!< TX progress 0..100 (calibration dialog)
+  void ofdmPreviewChanged();         //!< the preview of an analog OFDM picture was made, taken away, or is being made again (Qt Quick screen)
   void txTimeChanged();              //!< the time the picture takes (txSeconds()) or the picture itself changed (Qt Quick screen)
   void placeStateChanged();          //!< the city and state lookup started, answered or failed (the Position page of the Qt Quick settings)
   void calibrationTxFinished();

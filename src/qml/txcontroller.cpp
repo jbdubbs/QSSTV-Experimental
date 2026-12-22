@@ -56,6 +56,7 @@ void TxController::connectToPage()
   m_connected=true;
   connect(txWidgetPtr,&txWidget::progressChanged,this,&TxController::progressTick);
   connect(txWidgetPtr,&txWidget::txTimeChanged,this,[this]{refreshPicture(); emit timeChanged();});
+  connect(txWidgetPtr,&txWidget::ofdmPreviewChanged,this,[this]{++m_ofdmRevision; emit ofdmChanged();});
   connect(txWidgetPtr->getImageViewerPtr(),&imageViewer::imageChanged,this,&TxController::refreshPicture);
   connect(txWidgetPtr->getImageViewerPtr(),&imageViewer::liveFrameShown,this,&TxController::refreshPicture);   // the live camera picture of the beacon (#160)
   connect(txWidgetPtr,&txWidget::calibrationTxFailed,this,&TxController::sampleFailed);
@@ -174,6 +175,31 @@ void TxController::resetFraming()
 
 int TxController::mode() const {return int(sstvModeIndexTx);}
 
+bool TxController::ofdm() const {return isOfdmMode(sstvModeIndexTx);}
+int TxController::ofdmSeconds() const {return ofdmTxSeconds;}
+void TxController::setOfdmSeconds(int s)
+{
+  if(!txWidgetPtr) return;
+  txWidgetPtr->setOfdmSeconds(s);
+  emit ofdmChanged();
+  emit timeChanged();
+}
+int TxController::ofdmPreviewLevel() const {return txWidgetPtr ? txWidgetPtr->ofdmPreviewLevel() : 0;}
+void TxController::setOfdmPreviewLevel(int l)
+{
+  if(!txWidgetPtr) return;
+  txWidgetPtr->setOfdmPreviewLevel(l);
+  emit ofdmChanged();
+}
+bool TxController::ofdmPreviewShown() const {return txWidgetPtr && txWidgetPtr->getImageViewerPtr()->hasReceptionPreview();}
+bool TxController::ofdmPreviewBusy() const {return txWidgetPtr && txWidgetPtr->getImageViewerPtr()->receptionPreviewBusy();}
+QString TxController::ofdmPreviewCaption() const {return txWidgetPtr ? txWidgetPtr->getImageViewerPtr()->receptionPreviewCaption() : QString();}
+const QImage &TxController::ofdmPreview() const
+{
+  static const QImage none;
+  return txWidgetPtr ? txWidgetPtr->getImageViewerPtr()->receptionPreviewImage() : none;
+}
+
 void TxController::setMode(int m)
 {
   if(m<0 || m>=NUMSSTVMODES || !txWidgetPtr) return;
@@ -231,8 +257,8 @@ QVariantList TxController::allModes() const
   for(int i=0;i<NUMSSTVMODES;i++)
     {
       const sSSTVParam &p=SSTVTable[i];
-      if(p.name.isEmpty() || isOfdmMode(i)) continue;      // (the analog OFDM modes are received only, for now)
-      const int seconds=int(p.imageTime+0.5);
+      if(p.name.isEmpty()) continue;
+      const int seconds=isOfdmMode(i) ? ofdmTxSeconds : int(p.imageTime+0.5);       // (the length of JB31 is the operator's: what the Length says)
       QVariantMap e;
       e["mode"]=i;
       e["name"]=p.name;

@@ -151,6 +151,74 @@ Column {
         }
     }
 
+    // JB31 (analog OFDM): it has no fixed time, so how long it is sent is chosen here, and a preview shows how it would be received after that long
+    Column {
+        objectName: "ofdmOptions"
+        width: parent.width
+        spacing: 4
+        visible: !AppModel.digital && TxController.ofdm
+        Item {
+            width: parent.width; height: 40
+            Text { x: 24; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Length"); color: Theme.primary; font.pixelSize: Theme.sp(14); font.weight: Font.Medium }
+            Text {
+                anchors.right: parent.right; anchors.rightMargin: 24; anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("%1 s").arg(TxController.ofdmSeconds); color: Theme.surfaceOn; font.pixelSize: Theme.sp(14); font.weight: Font.Medium
+            }
+        }
+        ChipScroller {
+            width: parent.width
+            Repeater {
+                model: [15, 31, 60, 120]
+                delegate: Chip {
+                    required property int modelData
+                    anchors.verticalCenter: parent.verticalCenter
+                    readonly property bool selected: TxController.ofdmSeconds === modelData
+                    text: qsTr("%1 s").arg(modelData)
+                    icon: selected ? Icons.check : ""
+                    tone: selected ? "selected" : "plain"
+                    onClicked: TxController.ofdmSeconds = modelData
+                }
+            }
+        }
+        Stepper {
+            objectName: "ofdmLengthStepper"
+            x: 24; width: Math.min(220, parent.width - 48)
+            label: qsTr("Seconds on the air (the longer, the better the picture)")
+            from: 10; to: 240; step: 1
+            value: TxController.ofdmSeconds
+            onChanged: (v) => TxController.ofdmSeconds = v
+        }
+        Item {
+            width: parent.width; height: 40
+            Text { x: 24; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Preview the reception"); color: Theme.primary; font.pixelSize: Theme.sp(14); font.weight: Font.Medium }
+        }
+        ChipScroller {
+            objectName: "ofdmPreviewChips"
+            width: parent.width
+            Repeater {
+                model: [qsTr("Off"), qsTr("Strong 30 dB"), qsTr("Typical 20 dB"), qsTr("Weak 12 dB")]
+                delegate: Chip {
+                    required property int index
+                    required property string modelData
+                    anchors.verticalCenter: parent.verticalCenter
+                    readonly property bool selected: TxController.ofdmPreviewLevel === index
+                    text: modelData
+                    icon: selected ? Icons.check : ""
+                    tone: selected ? "selected" : "plain"
+                    enabled: TxController.hasPicture || index === 0
+                    onClicked: TxController.ofdmPreviewLevel = index
+                }
+            }
+        }
+        Text {
+            x: 24; width: parent.width - 48
+            visible: TxController.ofdmPreviewLevel > 0
+            wrapMode: Text.WordWrap
+            text: qsTr("Shown over the picture: how it would be received with white noise of that strength. It does not know about fading or the radio.")
+            color: Theme.surfaceVariantOn; font.pixelSize: Theme.sp(12)
+        }
+    }
+
     // digital: the saved settings, the size of the picture, what it takes
     Column {
         width: parent.width

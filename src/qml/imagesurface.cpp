@@ -13,6 +13,7 @@ ImageSurface::ImageSurface(QQuickItem *parent) : QQuickPaintedItem(parent)
 const QImage &ImageSurface::image() const
 {
   if(m_source==2) return TxController::instance()->picture();
+  if(m_source==3) return TxController::instance()->ofdmPreview();
   return m_source==1 ? RxController::instance()->waterfall() : RxController::instance()->picture();
 }
 

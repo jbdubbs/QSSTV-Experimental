@@ -90,6 +90,30 @@ Column {
                 revision: TxController.pictureRevision
                 visible: TxController.hasPicture
             }
+            // JB31: how it would be received after its Length, over the picture (the picture that is sent is not touched); dimmed while it is made again
+            ImageSurface {
+                id: receptionPreview
+                objectName: "receptionPreview"
+                anchors.fill: parent
+                source: 3
+                tint: Theme.tint
+                revision: TxController.ofdmPreviewRevision
+                visible: TxController.ofdmPreviewShown && TxController.hasPicture
+                opacity: TxController.ofdmPreviewBusy ? 0.45 : 1
+            }
+            Rectangle {
+                visible: receptionPreview.visible
+                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                height: previewText.implicitHeight + 10
+                color: "#aa000000"
+                Text {
+                    id: previewText
+                    objectName: "receptionPreviewCaption"
+                    x: 10; width: parent.width - 20; anchors.verticalCenter: parent.verticalCenter
+                    text: TxController.ofdmPreviewCaption + (TxController.ofdmPreviewBusy ? "  (" + qsTr("updating") + "...)" : "")
+                    color: "white"; font.pixelSize: Theme.sp(12); wrapMode: Text.WordWrap
+                }
+            }
         }
         Column {
             visible: !TxController.hasPicture

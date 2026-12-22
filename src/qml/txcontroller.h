@@ -24,6 +24,14 @@ class TxController : public QObject
   Q_PROPERTY(bool hasPicture READ hasPicture NOTIFY pictureChanged)
   Q_PROPERTY(int pictureRevision READ pictureRevision NOTIFY pictureChanged)
   Q_PROPERTY(int mode READ mode WRITE setMode NOTIFY modeChanged)                //!< the analog mode (esstvMode)
+  // JB31 (analog OFDM): how long it is sent, and the picture of how it would be received (aofdm::simulateReception, made in txWidget)
+  Q_PROPERTY(bool ofdm READ ofdm NOTIFY modeChanged)                             //!< the mode is an analog OFDM one: Length and Preview are offered
+  Q_PROPERTY(int ofdmSeconds READ ofdmSeconds WRITE setOfdmSeconds NOTIFY ofdmChanged)
+  Q_PROPERTY(int ofdmPreviewLevel READ ofdmPreviewLevel WRITE setOfdmPreviewLevel NOTIFY ofdmChanged)   //!< 0 off, 1 strong, 2 typical, 3 weak signal
+  Q_PROPERTY(bool ofdmPreviewShown READ ofdmPreviewShown NOTIFY ofdmChanged)     //!< there is a preview to paint over the picture
+  Q_PROPERTY(bool ofdmPreviewBusy READ ofdmPreviewBusy NOTIFY ofdmChanged)       //!< it is for what was before and is being made again
+  Q_PROPERTY(QString ofdmPreviewCaption READ ofdmPreviewCaption NOTIFY ofdmChanged)
+  Q_PROPERTY(int ofdmPreviewRevision READ ofdmPreviewRevision NOTIFY ofdmChanged)
   Q_PROPERTY(QString modeName READ modeName NOTIFY modeChanged)
   Q_PROPERTY(QString pictureSize READ pictureSize NOTIFY modeChanged)            //!< "320 x 256"
   Q_PROPERTY(QVariantList favorites READ favorites CONSTANT)                     //!< [{mode, name}] shown as chips
@@ -77,6 +85,16 @@ public:
   bool hasPicture() const {return !m_picture.isNull();}
   int pictureRevision() const {return m_pictureRevision;}
   const QImage &picture() const {return m_picture;}
+  bool ofdm() const;
+  int ofdmSeconds() const;
+  void setOfdmSeconds(int s);
+  int ofdmPreviewLevel() const;
+  void setOfdmPreviewLevel(int l);
+  bool ofdmPreviewShown() const;
+  bool ofdmPreviewBusy() const;
+  QString ofdmPreviewCaption() const;
+  int ofdmPreviewRevision() const {return m_ofdmRevision;}
+  const QImage &ofdmPreview() const;     //!< ImageSurface source 3
   int mode() const;
   void setMode(int mode);
   QString modeName() const;
@@ -188,6 +206,7 @@ public:
 signals:
   void pictureChanged();
   void modeChanged();
+  void ofdmChanged();
   void timeChanged();
   void sendingChanged();
   void sampleChanged();
@@ -212,6 +231,7 @@ private:
   void connectToPage();
   QImage m_picture;
   int m_pictureRevision=0;
+  int m_ofdmRevision=0;
   bool m_sending=false;
   qreal m_progress=0;
   int m_cachedMode=-1;
