@@ -34,6 +34,12 @@ It keeps all audio it is given while it searches, so a program that listens all 
 (with what it has kept of the last two or three seconds). `carrierLost()` says that the pilots have been in the noise for 1.35 s.
 `renderImage` with 30 iterations of the smooth decoder is good for a live view (0.1 s on a desktop), 120 for the final picture (0.3 s).
 
+## Preview
+
+`simulateReception()` runs the transmitter and the receiver on a picture with white noise between them (12 kHz, no sound card): what the
+Transmit tab shows as the Preview. It agrees with the whole audio chain to about 0.3 dB, and costs about 0.2 s per second of picture. A simulation of the
+coefficients alone is not good enough: the receiver's noise depends on the picture (the peak after clipping), by 3 dB between a text card and a photo.
+
 ## What is the on-air format
 
 Change any of these and old and new versions can no longer receive each other:

@@ -281,16 +281,13 @@ namespace
   }
 }
 
-bool sstvTx::prepare(imageViewer *ivPtr)
+bool sstvTx::ofdmPictureRgb(imageViewer *ivPtr,std::vector<unsigned char> &rgb)
 {
-  ofdmAbort=false;
-  if(!isOfdmMode(oldMode)) return true;
-  ofdmPcm.clear();
   QImage *im=ivPtr->getDisplayedImage();
   if(im==NULL || im->isNull() || !ivPtr->hasValidImage()) return false;
   QImage src=im->convertToFormat(QImage::Format_RGB32);
   if(src.width()!=aofdm::kW || src.height()!=aofdm::kH) src=src.scaled(aofdm::kW,aofdm::kH,Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
-  std::vector<uint8_t> rgb((size_t)aofdm::kW*aofdm::kH*3);
+  rgb.resize((size_t)aofdm::kW*aofdm::kH*3);
   for(int y=0;y<aofdm::kH;y++)
     {
       const QRgb *row=(const QRgb*)src.constScanLine(y);
@@ -300,6 +297,16 @@ bool sstvTx::prepare(imageViewer *ivPtr)
           p[0]=qRed(row[x]); p[1]=qGreen(row[x]); p[2]=qBlue(row[x]);
         }
     }
+  return true;
+}
+
+bool sstvTx::prepare(imageViewer *ivPtr)
+{
+  ofdmAbort=false;
+  if(!isOfdmMode(oldMode)) return true;
+  ofdmPcm.clear();
+  std::vector<unsigned char> rgb;
+  if(!ofdmPictureRgb(ivPtr,rgb)) return false;
   addToLog(QString("txFunc: analog OFDM picture, %1 symbols").arg(ofdmTxSymbols()),LOGTXFUNC);
   std::vector<float> audio=aofdm::upsample4(aofdm::makeBody(aofdm::jb31Config(),rgb.data(),ofdmTxSymbols()));     // 48 kHz, peak 1
   if(fabs(txClock-BASESAMPLERATE)>BASESAMPLERATE*2e-6) audio=resampleToClock(audio,txClock);

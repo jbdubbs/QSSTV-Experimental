@@ -580,8 +580,25 @@
              </property>
             </widget>
            </item>
-           <!-- Built upon the original QSSTV 9.5.11 by Johan Maes, ON4QZ (https://www.qsl.net/o/on4qz) -->
+           <item row="2" column="1">
+            <widget class="QLabel" name="ofdmPreviewLabel">
+             <property name="text">
+              <string>Preview</string>
+             </property>
+             <property name="alignment">
+              <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+             </property>
+            </widget>
+           </item>
            <item row="2" column="3">
+            <widget class="QComboBox" name="ofdmPreviewComboBox">
+             <property name="toolTip">
+              <string>JB31: show how it would be received (white noise only)</string>
+             </property>
+            </widget>
+           </item>
+           <!-- Built upon the original QSSTV 9.5.11 by Johan Maes, ON4QZ (https://www.qsl.net/o/on4qz) -->
+           <item row="5" column="3">
             <spacer name="verticalSpacer_2">
              <property name="orientation">
               <enum>Qt::Vertical</enum>

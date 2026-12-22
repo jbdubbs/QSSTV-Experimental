@@ -2418,9 +2418,56 @@ void imageViewer::setSelected(bool sel)
 
 // selected gallery thumbnail: accent tint, two-tone ring and a check badge, so it
 // reads clearly even on an accent-coloured cell background
+void imageViewer::setReceptionPreview(const QImage &img,const QString &caption)
+{
+  receptionPreview=img;
+  receptionCaption=caption;
+  receptionBusy=false;
+  update();
+}
+
+void imageViewer::setReceptionPreviewBusy(bool busy)
+{
+  if(receptionPreview.isNull() || receptionBusy==busy) return;
+  receptionBusy=busy;
+  update();
+}
+
+void imageViewer::clearReceptionPreview()
+{
+  if(receptionPreview.isNull()) return;
+  receptionPreview=QImage();
+  receptionCaption.clear();
+  receptionBusy=false;
+  update();
+}
+
 void imageViewer::paintEvent(QPaintEvent *e)
 {
   QLabel::paintEvent(e);
+  if(ttype==TXIMG && !receptionPreview.isNull())
+    {
+      QRect r=pictureRect();
+      if(r.isEmpty()) r=contentsRect();
+      QPainter pp(this);
+      pp.setRenderHint(QPainter::SmoothPixmapTransform);
+      if(receptionBusy) pp.setOpacity(0.45);       // (it is being made again)
+      pp.drawImage(r,receptionPreview);
+      pp.setOpacity(1.0);
+      if(!receptionCaption.isEmpty())
+        {
+          QFont f=font();
+          f.setPointSizeF(qMax(7.0,f.pointSizeF()*0.9));
+          pp.setFont(f);
+          const QFontMetrics fm(f);
+          const QRect bar(r.left(),r.bottom()-fm.height()-6,r.width(),fm.height()+6);
+          pp.fillRect(bar,QColor(0,0,0,170));
+          pp.setPen(Qt::white);
+          const QString text=receptionBusy ? receptionCaption+"  ("+tr("updating")+"...)" : receptionCaption;
+          pp.drawText(bar.adjusted(6,0,-6,0),Qt::AlignVCenter|Qt::AlignLeft,fm.elidedText(text,Qt::ElideRight,bar.width()-12));
+        }
+      return;
+    }
   if(dropCell>=0 && ttype==TXIMG)
     {
       // a drag is over the picture: the cell (or the whole picture) that a drop fills

@@ -158,6 +158,14 @@ public:
 
 
   int applyTemplate();
+  /** TXIMG only: a picture shown over the one that is to be sent (JB31: how it would be received), with a line of text at the bottom. It is only painted:
+   *  the picture that is sent is not touched. */
+  void setReceptionPreview(const QImage &img,const QString &caption);
+  void clearReceptionPreview();
+  void setReceptionPreviewBusy(bool busy);   //!< what is shown is out of date: it is made again (shown dimmed, with a note)
+  bool hasReceptionPreview() const {return !receptionPreview.isNull();}
+  QString receptionPreviewCaption() const {return receptionCaption;}
+  bool receptionPreviewBusy() const {return receptionBusy;}
   bool setLiveFrame(const QImage &frame);   // TXIMG only: show a camera picture with the template over it, without encoding or loading it
   void setGrid(int cols,int rows);   // TXIMG only: stitch cols x rows separately loaded segments
   int loadSegments(const QStringList &files);   // TXIMG grid: fill segments 0.. with the first files, returns how many were loaded
@@ -380,6 +388,9 @@ private:
   QPoint clickPos;
   QTimer clickTimer;
   QTimer framingTimer;
+  QImage receptionPreview;          // see setReceptionPreview()
+  QString receptionCaption;
+  bool receptionBusy=false;
   QImage previewBase;               // last rendered frame shrunk to the window (live DRM zoom/pan preview)
   QVector<double> renderedZoom;     // framing of the last render, per slot
   QVector<QPointF> renderedPan;

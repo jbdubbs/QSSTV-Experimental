@@ -86,7 +86,11 @@ Transmit tab.</p>
  usable picture early. It is meant for SSB radios and for the audio of FM radios, which pass the same band. As far as is known, no other SSTV program decodes it, so it is for stations that both use this program.
  To send it choose JB31 as the mode on the <a href="transmit.html">Transmit</a> tab: a <span class="ui">Length</span> box appears (10 to 240 seconds, 31 at first), and the
  estimated time follows it. The audio is peak limited like the tones of the other modes, but its average power is lower than that of one tone at the same peak, so
- raise the audio level only as far as the ALC of an SSB radio allows without working hard. To receive it leave Mode on <strong>Auto</strong> (or choose JB31). The picture is drawn while it arrives and is
+ raise the audio level only as far as the ALC of an SSB radio allows without working hard. To receive it leave Mode on <strong>Auto</strong> (or choose JB31).
+ The <span class="ui">Preview</span> box under Length shows, over the picture on the Transmit tab, <em>how it would be received</em> after that many seconds with a strong, typical
+ or weak signal (30, 20 or 12 dB in 2.7 kHz); the line at the bottom of the picture gives the estimate in dB (PSNR, higher is better: about 20 dB is a soft but readable picture, 25 dB and over a good one). It is made by running the program's
+ transmitter and receiver on the picture with white noise between them, so it takes a moment (a second or two for 30 seconds), it is shown dimmed while it is made again after you change something, and the
+ picture that is sent is never altered. It does not know about fading, a radio's filters or its ALC: it is the best a given signal to noise ratio allows. It switches off when you start sending. The picture is drawn while it arrives and is
  finished when the signal ends (a transmission is over when the carriers have been gone for about a second and a half). A picture of less than 3 seconds is not kept, and
  <span class="ui">Save if Complete</span> does not apply to it, because it has no lines.</li>
 </ul>

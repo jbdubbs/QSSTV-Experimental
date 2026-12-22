@@ -98,6 +98,18 @@ namespace aofdm
   /** 12 kHz -> 48 kHz (the rate of the sound card) */
   std::vector<float> upsample4(const std::vector<float> &x);
 
+  // ------------------------------------------------------------------------------------------------ preview
+  /**
+   * What a receiver would make of a transmission of this picture: the real transmitter and the real receiver, at 12 kHz, with white noise
+   * between them (no sound card, no radio: the picture of the Transmit tab shows it before anything is sent). Takes about 0.2 s for every
+   * second of picture and 0.3 s for the final picture, and agrees with the whole audio chain of the program to about 0.3 dB (tests/analogofdm).
+   *
+   * `snrDb` is the signal to noise ratio in 2.7 kHz, against a full scale tone (as tests/jb60_loopback counts it). `rgb` and `out` are 320x240.
+   * The noise is the same for the same arguments, so a preview does not flicker. `psnr` (all three colors, against `rgb`) may be null.
+   * `cancel` is looked at between pieces of the work; true is returned when the picture is made.
+   */
+  bool simulateReception(const uint8_t *rgb,int nsym,double snrDb,uint8_t *out,double *psnr=nullptr,const volatile bool *cancel=nullptr);
+
   // ------------------------------------------------------------------------------------------------ receive
   struct AcqInfo
   {

@@ -157,6 +157,29 @@ namespace
         check(a==b && s1.symbols==100 && r.symbolsDecoded()>100,"a snapshot is frozen: the picture of it does not change",s1.symbols);
       }
     }
+    // the preview of the Transmit tab: the real transmitter and receiver with white noise, in the program's process
+    {
+      std::vector<uint8_t> out(aofdm::kW*aofdm::kH*3);
+      double p20=0,p30=0,p12=0,p3=0;
+      aofdm::simulateReception(rgb.data(),270,20.0,out.data(),&p20);                     // 12 s
+      aofdm::simulateReception(rgb.data(),270,30.0,out.data(),&p30);
+      aofdm::simulateReception(rgb.data(),270,12.0,out.data(),&p12);
+      aofdm::simulateReception(rgb.data(),67,20.0,out.data(),&p3);                       // 3 s
+      Options o; o.nsym=270; o.hasSnr=true; o.snr=20; o.taus="1.0";
+      const Run r=runOnce(o,src);
+      const double whole=r.psnrAll.back();
+      char what[120];
+      snprintf(what,sizeof what,"preview (12 s, 20 dB) agrees with the whole audio chain (preview %.2f, chain %.2f dB, within 0.8)",p20,whole);
+      check(std::fabs(p20-whole)<0.8,what,p20-whole);
+      check(p30>p20 && p20>p12,"preview: a stronger signal gives a better picture",p30-p12);
+      check(p20>p3+1.0,"preview: more time gives a better picture",p20-p3);
+      volatile bool cancel=true;
+      check(!aofdm::simulateReception(rgb.data(),270,20.0,out.data(),nullptr,&cancel),"preview: stops when asked to",0);
+      std::vector<uint8_t> out2(out.size());
+      aofdm::simulateReception(rgb.data(),67,20.0,out2.data());
+      aofdm::simulateReception(rgb.data(),67,20.0,out.data());
+      check(out==out2,"preview: the same arguments give the same picture (no flicker)",0);
+    }
     printf("%s\n",fail?"SELFTEST FAILED":"selftest passed");
     return fail?1:0;
   }

@@ -178,6 +178,9 @@ public slots:
   void slotResizeChanged(int);
   void slotGridChanged(int);
   void slotOfdmLengthChanged(int);
+  void slotOfdmPreviewChanged(int);
+  void slotOfdmPreviewTimer();
+  void slotOfdmPreviewReady(int generation,QImage img,double psnr,bool ok);
   void slotBinary();
   void slotHybridToggled();
   void slotNotifyTimeout();
@@ -291,6 +294,14 @@ private:
   QString placeKey;             // the Lat and Long text that the last lookup was for: a box that is left unchanged asks nothing
   int positionFormat=0;         // the format (coordinateFormat) that the Lat and Long boxes were last written in
   QTimer repeaterTxDelayTimer;
+  // JB31: the picture as it would be received (aofdm::simulateReception), made in a thread, shown over the picture on the tab (imageViewer::setReceptionPreview)
+  void updateOfdmPreview();           //!< something it depends on has changed: make it again soon (or take it away, when it is off or the mode is another)
+  void stopOfdmPreview(bool switchOff);
+  QTimer ofdmPreviewTimer;
+  int ofdmPreviewGeneration=0;
+  bool ofdmPreviewRunning=false,ofdmPreviewDirty=false;
+  volatile bool ofdmPreviewCancel=false;
+  QThread *ofdmPreviewThread=nullptr;
   int repeaterIndex;
   QImage resultImage;
 

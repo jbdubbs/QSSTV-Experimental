@@ -17,6 +17,9 @@
 #include "busycursor.h"
 #include "gallerywidget.h"
 #include "waterfalltext.h"
+#include "aofdm.h"
+#include "sstvtx.h"
+#include <QThread>
 
 #ifndef Q_OS_ANDROID   // the Qt Quick screens have their own for these (#215)
 #include "ui_freqform.h"
@@ -88,6 +91,11 @@ txWidget::txWidget(QWidget *parent) :  QWidget(parent), ui(new Ui::txWidget)
   for(int j=0;j<4;j++) ui->drmGridComboBox->addItem(ui->sstvGridComboBox->itemText(j));
   connect(ui->sstvGridComboBox,SIGNAL(activated(int)),SLOT(slotGridChanged(int)));
   connect(ui->ofdmLengthSpinBox,SIGNAL(valueChanged(int)),SLOT(slotOfdmLengthChanged(int)));
+  ui->ofdmPreviewComboBox->addItems(QStringList() << tr("Off") << tr("Strong signal (30 dB)") << tr("Typical signal (20 dB)") << tr("Weak signal (12 dB)"));
+  connect(ui->ofdmPreviewComboBox,SIGNAL(activated(int)),SLOT(slotOfdmPreviewChanged(int)));
+  ofdmPreviewTimer.setSingleShot(true);
+  ofdmPreviewTimer.setInterval(500);       // (the Length box is dragged: wait for it to rest)
+  connect(&ofdmPreviewTimer,SIGNAL(timeout()),SLOT(slotOfdmPreviewTimer()));
   connect(ui->drmGridComboBox,SIGNAL(activated(int)),SLOT(slotGridChanged(int)));
   connect(ui->drmResizeComboBox,SIGNAL(activated(int)),SLOT(slotResizeChanged(int)));
   connect(imageViewerPtr,&imageViewer::fitModeChanged,ui->drmResizeComboBox,&QComboBox::setCurrentIndex);
@@ -233,6 +241,9 @@ txWidget::txWidget(QWidget *parent) :  QWidget(parent), ui(new Ui::txWidget)
 
 txWidget::~txWidget()
 {
+  ofdmPreviewTimer.stop();
+  ofdmPreviewCancel=true;
+  if(ofdmPreviewThread) ofdmPreviewThread->wait();     // (the picture of JB31 that is being made: it stops at the next piece of its work)
   beaconCap.stop();
   writeSettings();
   txFunctionsPtr->terminate();
@@ -689,6 +700,7 @@ void txWidget::slotUpload()
 
 void txWidget::prepareTx()
 {
+  if(ui->ofdmPreviewComboBox->currentIndex()>0 || imageViewerPtr->hasReceptionPreview()) stopOfdmPreview(true);     // (the picture is sent as it is, and the computer is busy)
   addToLog(QString("doTx=%1").arg(doTx),LOGTXMAIN);
   enableButtons(false);
   applyTemplate();
@@ -1178,6 +1190,7 @@ void txWidget::updateTxTime()
   if(imageViewerPtr->encodePending()) return;
   seconds=txFunctionsPtr->calcTxTime(false,0);
   lastTxSeconds=seconds;
+  updateOfdmPreview();
   minutes=seconds/60;
   seconds=seconds-minutes*60;
   if(minutes==0)
@@ -1242,6 +1255,84 @@ void txWidget::slotModeChanged(int m)
 
 // SSTV: stitched grids only make sense for modes larger than 512x400 (the size of PD160); DRM has no mode size
 // A single DRM image is always zoom/pan, so it has no Stretch/Crop/Fit choice
+// ---------------------------------------------------------------------------------------------------------------------------------------
+// The preview of an analog OFDM picture: what a receiver would make of it, with white noise of the strength the box says.
+
+static const double ofdmPreviewSnr[4]={0,30,20,12};
+static const char *ofdmPreviewName[4]={"","strong signal","typical signal","weak signal"};
+
+void txWidget::stopOfdmPreview(bool switchOff)
+{
+  ofdmPreviewTimer.stop();
+  ofdmPreviewCancel=true;
+  ofdmPreviewDirty=false;
+  ofdmPreviewGeneration++;               // what is being made now is not wanted
+  imageViewerPtr->clearReceptionPreview();
+  if(switchOff) ui->ofdmPreviewComboBox->setCurrentIndex(0);
+}
+
+void txWidget::updateOfdmPreview()
+{
+  const bool wanted=transmissionModeIndex==TRXSSTV && isOfdmMode(sstvModeIndexTx) && ui->ofdmPreviewComboBox->currentIndex()>0 && imageViewerPtr->hasValidImage();
+  if(!wanted)
+    {
+      if(imageViewerPtr->hasReceptionPreview() || ofdmPreviewRunning) stopOfdmPreview(false);
+      return;
+    }
+  imageViewerPtr->setReceptionPreviewBusy(true);        // what is shown (if anything) is for what was before
+  ofdmPreviewTimer.start();              // restarts the wait
+}
+
+void txWidget::slotOfdmPreviewChanged(int)
+{
+  updateOfdmPreview();
+}
+
+void txWidget::slotOfdmPreviewTimer()
+{
+  const int level=ui->ofdmPreviewComboBox->currentIndex();
+  std::vector<unsigned char> rgb;
+  if(level<=0 || !isOfdmMode(sstvModeIndexTx) || !sstvTx::ofdmPictureRgb(imageViewerPtr,rgb)) return;
+  if(ofdmPreviewRunning)
+    {
+      ofdmPreviewDirty=true;             // the one that is running is for what was before: it is made again when it is over
+      ofdmPreviewCancel=true;
+      return;
+    }
+  ofdmPreviewRunning=true;
+  ofdmPreviewCancel=false;
+  const int generation=++ofdmPreviewGeneration;
+  const int nsym=ofdmTxSymbols();
+  const double snr=ofdmPreviewSnr[level];
+  QThread *t=QThread::create([this,generation,rgb,nsym,snr]()
+    {
+      std::vector<unsigned char> out((size_t)aofdm::kW*aofdm::kH*3);
+      double psnr=0;
+      const bool ok=aofdm::simulateReception(rgb.data(),nsym,snr,out.data(),&psnr,&ofdmPreviewCancel);
+      QImage img;
+      if(ok) img=QImage(out.data(),aofdm::kW,aofdm::kH,aofdm::kW*3,QImage::Format_RGB888).copy();
+      QMetaObject::invokeMethod(this,"slotOfdmPreviewReady",Qt::QueuedConnection,Q_ARG(int,generation),Q_ARG(QImage,img),Q_ARG(double,psnr),Q_ARG(bool,ok));
+    });
+  connect(t,&QThread::finished,t,&QObject::deleteLater);
+  ofdmPreviewThread=t;
+  t->start();
+}
+
+void txWidget::slotOfdmPreviewReady(int generation,QImage img,double psnr,bool ok)
+{
+  ofdmPreviewRunning=false;
+  ofdmPreviewThread=nullptr;
+  if(ofdmPreviewDirty)
+    {
+      ofdmPreviewDirty=false;
+      ofdmPreviewTimer.start(50);        // what it was made for has changed meanwhile
+      return;
+    }
+  const int level=ui->ofdmPreviewComboBox->currentIndex();
+  if(!ok || level<=0 || generation!=ofdmPreviewGeneration || !isOfdmMode(sstvModeIndexTx)) return;
+  imageViewerPtr->setReceptionPreview(img,tr("Estimated reception, %1 (%2 dB), %3 s: %4 dB").arg(tr(ofdmPreviewName[level])).arg((int)ofdmPreviewSnr[level]).arg(ofdmTxSeconds).arg(psnr,0,'f',1));
+}
+
 void txWidget::slotOfdmLengthChanged(int s)
 {
   ofdmTxSeconds=qBound(OFDMTXMIN,s,OFDMTXMAX);
@@ -1257,6 +1348,9 @@ void txWidget::updateGridControl()
     const bool ofdm=(transmissionModeIndex==TRXSSTV) && isOfdmMode(sstvModeIndexTx);
     ui->ofdmLengthLabel->setVisible(ofdm);
     ui->ofdmLengthSpinBox->setVisible(ofdm);
+    ui->ofdmPreviewLabel->setVisible(ofdm);
+    ui->ofdmPreviewComboBox->setVisible(ofdm);
+    if(!ofdm && (imageViewerPtr->hasReceptionPreview() || ui->ofdmPreviewComboBox->currentIndex()>0)) stopOfdmPreview(true);
     QSignalBlocker blocker(ui->ofdmLengthSpinBox);
     ui->ofdmLengthSpinBox->setValue(ofdmTxSeconds);
   }

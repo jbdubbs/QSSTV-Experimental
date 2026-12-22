@@ -338,6 +338,7 @@ set(QSSTV_SOURCES
     sstv/ofdmrx.cpp
     analogofdm/aofdm_image.cpp
     analogofdm/aofdm_modem.cpp
+    analogofdm/aofdm_preview.cpp
     analogofdm/aofdm_sched.cpp
     dsp/filters.cpp
     dsp/noiseblanker.cpp
