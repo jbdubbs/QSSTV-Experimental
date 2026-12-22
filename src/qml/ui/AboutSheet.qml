@@ -21,6 +21,11 @@ BottomSheet {
         }
         Text {
             x: 24; width: parent.width - 48; topPadding: 12; wrapMode: Text.WordWrap
+            text: qsTr("Thanks also to the people the original QSSTV credits: VK4AES (EasyPal, which BSR and Hybrid mode are compatible with), KI6ZHD, ON4BAG, IW2DHW, KF5OIM, VE2GQF, VE9MB, F5BAI, W2ADS, F4BPP, its users, and the people who packaged it for distributions.")
+            color: Theme.surfaceVariantOn; font.pixelSize: Theme.sp(13)
+        }
+        Text {
+            x: 24; width: parent.width - 48; topPadding: 12; wrapMode: Text.WordWrap
             text: qsTr("Free software under the GNU General Public License version 3. It contains code from Dream (DRM), Phil Karn KA9Q, MiXViews, Maia XML-RPC, the Papirus icons and others.")
             color: Theme.surfaceVariantOn; font.pixelSize: Theme.sp(13)
         }

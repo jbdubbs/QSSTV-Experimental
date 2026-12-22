@@ -5,6 +5,12 @@ QSSTV-Experimental is a fork of **QSSTV 9.5.11** by Johan Maes, ON4QZ (copyright
 (see `COPYING` and `LICENSE`). Changes made in this fork are Copyright 2026 Jason Weisberger (NT0Y) and
 contributors, under the same license.
 
+Credits of the original QSSTV (<https://www.qsl.net/o/on4qz/qsstv/faq.html#Credits>): Johan Maes thanks VK4AES (Erik) for his
+program EasyPal, used extensively during testing (BSR and Hybrid mode are compatible with EasyPal, all credits to Erik). He also thanks David (KI6ZHD), Guido (ON4BAG), Franco (IW2DHW),
+Richard (KF5OIM), Gilles (VE2GQF), Murry (VE9MB), Claude (F5BAI), Al (W2ADS), David (F4BPP) for the installation tutorials,
+all users of QSSTV, everyone who put the latest versions in the different distributions, and everyone who suggested features.
+QSSTV-Experimental is built on their work.
+
 This file lists everything in the source tree, and everything shipped in binary releases, that comes from
 somebody else. Original copyright notices inside the source files are kept and take precedence.
 

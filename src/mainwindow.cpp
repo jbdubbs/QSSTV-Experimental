@@ -1033,7 +1033,8 @@ void mainWindow::slotAboutQSSTV()
   // (https://www.qsl.net/o/on4qz) -- credited below, ahead of this fork's own info.
   QString temp=tr("QSSTV-Experimental\nVersion ") + MAJORVERSION + MINORVERSION;
   temp += "\nhttps://github.com/jbdubbs/QSSTV-Experimental\nJason Weisberger - NT0Y";
-  temp += "\n\nBuilt upon the original:\nQSSTV\nVersion 9.5.11\nhttps://www.qsl.net/o/on4qz\nCopyright 2000-2019 - Johan Maes - ON4QZ\nHAMDRM Software based on RX/TXAMADRM - PA0MBO";
+  temp += "\n\nBuilt upon the original:\nQSSTV\nVersion 9.5.11\nhttps://www.qsl.net/o/on4qz\nCopyright 2000-2019 - Johan Maes - ON4QZ\nHAMDRM Software based on RX/TXAMADRM - PA0MBO\nEasyPal compatibility (BSR, Hybrid) - thanks to VK4AES";
+  temp += "\n\nThanks also to the people the original QSSTV credits: KI6ZHD, ON4BAG, IW2DHW, KF5OIM, VE2GQF, VE9MB, F5BAI, W2ADS, F4BPP, its users, and the distribution packagers. See Third-party licenses.";
   temp += "\n\nLicensed under the GNU GPL v3. Includes code from Dream (DRM), Phil Karn KA9Q, MiXViews, Maia XML-RPC, the Papirus icons and others, and a noise reduction network trained with SCUNet (Kai Zhang et al., Apache 2.0); see Third-party licenses.";
   auto showLicenses=[this]()
   {
