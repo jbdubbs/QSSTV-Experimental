@@ -134,6 +134,8 @@ public:
   bool takeSeenVis(uint &visCounter);
   /** the VIS code of an analog OFDM picture that was heard (and is wanted: Auto, or that mode selected); true once per code */
   bool takeOfdmVis(esstvMode &mode);
+  /** the FSK ID and the Mic-E burst only: what the audio of an analog OFDM picture is given to (the call sign follows the picture) */
+  void processIdOnly() {streamDecode.processIdOnly(freqPtr,audioPtr,sampleCounter);}
   void setSyncDetectionEnabled(bool enable) {enableSyncDetection=enable;}
   QString traceSummary();
 

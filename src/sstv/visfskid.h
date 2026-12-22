@@ -189,6 +189,8 @@ public:
   streamDecoder(bool narrow);
   void reset();
   void process(quint16 *freqPtr, const float *audioPtr, unsigned int syncSampleCtr);
+  //! only what follows a picture of an analog OFDM mode (sstvRx does not give the rest of the line machinery that audio): the FSK ID and the Mic-E burst
+  void processIdOnly(quint16 *freqPtr, const float *audioPtr, unsigned int syncSampleCtr);
   uint getVisCode() {return visCoder.getCode();}
   fskIdDecoder *getFskDecoderPtr() {return &fskCoder;}
   visDecoder *getVisDecoderPtr() {return &visCoder;}

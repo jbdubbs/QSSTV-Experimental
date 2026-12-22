@@ -506,7 +506,9 @@ void sstvRx::process()
   if(ofdm.active() && SSTVState!=OFDMRX) ofdm.abort();      // the state was changed from outside (the user stopped the reception)
   if(SSTVState==OFDMRX)
     {
-      // the line machinery does not look at this audio: the receiver of the picture has it (run()), the buffers only move on
+      // the line machinery does not look at this audio: the receiver of the picture has it (run()), the buffers only move on; but the call sign
+      // that follows the picture (FSK ID, Mic-E) is read from it, as it would be after any picture (it starts while the picture is still being ended)
+      syncWideProc.processIdOnly();
       advanceBuffers();
       return;
     }

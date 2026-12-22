@@ -112,6 +112,10 @@ EOF2
       prev=$q
     else bad "--length $len: exit $rc, files: $files"; fi
   done
+  # the call sign behind the picture (the FSK ID of the default settings) is read, as it is behind the other modes
+  rm -f "$T/id.trace"
+  QSSTV_RX_TRACE="$T/id.trace" timeout 600 "$QSSTV" --batch -o "$T/o_id" "$T/tx10.wav" >/dev/null 2>&1
+  [ "$(grep -a -c -P '\tFSKID\t.*call=NOCALL' "$T/id.trace" 2>/dev/null)" = 1 ] && ok "the FSK ID that follows a JB31 picture is decoded (call=NOCALL, once)" || bad "the FSK ID behind a JB31 picture: $(grep -a -P '\tFSKID\t' "$T/id.trace" 2>/dev/null | head -2)"
   timeout 60 "$QSSTV" --encode "$REPO/tests/jb60_loopback/images/card.png" --mode JB31 --length 5 --wav-out "$T/x.wav" >/dev/null 2>&1 && bad "--length 5 was accepted (10 to 240)" || ok "--length 5 is refused (10 to 240)"
   # with line modes in the same recording: Robot 36, JB31, Martin 1, in this order
   for md in R36 M1; do timeout 300 "$QSSTV" --encode "$REPO/tests/jb60_loopback/images/card.png" --mode $md --wav-out "$T/$md.wav" >/dev/null 2>&1; done

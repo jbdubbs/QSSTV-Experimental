@@ -822,6 +822,17 @@ void streamDecoder::reset()
 //  retracer.reset();
 }
 
+void streamDecoder::processIdOnly(quint16 *freqPtr , const float *audioPtr, unsigned int syncSampleCtr)
+{
+  for(int i=0;i<RXSTRIPE;i++)
+    {
+      avgFreq=avgFreq*(1-FREQAVG)+FREQAVG*(DSPFLOAT)freqPtr[i];
+      avgBuffer[i]=avgFreq;
+    }
+  fskCoder.extract(syncSampleCtr,isNarrow);
+  if(!isNarrow) micECoder.process(audioPtr,RXSTRIPE);
+}
+
 void streamDecoder::process(quint16 *freqPtr , const float *audioPtr, unsigned int syncSampleCtr)
 {
 
