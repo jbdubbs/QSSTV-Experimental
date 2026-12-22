@@ -177,6 +177,7 @@ public slots:
   void slotModeChanged(int);
   void slotResizeChanged(int);
   void slotGridChanged(int);
+  void slotOfdmLengthChanged(int);
   void slotBinary();
   void slotHybridToggled();
   void slotNotifyTimeout();

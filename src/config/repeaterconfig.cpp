@@ -46,7 +46,6 @@ repeaterConfig::repeaterConfig(QWidget *parent) : baseConfig(parent),  ui(new Ui
   ui->repeaterTxModeComboBox->addItem("Same as RX");
   for(i=0;i<NUMSSTVMODES ;i++)
     {
-      if(isOfdmMode(i)) continue;      // (received only, for now; they come last, so the index of the others is still the mode)
       ui->repeaterTxModeComboBox->addItem(SSTVTable[i].name);
       ui->repeaterIdleTxModeComboBox->addItem(SSTVTable[i].name);
     }

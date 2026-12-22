@@ -4,6 +4,8 @@
 #include "testpattern.h"
 
 
+#include <vector>
+
 class modeBase;
 class imageViewer;
 
@@ -14,6 +16,8 @@ public:
   ~sstvTx();
   void init();
   double calcTxTime(int overheadTime);
+  /** before the transmission starts (PTT is not keyed yet): an analog OFDM picture is turned into audio, which takes a few seconds; false: no picture */
+  bool prepare(imageViewer *ivPtr);
   bool sendImage(imageViewer *ivPtr);
   void abort();
   bool aborted();
@@ -28,6 +32,8 @@ private:
   void sendVIS();
   void sendAvtHeader();
   esstvMode oldMode;
+  std::vector<short> ofdmPcm;          //!< the audio of an analog OFDM picture, at the level it is played at (prepare())
+  volatile bool ofdmAbort=false;
   unsigned long sampleCounter;
   double FSKIDTime();
 

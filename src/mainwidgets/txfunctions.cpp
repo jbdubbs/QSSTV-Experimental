@@ -261,8 +261,12 @@ void txFunctions::run()
           break;
 
         case TXPREPARESSTV:
-          switchTxState(TXIDLE);
-          prepareTXComplete(true);
+          {
+            // (an analog OFDM picture is turned into audio here, before PTT: the line modes compute theirs as they send it)
+            const bool prepared=sstvTxPtr->prepare(txWidgetPtr->getImageViewerPtr());
+            switchTxState(TXIDLE);
+            prepareTXComplete(prepared);
+          }
           break;
 
         case TXSSTVIMAGE:
@@ -450,6 +454,7 @@ void txFunctions::waitTxOn()
 // (With an FSK ID the 300 ms lead-in in sendFSKID() plays that role.)
 void txFunctions::sendPostamble()
 {
+  if(isOfdmMode(txSSTVParam.mode)) return;     // an analog OFDM picture ends with the silence of waitEnd()
   double lineTime=0.1;
   if (txSSTVParam.numberOfDataLines>0 && txSSTVParam.imageTime>0)
     {

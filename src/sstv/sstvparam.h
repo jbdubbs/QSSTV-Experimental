@@ -157,6 +157,14 @@ bool  initializeSSTVParametersIndex(esstvMode modeIndex,bool tx);
 //bool  initializeFAXParametersIndex(efaxMode modeIndex,bool tx);
 esstvMode lookupVIS(unsigned int vc);
 inline bool isOfdmMode(int m) {return m>=STARTOFDM && m<=ENDOFDM;}
+
+// The length of an analog OFDM transmission is the operator's choice (the picture gets better the longer it lasts; the table has the default).
+#define OFDMTXMIN      10       //!< seconds
+#define OFDMTXMAX      240
+#define OFDMTXDEFAULT  31
+extern int ofdmTxSeconds;                 //!< what the Transmit tab says (and --length)
+int ofdmTxSymbols();                      //!< data symbols of 45 ms for ofdmTxSeconds
+double ofdmTxImageTime();                 //!< seconds of the picture part of a transmission: the two training symbols and the data symbols
 QString getSSTVModeNameLong(esstvMode m);
 QString getSSTVModeNameShort(esstvMode m);
 

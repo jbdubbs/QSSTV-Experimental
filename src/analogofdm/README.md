@@ -1,7 +1,8 @@
 # Analog OFDM image mode: JB31
 
-Work in progress on the `analog-ofdm` branch. Nothing in the application calls this module yet (the module, its streaming receiver and its
-tests are in the build; the receive and transmit paths of the program are not hooked up).
+Work in progress on the `analog-ofdm` branch. The program receives JB31 (`src/sstv/ofdmrx.*`, started by its VIS code in `sstvRx`) and sends it
+(`sstvTx::prepare()` and `sendImage()`; the audio is made from the whole picture before PTT is keyed). The Transmit tab has a Length box, `--encode` has
+`--length`.
 
 A picture is sent as the values of the coefficients of a lapped transform (MLT) on OFDM carriers: no bits, no constellation, the values are
 the amplitudes of the I and Q parts of the carriers. The picture gets better the longer the transmission lasts, so the length is the

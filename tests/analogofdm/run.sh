@@ -76,12 +76,15 @@ within "late start and clock error"        "$(psnr fm --snr 25 --tshift 500 --cl
 echo "== the application receives JB31 (the real receiver, headless --batch)"
 if [ -x "$QSSTV" ]; then
   T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+  REALHOME=$HOME
   WT="env HOME=$HOME python3 $HERE/wavtool.py"      # (numpy and Pillow are in the real home's site-packages)
   export HOME=$T/home XDG_CONFIG_HOME=$T/home/.config XDG_DATA_HOME=$T/home/.local/share; mkdir -p "$HOME"
   # decode: file, name -> the pictures it made, in order (names of the files)
   decode() { rm -rf "$T/o_$2"; timeout 600 "$QSSTV" --batch -o "$T/o_$2" "$1" >"$T/$2.log" 2>&1; echo $?; ls "$T/o_$2" 2>/dev/null | tr '\n' ' '; }
-  for m in ssb fm; do
-    nice -n 19 "$BIN" $m --snr 20 --image "$PIC" --nsym 686 --taus 1.0 --wav "$T/$m.wav" --shots "$T/h_$m" >/dev/null
+  # name, harness scenario: clean-ish, the FM radio chain, and fading (the end of the picture is found from its pilots: fades must not end it)
+  for spec in "ssb:ssb --snr 20" "fm:fm --snr 20" "fade:ssb --snr 25 --fade moderate" "poorfade:ssb --snr 30 --fade poor"; do
+    m=${spec%%:*}; sc=${spec#*:}
+    nice -n 19 "$BIN" $sc --image "$PIC" --nsym 686 --taus 1.0 --wav "$T/$m.wav" --shots "$T/h_$m" >/dev/null
     r=$(decode "$T/$m.wav" $m); rc=$(echo "$r" | head -1); files=$(echo "$r" | tail -1)
     n=$(ls "$T/o_$m" 2>/dev/null | wc -l)
     if [ "$rc" = 0 ] && [ "$n" = 1 ] && [[ "$files" == *_JB31.png* ]]; then
@@ -89,6 +92,27 @@ if [ -x "$QSSTV" ]; then
       awk -v d="$d" 'BEGIN{exit !(d>=35)}' && ok "$m: the application decodes JB31 ($files), as the harness does (agree to $d dB)" || bad "$m: the picture differs from the harness (agree to $d dB only)"
     else bad "$m: exit $rc, files: $files"; fi
   done
+  # the program's own transmitter into its own receiver (--encode makes the audio the Transmit tab sends: header, picture, then the ID tones
+  # and silence the settings ask for); the longer the transmission, the better the picture
+  prev=0
+  for len in 10 30; do
+    timeout 600 "$QSSTV" --encode "$REPO/tests/jb60_loopback/images/card.png" --mode JB31 --length $len --wav-out "$T/tx$len.wav" >/dev/null 2>&1
+    r=$(decode "$T/tx$len.wav" tx$len); rc=$(echo "$r" | head -1); files=$(echo "$r" | tail -1)
+    if [ "$rc" = 0 ] && [[ "$files" == *_JB31.png* ]] && [ "$(ls "$T/o_tx$len" | wc -l)" = 1 ]; then
+      q=$(env HOME=$REALHOME python3 - "$T/o_tx$len/$(ls "$T/o_tx$len" | head -1)" "$REPO/tests/jb60_loopback/images/card.png" <<'EOF2'
+import sys
+import numpy as np
+from PIL import Image
+a = np.asarray(Image.open(sys.argv[1]).convert('RGB'), float)
+b = np.asarray(Image.open(sys.argv[2]).convert('RGB').resize((320, 240), Image.LANCZOS), float)
+print('%.1f' % (10 * np.log10(255.0 ** 2 / ((a - b) ** 2).mean())))
+EOF2
+)
+      awk -v q="$q" -v p="$prev" 'BEGIN{exit !(q>=19.0 && q>p)}' && ok "--encode --length $len, then --batch: one JB31 picture, $q dB against the card (more than $prev dB of the shorter one)" || bad "--length $len: $q dB (needs 19 dB, and more than the $prev dB of the shorter one)"
+      prev=$q
+    else bad "--length $len: exit $rc, files: $files"; fi
+  done
+  timeout 60 "$QSSTV" --encode "$REPO/tests/jb60_loopback/images/card.png" --mode JB31 --length 5 --wav-out "$T/x.wav" >/dev/null 2>&1 && bad "--length 5 was accepted (10 to 240)" || ok "--length 5 is refused (10 to 240)"
   # with line modes in the same recording: Robot 36, JB31, Martin 1, in this order
   for md in R36 M1; do timeout 300 "$QSSTV" --encode "$REPO/tests/jb60_loopback/images/card.png" --mode $md --wav-out "$T/$md.wav" >/dev/null 2>&1; done
   $WT mix "$T/mix.wav" "$T/R36.wav" "$T/ssb.wav" "$T/M1.wav"

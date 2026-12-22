@@ -422,10 +422,43 @@ namespace
   }
 }
 
+namespace
+{
+  /** the receiver on a wav file made by the program (--encode): 16 bit PCM, mono or stereo (the left channel), 48 kHz; the header is read
+   *  by position because the program writes a RIFF size that is not the file size. Writes the picture to --out PREFIX_rx.png. */
+  int decodeWavFile(const std::string &path,const Options &o)
+  {
+    FILE *f=fopen(path.c_str(),"rb");
+    if(!f) {fprintf(stderr,"cannot open %s\n",path.c_str()); return 2;}
+    unsigned char h[44];
+    if(fread(h,1,44,f)!=44) {fclose(f); return 2;}
+    const int channels=h[22]|(h[23]<<8);
+    std::vector<short> raw;
+    short buf[4096];
+    size_t n;
+    while((n=fread(buf,sizeof(short),4096,f))>0) raw.insert(raw.end(),buf,buf+n);
+    fclose(f);
+    std::vector<double> audio;
+    for(size_t i=0;i<raw.size();i+=channels) audio.push_back(raw[i]);
+    std::vector<float> r12=downsample(audio,false);
+    aofdm::Receiver rcv;
+    if(!rcv.acquire(r12)) {printf("NOT ACQUIRED: %s\n",rcv.info().failure); return 3;}
+    rcv.decode(0,0x3fffffff);
+    rcv.decode(rcv.signalSymbols());       // as the program ends a picture: up to the last symbol that had its pilots
+    const aofdm::AcqInfo &a=rcv.info();
+    printf("vis 0x%04X (%s)  offset %.2f Hz  carrier snr (training) %.1f dB  %d symbols  window slip %d samples  training at %.3f s\n",a.visCode,a.cfg->name,a.freqOffsetHz,a.snrDb,rcv.symbolsDecoded(),rcv.windowSlip(),a.trainStartSec);
+    std::vector<uint8_t> out(aofdm::kW*aofdm::kH*3);
+    rcv.image(out.data(),o.smooth);
+    if(!o.out.empty()) fromRgb(out).save(QString::fromStdString(o.out)+"_rx.png");
+    return 0;
+  }
+}
+
 #include "selftest.h"
 
 int main(int argc,char **argv)
 {
+  std::string decodeWav;
   Options o;
   double kappaOpt=1.5; int itersOpt=120;
   for(int i=1;i<argc;i++)
@@ -451,6 +484,7 @@ int main(int argc,char **argv)
     else if(a=="--kappa") kappaOpt=atof(val());
     else if(a=="--iters") itersOpt=atoi(val());
     else if(a=="--wav") o.wav=val();
+    else if(a=="--decode-wav") decodeWav=val();
     else if(a=="--seed") o.seed=atoi(val());
     else if(a=="--design") aofdm::debugSetDesignSnr(atof(val()));
     else if(a=="--eps") aofdm::debugSetEps(atof(val()));
@@ -469,6 +503,7 @@ int main(int argc,char **argv)
   aofdm::debugSetSmooth(kappaOpt,itersOpt);
   QGuiApplication app(argc,argv);
   if(o.selftest) return selfTest();
+  if(!decodeWav.empty()) return decodeWavFile(decodeWav,o);
   QImage src=loadImage(o.image);
   std::vector<double> audio;
   Run r=runOnce(o,src,o.wav.empty()?nullptr:&audio);

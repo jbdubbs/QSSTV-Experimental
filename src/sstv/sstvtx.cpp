@@ -9,6 +9,9 @@
 #include "synthes.h"
 #include "modes/modes.h"
 #include "txfunctions.h"
+#include "aofdm.h"
+#include "imageviewer.h"
+#include <QImage>
 
 
 
@@ -54,7 +57,7 @@ void sstvTx::sendVIS()
   int i,l;
   int t=txSSTVParam.VISCode;
   addToLog("txFunc:sendVis",LOGTXFUNC);
-  if(currentMode->isNarrow())
+  if(currentMode && currentMode->isNarrow())
   {
     l=24;
     synthesPtr->sendTone(0.300,1900,0,true);
@@ -118,6 +121,12 @@ bool sstvTx::create(esstvMode m,DSPFLOAT clock)
   oldMode=m;
   if(currentMode) delete currentMode;
   currentMode=0;
+  if(isOfdmMode(m))
+  {
+    // an analog OFDM picture has no mode object: it is audio computed from the whole picture (prepare()), sent as it is
+    initializeSSTVParametersIndex(m,true);
+    return true;
+  }
   switch (m)
   {
   case M1:
@@ -233,6 +242,7 @@ double sstvTx::calcTxTime(int overheadTime)
 
   const bool fskId=useFSKID && !myCallsign.isEmpty();
   if(fskId) tim+=FSKIDTime();
+  const bool ofdm=isOfdmMode(txSSTVParam.mode);
   if(useCW)
   {
     tim+=0.5 ;//CW silence gap
@@ -240,7 +250,7 @@ double sstvTx::calcTxTime(int overheadTime)
     tim+=getCWDuration();
     tim+=0.3; // trailer;
   }
-  if(!fskId)
+  if(!fskId && !ofdm)       // (an analog OFDM picture ends with the silence of waitEnd(): no closing tones)
   {
     double lt=(txSSTVParam.numberOfDataLines>0)?txSSTVParam.imageTime/txSSTVParam.numberOfDataLines:0.1;
     tim+=useVOX?std::min(lt,0.5):std::min(lt,0.5)+0.4; // postamble
@@ -249,10 +259,82 @@ double sstvTx::calcTxTime(int overheadTime)
   return tim;
 }
 
+namespace
+{
+  /** The sound card plays `clock` samples a second where 48000 are meant (the calibrated clock): the audio is stretched by the same ratio, with
+   *  cubic interpolation, so that every carrier has its frequency. The line modes get the same by computing their tones for the clock. */
+  std::vector<float> resampleToClock(const std::vector<float> &x,double clock)
+  {
+    const double step=(double)BASESAMPLERATE/clock;      // input samples per output sample
+    const size_t n=(size_t)((double)x.size()/step);
+    std::vector<float> y(n);
+    for(size_t m=0;m<n;m++)
+      {
+        const double p=(double)m*step;
+        const long i=(long)p;
+        const double f=p-(double)i;
+        auto at=[&](long k) {return (k<0 || k>=(long)x.size())?0.0:(double)x[k];};
+        const double a=at(i-1),b=at(i),c=at(i+1),d=at(i+2);
+        y[m]=(float)(b+0.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a))));
+      }
+    return y;
+  }
+}
+
+bool sstvTx::prepare(imageViewer *ivPtr)
+{
+  ofdmAbort=false;
+  if(!isOfdmMode(oldMode)) return true;
+  ofdmPcm.clear();
+  QImage *im=ivPtr->getDisplayedImage();
+  if(im==NULL || im->isNull() || !ivPtr->hasValidImage()) return false;
+  QImage src=im->convertToFormat(QImage::Format_RGB32);
+  if(src.width()!=aofdm::kW || src.height()!=aofdm::kH) src=src.scaled(aofdm::kW,aofdm::kH,Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+  std::vector<uint8_t> rgb((size_t)aofdm::kW*aofdm::kH*3);
+  for(int y=0;y<aofdm::kH;y++)
+    {
+      const QRgb *row=(const QRgb*)src.constScanLine(y);
+      for(int x=0;x<aofdm::kW;x++)
+        {
+          uint8_t *p=&rgb[((size_t)y*aofdm::kW+x)*3];
+          p[0]=qRed(row[x]); p[1]=qGreen(row[x]); p[2]=qBlue(row[x]);
+        }
+    }
+  addToLog(QString("txFunc: analog OFDM picture, %1 symbols").arg(ofdmTxSymbols()),LOGTXFUNC);
+  std::vector<float> audio=aofdm::upsample4(aofdm::makeBody(aofdm::jb31Config(),rgb.data(),ofdmTxSymbols()));     // 48 kHz, peak 1
+  if(fabs(txClock-BASESAMPLERATE)>BASESAMPLERATE*2e-6) audio=resampleToClock(audio,txClock);
+  float peak=1e-9f;
+  for(float v:audio) peak=std::max(peak,fabsf(v));
+  const double g=TXSINEPEAK/peak;            // the same peak as the tones of the other modes
+  ofdmPcm.resize(audio.size());
+  for(size_t i=0;i<audio.size();i++) ofdmPcm[i]=(short)lrint(audio[i]*g);
+  if(ofdmAbort)       // Stop was pressed while it was being made (a few seconds): nothing is sent
+    {
+      ofdmPcm.clear();
+      return false;
+    }
+  return true;
+}
+
 bool sstvTx::sendImage(imageViewer *ivPtr)
 {
   modeBase::eModeBase mb;
   if(useVOX) synthesPtr->sendTone(1.,1700.,0,false);
+  if(isOfdmMode(oldMode))
+  {
+    if(ofdmPcm.empty() && !prepare(ivPtr)) return false;
+    ofdmAbort=false;      // (starting a transmission stops the one before it, which sets the flag; a Stop during prepare() is caught there)
+    sendPreamble();
+    sendVIS();
+    APPLOG("qsstv-tx","preamble and VIS sent, %d samples of analog OFDM follow",int(ofdmPcm.size()));
+    const size_t chunk=4800;                   // 0.1 s: a Stop is heard within that
+    for(size_t pos=0;pos<ofdmPcm.size() && !ofdmAbort && !synthesPtr->abortTone;pos+=chunk)
+      synthesPtr->sendPcm(&ofdmPcm[pos],(unsigned int)std::min(chunk,ofdmPcm.size()-pos));
+    const bool done=!ofdmAbort;
+    ofdmPcm.clear();
+    ofdmPcm.shrink_to_fit();
+    return done;
+  }
   if(txSSTVParam.mode==FAX480)
   {
     // The VIS code (85, added to the mode later) comes first: a program that does not know it hears a burst of tones and waits for the start tone.
@@ -289,6 +371,7 @@ void sstvTx::applyTemplate(QString templateFilename,bool useTemplate,imageViewer
 
 void sstvTx::abort()
 {
+  ofdmAbort=true;
   if(currentMode)
     {
       currentMode->abort();
@@ -298,6 +381,7 @@ void sstvTx::abort()
 
 bool sstvTx::aborted()
 {
+  if(isOfdmMode(oldMode)) return ofdmAbort;
   if(currentMode) return currentMode->aborted();
   else return true;
 

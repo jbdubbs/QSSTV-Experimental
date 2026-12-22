@@ -281,6 +281,7 @@ namespace aofdm
     const int kLeaderFrame=2400,kLeaderHop=240,kLeaderFft=8192;
     const double kCarrierLostRatio=3.0;      // pilot power over noise power per carrier, below which a symbol counts as "no signal"
     const int kCarrierLostSymbols=30;        // in a row: 1.35 s
+    const double kPilotCoherence=0.6;        // below this the pilots of a symbol are not pilots (random phases give 0.3 and less, a clean signal 0.9 and up)
   }
 
   struct Receiver::Impl
@@ -324,6 +325,8 @@ namespace aofdm
     double psiRef=0;                      // phase per carrier of the channel at the training symbols (mean delay + the early window)
     double tauFilt=0;                     // slow estimate of how far the signal has moved against the window since then (samples)
     int lowCount=0;                       // symbols in a row without a signal
+    double trainPower=0;                  // mean power of a carrier value in the training symbols
+    int lastGood=0;                       // symbols up to the last one with its pilots
     // accumulated observations of the coefficients
     std::vector<double> num,prec;
 
@@ -647,13 +650,14 @@ namespace aofdm
           sn+=I.n0[k]; ss+=sig[k];
         }
         info_.snrDb=10*std::log10(std::max(ss/cfg.nc-sn/cfg.nc/2,1e-12)/(sn/cfg.nc));
+        I.trainPower=ss/cfg.nc;
 
         // ---- 6. ready to decode
         I.sch.reset(new Scheduler(cfg));
         I.num.assign(kNumCoef,0.0);
         I.prec.assign(kNumCoef,0.0);
         I.Y.clear(); I.Hp.clear(); I.psiNom.clear();
-        I.computedY=0; I.slip=0; I.tauFilt=0; I.lowCount=0;
+        I.computedY=0; I.slip=0; I.tauFilt=0; I.lowCount=0; I.lastGood=0;
         decoded_=0;
         info_.symbolsAvailable=I.symbolsIn();
         info_.ok=true;
@@ -662,7 +666,7 @@ namespace aofdm
     }
   }
 
-  int Receiver::decode(int limit)
+  int Receiver::decode(int limit,int lookahead)
   {
     Impl &I=*d_;
     if(!info_.ok) return decoded_;
@@ -677,7 +681,7 @@ namespace aofdm
     {
       progress=false;
       // carrier values (one symbol ahead: the channel at a symbol uses the pilots of both neighbors)
-      while((long)I.computedY<(long)limit+1 && I.computedY<I.symbolsIn() && (I.ended || (long)I.ra.size()>=I.windowStart(I.computedY)+I.slip+kNfft))
+      while((long)I.computedY<(long)limit+std::max(1,lookahead) && I.computedY<I.symbolsIn() && (I.ended || (long)I.ra.size()>=I.windowStart(I.computedY)+I.slip+kNfft))
       {
         const int j=I.computedY;
         const int used=I.slip;                       // the window of this symbol is moved by this many samples
@@ -701,17 +705,40 @@ namespace aofdm
             I.slip+=sl; I.tauFilt-=sl;
           }
         }
+        bool lowPower=false;
         {
           // is anything there? the power of the pilots against the noise of the training symbols
-          double pp=0; int np=0;
-          for(int k=0;k<cfg.nc;k++) if(isPilot(cfg,j,k)) {pp+=std::norm(y[k]); np++;}
-          if(np>0 && pp/np<kCarrierLostRatio*n0mean) I.lowCount++; else I.lowCount=0;
+          // (the median over the pilots: a tone, such as the FSK ID that follows a picture, lands on one or two carriers and must not look like a signal)
+          std::vector<double> pwr;
+          for(int k=0;k<cfg.nc;k++) if(isPilot(cfg,j,k)) pwr.push_back(std::norm(y[k]));
+          const int np=(int)pwr.size();
+          double pp=0;
+          if(np>0) {std::nth_element(pwr.begin(),pwr.begin()+np/2,pwr.end()); pp=pwr[np/2]*np;}      // (pp/np below: the median)
+          // (in a recording without noise, such as a file made by the program itself, the noise of the training symbols is next to nothing and
+          // whatever follows the signal, a constant or the edge of it, would pass for a signal: the pilots also have to be above 1% of what the
+          // training symbols had)
+          if(np>0 && pp/np<std::max(kCarrierLostRatio*n0mean,0.01*I.trainPower)) lowPower=true;
         }
         // undo the slip of this symbol's window so that the channel stays continuous from symbol to symbol
         if(used!=0)
           for(int k=0;k<cfg.nc;k++) y[k]*=std::polar(1.0,-2*kPi*(double)(cfg.bin0+k)*used/kNfft);
         std::vector<cd> hp(cfg.nc,cd(0,0));
         for(int k=0;k<cfg.nc;k++) if(isPilot(cfg,j,k)) hp[k]=y[k]/std::polar(cfg.pilotAmp,pilotPhase(j,k));
+        {
+          // A tone, such as the FSK ID that follows a picture, is loud on many carriers, and by power alone it passes for a signal. What the
+          // pilots of a signal do is keep their phase: the channel moves slowly, so every pilot has nearly the phase it had two symbols ago
+          // (the same comb), the sum of those steps, every pilot counting the same, is long. Pilots that are not pilots add up to about 1/sqrt(n) of it.
+          double timeCoherence=1;
+          if(j>=2)
+            {
+              cd sum(0,0); int cnt=0;
+              for(int k=0;k<cfg.nc;k++)
+                if(isPilot(cfg,j,k) && std::abs(hp[k])>0 && std::abs(I.Hp[j-2][k])>0) {sum+=hp[k]/std::abs(hp[k])*std::conj(I.Hp[j-2][k]/std::abs(I.Hp[j-2][k])); cnt++;}
+              timeCoherence=cnt>0 ? std::abs(sum)/cnt : 0;
+            }
+          if(lowPower || timeCoherence<kPilotCoherence) I.lowCount++;
+          else {I.lowCount=0; I.lastGood=j+1;}
+        }
         I.psiNom.push_back(I.psiRef-2*kPi*(t1+(double)used)/kNfft);     // the signal has moved by what the window has slipped and the filter still sees
         I.Y.push_back(y);
         I.Hp.push_back(hp);
@@ -765,8 +792,9 @@ namespace aofdm
         for(int m=0;m<dps;m++)
         {
           const int k=dc[perm[m]];
-          const double ah=std::max(std::abs(H[k]),1e-3*hm);
-          const cd xh=I.Y[j][k]/H[k]*(std::abs(H[k])/ah);
+          // (a channel of exactly zero, digital silence after a transmission that was recorded without noise, carries nothing: weight 0, no 0/0)
+          const double ah=std::max(std::max(std::abs(H[k]),1e-3*hm),1e-12);
+          const cd xh=std::abs(H[k])>1e-12 ? I.Y[j][k]/H[k]*(std::abs(H[k])/ah) : cd(0,0);
           const double sn=I.n0[k]/(2*ah*ah)/(unit*unit);       // noise variance of one real value, in noise units of the schedule
           const double zv[2]={xh.real()/unit,xh.imag()/unit};
           for(int h=0;h<2;h++)
@@ -794,6 +822,7 @@ namespace aofdm
   int Receiver::symbolsArrived() const {return info_.ok ? d_->symbolsIn() : 0;}
   int Receiver::windowSlip() const {return d_->slip;}
   bool Receiver::carrierLost() const {return info_.ok && d_->lowCount>=kCarrierLostSymbols;}
+  int Receiver::signalSymbols() const {return info_.ok ? d_->lastGood : 0;}
 
   // ---------------------------------------------------------------------------------------------------- the picture
   Snapshot Receiver::snapshot() const

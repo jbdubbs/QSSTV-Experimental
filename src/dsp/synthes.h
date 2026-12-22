@@ -48,6 +48,8 @@ public:
 	void sendSamples(unsigned int numSamples,double frequency);
 	void sendSweep(unsigned int duration,double lowerFrequency, double upperFrequency);
 	void sendSilence(double duration);
+	/** precomputed audio (16 bit values at the level they are to be played at), written like the tones are */
+	void sendPcm(const short *x,unsigned int n);
 	void sendSample(double freq);
 	void setFilter(efilterType txFilterType);
   void sendWFText();

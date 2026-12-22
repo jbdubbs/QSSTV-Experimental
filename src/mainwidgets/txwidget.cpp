@@ -87,6 +87,7 @@ txWidget::txWidget(QWidget *parent) :  QWidget(parent), ui(new Ui::txWidget)
   for(int j=0;j<4;j++) ui->drmResizeComboBox->addItem(ui->sstvResizeComboBox->itemText(j));
   for(int j=0;j<4;j++) ui->drmGridComboBox->addItem(ui->sstvGridComboBox->itemText(j));
   connect(ui->sstvGridComboBox,SIGNAL(activated(int)),SLOT(slotGridChanged(int)));
+  connect(ui->ofdmLengthSpinBox,SIGNAL(valueChanged(int)),SLOT(slotOfdmLengthChanged(int)));
   connect(ui->drmGridComboBox,SIGNAL(activated(int)),SLOT(slotGridChanged(int)));
   connect(ui->drmResizeComboBox,SIGNAL(activated(int)),SLOT(slotResizeChanged(int)));
   connect(imageViewerPtr,&imageViewer::fitModeChanged,ui->drmResizeComboBox,&QComboBox::setCurrentIndex);
@@ -292,6 +293,7 @@ void txWidget::readSettings()
   scaleIndex=qBound(0,qSettings.value("drmScale",DRMSCALEAUTO).toInt(),drmScaleCount()-1);
   gridLayout=qSettings.value("gridLayout",0).toInt();
   framing=qBound(0,qSettings.value("framing",0).toInt(),3);
+  ofdmTxSeconds=qBound(OFDMTXMIN,qSettings.value("ofdmSeconds",OFDMTXDEFAULT).toInt(),OFDMTXMAX);
   drmProfileIndex=qSettings.value("drmProfile",0).toInt();
   drmParamsSaved=qSettings.contains("drmProfile");   // written by this version only: an older file starts on profile 0, as it always did
   drmParams.bandwith=qSettings.value("drmBandWith",0).toInt();
@@ -339,6 +341,7 @@ void txWidget::saveSettings()
   qSettings.setValue("drmImageEncoding",imageViewerPtr->encoding());
   qSettings.setValue("gridLayout",gridLayout);
   qSettings.setValue("framing",framing);
+  qSettings.setValue("ofdmSeconds",ofdmTxSeconds);
   qSettings.setValue("drmProfile",drmProfileIndex);
   qSettings.setValue("gpsAutoRead",gpsTracking);
   // older versions kept the position of the last session
@@ -1239,8 +1242,24 @@ void txWidget::slotModeChanged(int m)
 
 // SSTV: stitched grids only make sense for modes larger than 512x400 (the size of PD160); DRM has no mode size
 // A single DRM image is always zoom/pan, so it has no Stretch/Crop/Fit choice
+void txWidget::slotOfdmLengthChanged(int s)
+{
+  ofdmTxSeconds=qBound(OFDMTXMIN,s,OFDMTXMAX);
+  initializeSSTVParametersIndex(sstvModeIndexTx,true);     // (the picture time of the mode in use)
+  updateTxTime();
+  scheduleSettingsSave();
+}
+
 void txWidget::updateGridControl()
 {
+  {
+    // the length of an analog OFDM transmission is chosen here; the other modes have a fixed time
+    const bool ofdm=(transmissionModeIndex==TRXSSTV) && isOfdmMode(sstvModeIndexTx);
+    ui->ofdmLengthLabel->setVisible(ofdm);
+    ui->ofdmLengthSpinBox->setVisible(ofdm);
+    QSignalBlocker blocker(ui->ofdmLengthSpinBox);
+    ui->ofdmLengthSpinBox->setValue(ofdmTxSeconds);
+  }
   bool allowed=(transmissionModeIndex==TRXDRM) ||
       (SSTVTable[(int)sstvModeIndexTx].numberOfPixels>512 || SSTVTable[(int)sstvModeIndexTx].numberOfDisplayLines>400);
   ui->sstvGridComboBox->setEnabled(allowed);
@@ -1274,7 +1293,6 @@ void txWidget::rebuildModeComboBox()
   for(int i=0;i<NUMSSTVMODES;i++)
     {
       esstvMode m=(esstvMode)i;
-      if(isOfdmMode(m)) continue;      // (received only, for now)
       ui->sstvModeComboBox->addItem(getSSTVModeNameLong(m));
       txModeList.append(m);
     }
@@ -1652,7 +1670,6 @@ void txWidget::sendRepeaterImage(esstvMode rxMode)
     {
       if(repeaterTxMode==0) txMode=rxMode; // 0 index = Same as RX
       else txMode=(esstvMode)(repeaterTxMode-1);
-      if(isOfdmMode(txMode)) txMode=R36;   // an analog OFDM picture cannot be sent yet: the repeater sends it in Robot 36 (320x240 as well)
       slotModeChanged(txMode);
     }
 }

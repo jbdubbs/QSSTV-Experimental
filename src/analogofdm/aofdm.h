@@ -154,14 +154,20 @@ namespace aofdm
     void finish();
     State state() const;
     /** Decodes data symbols (up to `limit`, at most as many as the audio that has arrived allows; a symbol is decoded when the next one
-     *  has arrived, the channel estimate needs both neighbors). Returns the number decoded so far. */
-    int decode(int limit=0x7fffffff);
+     *  has arrived, the channel estimate needs both neighbors). Returns the number decoded so far. The carrier values (and with them
+     *  carrierLost()) are followed `lookahead` symbols beyond `limit`: a program that holds the newest symbols back (they are the noise
+     *  after a signal that has gone) still sees at once that the signal has gone. */
+    int decode(int limit=0x7fffffff,int lookahead=1);
     int symbolsDecoded() const {return decoded_;}
     /** data symbols that have arrived so far (decoded or not) */
     int symbolsArrived() const;
     const AcqInfo &info() const {return info_;}
-    /** no signal for the last 1.35 s (the pilots are down in the noise): the transmission is over, or it is lost */
+    /** no signal for the last 1.35 s (the pilots are down in the noise, or 20 dB under what the training symbols had): the transmission is over,
+     *  or it is lost */
     bool carrierLost() const;
+    /** the number of data symbols up to the last one that had its pilots (among those whose carrier values have been followed: see
+     *  decode()'s lookahead); what comes after is noise, or digital silence */
+    int signalSymbols() const;
     Snapshot snapshot() const;
     /** samples the receive window has been moved by to follow the sound card clock difference */
     int windowSlip() const;

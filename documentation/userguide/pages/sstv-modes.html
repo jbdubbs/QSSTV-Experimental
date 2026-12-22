@@ -83,8 +83,10 @@ Transmit tab.</p>
 <li>The <em>Narrow</em> modes are narrow-bandwidth variants.</li>
 <li><strong>JB31</strong> (analog OFDM) is not a line-by-line mode. The picture is sent as the values of its transform coefficients on 96 carriers between 300 and
  2675 Hz, with no digital data: the picture gets better the longer the transmission lasts, so the sender decides how long it runs and a receiver shows a
- usable picture early. It is meant for SSB radios and for the audio of FM radios, which pass the same band. This version of the program <strong>receives</strong> JB31
- (Mode <strong>Auto</strong>, or JB31 chosen) and cannot send it yet; as far as is known, no other SSTV program decodes it. The picture is drawn while it arrives and is
+ usable picture early. It is meant for SSB radios and for the audio of FM radios, which pass the same band. As far as is known, no other SSTV program decodes it, so it is for stations that both use this program.
+ To send it choose JB31 as the mode on the <a href="transmit.html">Transmit</a> tab: a <span class="ui">Length</span> box appears (10 to 240 seconds, 31 at first), and the
+ estimated time follows it. The audio is peak limited like the tones of the other modes, but its average power is lower than that of one tone at the same peak, so
+ raise the audio level only as far as the ALC of an SSB radio allows without working hard. To receive it leave Mode on <strong>Auto</strong> (or choose JB31). The picture is drawn while it arrives and is
  finished when the signal ends (a transmission is over when the carriers have been gone for about a second and a half). A picture of less than 3 seconds is not kept, and
  <span class="ui">Save if Complete</span> does not apply to it, because it has no lines.</li>
 </ul>

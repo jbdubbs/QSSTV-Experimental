@@ -514,6 +514,7 @@ int main( int argc, char ** argv )
   QCommandLineOption drmOpt("drm","With --batch or --listen: receive DRM (digital SSTV) instead of analog SSTV; the received file is saved as <file>_<n>_drm.<ext> (--listen: drm_<date>_<time>.<ext>) and with --batch a "
                             "'drm-stats:' line (sync / FAC / MSC percentages, MSC flaps, FAC and MSC MER) is printed per file. With --encode: transmit the picture as DRM.");
   QCommandLineOption drmModeOpt("drm-mode","With --encode --drm: robustness mode A, B or E (default: your TX setting).","mode");
+  QCommandLineOption lengthOpt("length","With --encode --mode JB31: seconds of transmission, 10 to 240 (default: your setting, 31 at first). The longer, the better the picture.","seconds");
   QCommandLineOption drmBwOpt("drm-bw","With --encode --drm: bandwidth 2.3, 2.8 or 4.8 (kHz; 2.2 and 2.5 are accepted for 2.3 and 2.8). 4.8 is a wide VHF/UHF extension that older versions cannot receive.","kHz");
   QCommandLineOption drmQamOpt("drm-qam","With --encode --drm: 4, 16 or 64.","qam");
   QCommandLineOption drmProtOpt("drm-prot","With --encode --drm: protection high or low.","level");
@@ -530,7 +531,7 @@ int main( int argc, char ** argv )
   QCommandLineOption confidenceOpt("confidence","With --batch or --listen: also save the confidence map of every analog picture, .confidence/<name>.png in the output directory.");
   QCommandLineOption rxGainOpt("rx-gain","With --batch: test aid, amplify the recording by <dB> (negative to attenuate) before the receiver.","dB");
   QCommandLineOption rxNoiseOpt("rx-noise","With --batch: test aid, add white noise of this RMS level in dB full scale (e.g. -40) to the recording.","dBFS");
-  parser.addOptions(QList<QCommandLineOption>() << denoiseOpt << denoiseQualityOpt << downloadScunetOpt << cleanCopyOpt << confidenceOpt << drmOpt << drmModeOpt << drmBwOpt << drmQamOpt << drmProtOpt << drmIlvOpt << drmRsOpt << drmSizeOpt << drmEncOpt << rxGainOpt << rxNoiseOpt << helpOpt << versionOpt << decodeOpt << batchOpt << outDirOpt << modeOpt << timeoutOpt << listenOpt << deviceOpt << listDevicesOpt << audioInfoOpt << minCompleteOpt << encodeOpt << wavOutOpt << listOpt << renderTplOpt << convertTplOpt << tplOutOpt << tplBaseOpt << tplSizeOpt << tplVarOpt << tplReplayOpt << installOpt << uninstallOpt);
+  parser.addOptions(QList<QCommandLineOption>() << lengthOpt << denoiseOpt << denoiseQualityOpt << downloadScunetOpt << cleanCopyOpt << confidenceOpt << drmOpt << drmModeOpt << drmBwOpt << drmQamOpt << drmProtOpt << drmIlvOpt << drmRsOpt << drmSizeOpt << drmEncOpt << rxGainOpt << rxNoiseOpt << helpOpt << versionOpt << decodeOpt << batchOpt << outDirOpt << modeOpt << timeoutOpt << listenOpt << deviceOpt << listDevicesOpt << audioInfoOpt << minCompleteOpt << encodeOpt << wavOutOpt << listOpt << renderTplOpt << convertTplOpt << tplOutOpt << tplBaseOpt << tplSizeOpt << tplVarOpt << tplReplayOpt << installOpt << uninstallOpt);
   parser.addPositionalArgument("file","SSTV recordings to decode (same as --decode).","[file ...]");
   if(!parser.parse(app.arguments()))
     {
@@ -841,12 +842,18 @@ int main( int argc, char ** argv )
         }
       QImage img;
       loadImageAutoRotate(img,parser.value(encodeOpt));   // like the Transmit tab: a photo's EXIF/HEIF orientation is applied
-      if(isOfdmMode(txMode))
+      if(parser.isSet(lengthOpt))
         {
-          fprintf(stderr,"--encode: %s can be received but not transmitted yet\n",getSSTVModeNameShort(txMode).toLatin1().constData());
-          mainWindowPtr->shutdown(false);
-          globalEnd();
-          return fileDecoder::EXIT_BADFILE;
+          bool lengthOk=false;
+          const int len=parser.value(lengthOpt).toInt(&lengthOk);
+          if(!lengthOk || len<OFDMTXMIN || len>OFDMTXMAX)
+            {
+              fprintf(stderr,"--length needs a number of seconds from %d to %d\n",OFDMTXMIN,OFDMTXMAX);
+              mainWindowPtr->shutdown(false);
+              globalEnd();
+              return fileDecoder::EXIT_BADFILE;
+            }
+          ofdmTxSeconds=len;
         }
       if(txMode==NOTVALID || img.isNull())
         {

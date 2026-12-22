@@ -116,6 +116,35 @@ namespace
         aofdm::Receiver r; r.feed(a.data(),(int)a.size()); r.finish();
         check(!r.info().ok && r.state()==aofdm::Receiver::Failed,"noise only: nothing found",0);
       }
+      // what follows a transmission in a file made without noise (the program's own --encode: a constant, the 0 Hz tone of waitEnd(), or
+      // exact zeros): a noise estimate of next to nothing must not turn it into observations
+      // (fed in stripes the way the program does, which ends the picture when the carrier is lost)
+      auto endLikeTheProgram=[&](const std::vector<float> &a,int *lostAt)
+      {
+        aofdm::Receiver r;
+        *lostAt=-1;
+        for(size_t p=0;p<a.size();p+=1024)
+        {
+          r.feed(a.data()+p,(int)std::min((size_t)1024,a.size()-p));
+          r.decode(r.symbolsArrived()-30,31);
+          if(r.carrierLost()) {*lostAt=r.symbolsArrived(); break;}
+        }
+        r.finish();
+        r.decode(0,0x3fffffff); r.decode(r.signalSymbols());
+        std::vector<uint8_t> img(aofdm::kW*aofdm::kH*3); aofdm::renderImage(r.snapshot(),img.data(),false);
+        return std::make_pair(metrics::psnr(src,fromRgb(img),4),r.symbolsDecoded());
+      };
+      std::vector<float> clean; clean.insert(clean.end(),head.begin(),head.end()); clean.insert(clean.end(),body.begin(),body.end());
+      int la=0;
+      const std::pair<double,int> ref=endLikeTheProgram(clean,&la);
+      for(int kind=0;kind<2;kind++)
+      {
+        std::vector<float> a(clean);
+        for(int i=0;i<3*aofdm::kFs;i++) a.push_back(kind==0 ? 0.37f : 0.f);
+        const std::pair<double,int> got=endLikeTheProgram(a,&la);
+        char what[120]; snprintf(what,sizeof what,"no-noise recording ends in %s: as good as without (ref %.2f dB), %d symbols, lost at %d",kind==0?"a constant":"zeros",ref.first,got.second,la);
+        check(la>0 && got.first>=ref.first-0.05 && got.second<=nsym+2,what,got.first);
+      }
       // a snapshot does not change when the receiver goes on
       {
         aofdm::Receiver r;

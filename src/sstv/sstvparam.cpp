@@ -25,6 +25,11 @@
 #include <math.h>
 
 
+int ofdmTxSeconds=OFDMTXDEFAULT;
+
+int ofdmTxSymbols() {return qBound(OFDMTXMIN,ofdmTxSeconds,OFDMTXMAX)*1000/45;}
+double ofdmTxImageTime() {return (2+ofdmTxSymbols())*0.045;}
+
 bool autoSlantAdjust;
 bool autoSave;
 bool autoCleanCopy;   //!< also save a noise-reduced copy (<name>_clean) of every saved analog picture (#218)
@@ -149,6 +154,7 @@ bool  initializeSSTVParametersIndex(esstvMode modeIndex,bool tx)
     {
       if(tx) txSSTVParam=SSTVTable[modeIndex];
       else rxSSTVParam=SSTVTable[modeIndex];
+      if(tx && isOfdmMode(modeIndex)) txSSTVParam.imageTime=ofdmTxImageTime();     // (the table has the default length)
       // FAX480: a picture is 480 lines, and the transmitter sends 20 white phasing lines before it (500 lines in all). The receiver shows every
       // line it gets, the phasing lines (when the transmitter sent them) at the top.
       if(!tx && modeIndex==FAX480) rxSSTVParam.numberOfDisplayLines=500;

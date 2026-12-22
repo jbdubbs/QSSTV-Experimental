@@ -135,6 +135,11 @@ void synthesizer::sendSilence(double duration)
 		}
 }
 
+void synthesizer::sendPcm(const short *x,unsigned int n)
+{
+	for(unsigned int i=0;i<n && !abortTone;i++) write((double)x[i]);
+}
+
 void synthesizer::sendSample(double freq)
 {
 	sample=nextSample(freq);

@@ -65,7 +65,7 @@ bool ofdmRx::feed(const float *audio,unsigned int n)
       else return samples_<(unsigned long)OFDMLOCKSECONDS*SAMPLERATE;    // not locked on yet; gives up after a while
     }
   // the newest symbols are held back: when the signal ends they are the noise that follows it, and carrierLost() only says so 1.35 s later
-  rcv_->decode(rcv_->symbolsArrived()-OFDMTAIL);
+  rcv_->decode(rcv_->symbolsArrived()-OFDMTAIL,OFDMTAIL+1);
   const int sym=rcv_->symbolsDecoded();
   if(sym-drawnAt_>=OFDMDRAWEVERY)
     {
@@ -110,7 +110,8 @@ void ofdmRx::finish(const char *why)
   if(!rcv_) return;
   // the audio is over: what is left is decoded, except the noise after a signal that has gone
   rcv_->finish();
-  rcv_->decode(rcv_->carrierLost() ? rcv_->symbolsArrived()-OFDMTAIL : 0x7fffffff);
+  rcv_->decode(0,0x3fffffff);                        // follow the carriers of everything that arrived (nothing is decoded)...
+  rcv_->decode(rcv_->signalSymbols());               // ...and decode up to the last symbol that had its pilots: not the noise, not the silence after it
   const bool keep=canvas_ && rcv_->symbolsDecoded()>=OFDMMINSYMBOLS;
   addToLog(QString("analog OFDM: end (%1), %2 symbols, %3").arg(why).arg(rcv_->symbolsDecoded()).arg(keep?"kept":"not kept"),LOGRXFUNC);
   if(canvas_)
