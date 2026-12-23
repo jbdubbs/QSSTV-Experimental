@@ -82,22 +82,9 @@ Transmit tab.</p>
 <li>Black and white modes (B/W 8, B/W 12) are the quickest. Robot 24 and AVT24 are low-resolution fast color modes.</li>
 <li>Every mode is received through the same video filter, whose width you choose with the <span class="ui">Filter</span> option on the Receive tab (Quality Enhance dialog): Standard, Sharp or Sharpest. Sharper edges come with more noise, so Standard is best on a weak signal. Robot 36, with the fastest pixels of the common modes, gains most from Sharp or Sharpest.</li>
 <li>The <em>Narrow</em> modes are narrow-bandwidth variants.</li>
-<li><strong>JB31</strong> and <strong>JB124</strong> (analog OFDM) are not line-by-line modes. The picture is sent as the values of its transform coefficients on 96 carriers between 300 and
- 2675 Hz, with no digital data: the picture gets better the longer the transmission lasts, so the sender decides how long it runs and a receiver shows a
- usable picture early. It is meant for SSB radios and for the audio of FM radios, which pass the same band. As far as is known, no other SSTV program decodes it, so it is for stations that both use this program.
- To send it choose JB31 as the mode on the <a href="transmit.html">Transmit</a> tab: a <span class="ui">Length</span> box appears (10 to 240 seconds, 31 at first), and the
- estimated time follows it. The audio is peak limited like the tones of the other modes, but its average power is lower than that of one tone at the same peak, so
- raise the audio level only as far as the ALC of an SSB radio allows without working hard. To receive it leave Mode on <strong>Auto</strong> (or choose JB31).
- The <span class="ui">Preview</span> box under Length shows, over the picture on the Transmit tab, <em>how it would be received</em> after that many seconds with a strong, typical
- or weak signal (30, 20 or 12 dB in 2.7 kHz); the line at the bottom of the picture gives the estimate in dB (PSNR, higher is better: about 20 dB is a soft but readable picture, 25 dB and over a good one). It is made by running the program's
- transmitter and receiver on the picture with white noise between them, so it takes a moment (a second or two for 30 seconds), it is shown dimmed while it is made again after you change something, and the
- picture that is sent is never altered. It does not know about fading, a radio's filters or its ALC: it is the best a given signal to noise ratio allows. It switches off when you start sending. The picture is drawn while it arrives and is
- finished when the signal ends (a transmission is over when the carriers have been gone for about a second and a half). A picture of less than 3 seconds is not kept, and
- <span class="ui">Save if Complete</span> does not apply to it, because it has no lines.</li>
-<li><strong>JB124</strong> is JB31 for a bigger picture: 640x496, the size of PD120 (and of JB60), on the same carriers and with the same VIS-code-and-training-symbols start (code <code>0x1A23</code>).
- It has four times as much picture to send, so for a picture as good as JB31's it takes about four times as long: its Length starts at 124 seconds (30 to 290). Each of the two modes remembers its own Length.
- Through the program, over white noise in an SSB channel, a photograph sent in JB124 for 124 seconds arrives 2 to 4 dB better (PSNR) than the same photograph sent in PD120 (126 seconds), and about equal in half the time;
- on a card of small text the advantage is about 1 dB at 20 and 30 dB and PD120 is slightly better at 12 dB. The <span class="ui">Preview</span> works the same way; it takes a few seconds on a computer (about 3 for 124 seconds of picture), longer on a phone.</li>
+<li><strong>JB31</strong> (analog OFDM, 320x240) sends the picture as transform coefficients on 96 carriers between 300 and 2675 Hz, for SSB or the audio of an FM radio. The longer it is sent, the better the picture, so you choose the <span class="ui">Length</span> on the <a href="transmit.html">Transmit</a> tab (10 to 240 seconds, 31 at first). Receive it with Mode on <strong>Auto</strong>. Only this program decodes it. Keep the audio level low enough that the ALC of an SSB radio barely moves.</li>
+<li><strong>JB124</strong> is JB31 for a 640x496 picture, the size of PD120: four times the picture, so about four times the time. Its Length is 30 to 290 seconds, 124 at first. Over white noise, a photograph sent for 124 seconds arrives 2 to 4 dB (PSNR) better than in PD120 (126 seconds).</li>
+<li><strong>Preview</strong> (under Length, JB31 and JB124): shows over the picture how it would be received after the chosen Length with a strong, typical or weak signal (30, 20 or 12 dB), with an estimate in dB at the bottom. It models white noise only, not fading or the radio, and the picture that is sent is never changed.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="configuration.html" rel="prev">&larr; Configuration</a><a class="next" href="drm.html" rel="next">Digital SSTV (DRM) &rarr;</a></nav>
