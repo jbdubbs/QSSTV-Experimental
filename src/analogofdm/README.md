@@ -36,6 +36,18 @@ It keeps all audio it is given while it searches, so a program that listens all 
 (with what it has kept of the last two or three seconds). `carrierLost()` says that the pilots have been in the noise for 1.35 s.
 `renderImage` with 30 iterations of the smooth decoder is good for a live view (0.1 s on a desktop), 120 for the final picture (0.3 s).
 
+**Steps in the timing of the sound.** A sound card, or the USB layer of a virtual machine, that keeps its clock right by dropping a millisecond
+every 10 to 15 s (the packet server's CM108 does: 47 samples of 48 kHz every 14.5 s, found with a 60 s JB124 picture sent over the air on
+2026-12-23) ruins the symbol that holds the step: all its carriers are wrong, the pilots included, and the receiver believed them, which showed as
+faint checkerboard squares in flat areas (about 80 wrong coefficients per step). The receiver keeps where the signal is against its window for every
+symbol (`dtau` plus the window slip); where it is at one place for the two symbols before and at another, by more than 5 samples and 6 times the usual
+unrest, for the two after, **and** the pilot amplitudes of a symbol next to it disagree across the band (3 times as much as around it), that symbol and
+its neighbor across the step are left out (`symbolsErased()`), and the channel estimate of the symbols beside them does not use their pilots. The second
+condition is what keeps it from firing in a fading channel, where the strongest path changes and the timing moves from one level to another without
+anything being wrong with the symbols; every coefficient is sent more than once, but not all of them soon, so a symbol left out by mistake costs
+real quality (an earlier version that looked only at the pilots two symbols apart lost 2 dB in the fading tests). A symbol is decoded when the two
+after it have arrived (one more than before: about 90 ms).
+
 ## Preview
 
 `simulateReception()` runs the transmitter and the receiver on a picture with white noise between them (12 kHz, no sound card): what the

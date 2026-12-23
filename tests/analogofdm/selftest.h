@@ -90,7 +90,30 @@ namespace
             worst=std::max(worst,(int)std::lround(lag*1000));
           }
         }
-        check(worst<=120,"decoding keeps up with the audio: worst lag in ms",worst);
+        check(worst<=150,"decoding keeps up with the audio: worst lag in ms",worst);      // (a symbol is decoded when the two after it have arrived: the test for a step in the timing needs them)
+      }
+      // steps in the timing of the sound (a sound card that drops a millisecond): the symbols that hold them are left out, and how the
+      // audio is cut into pieces makes no difference
+      {
+        std::vector<float> st=audio;
+        const int ms=aofdm::kFs/1000;
+        // 12 samples = 1 ms at 12 kHz, dropped at 7 s, 13 s and 17 s into the audio (later ones first)
+        for(int sec:{17,13,7}) st.erase(st.begin()+sec*aofdm::kFs,st.begin()+sec*aofdm::kFs+ms);
+        auto erasedOf=[&](int chunk,aofdm::Snapshot *snap)
+        {
+          aofdm::Receiver r;
+          for(size_t p=0;p<st.size();p+=chunk) {r.feed(st.data()+p,(int)std::min((size_t)chunk,st.size()-p)); r.decode();}
+          r.finish(); r.decode();
+          if(snap) *snap=r.snapshot();
+          return r.symbolsErased();
+        };
+        aofdm::Snapshot s1,s2;
+        const int e1=erasedOf((int)st.size(),&s1),e2=erasedOf(61,&s2);
+        check(e1>=2 && e1<=8,"3 steps in the timing of the sound: the symbols that hold them are left out",e1);
+        check(e1==e2 && s1.num==s2.num && s1.prec==s2.prec,"... and the same in pieces of 61 samples as in the whole recording",e2);
+        aofdm::Receiver clean;
+        clean.feed(audio.data(),(int)audio.size()); clean.finish(); clean.decode();
+        check(clean.symbolsErased()==0,"no symbol is left out in noise without steps",clean.symbolsErased());
       }
       // the carrier goes away
       {

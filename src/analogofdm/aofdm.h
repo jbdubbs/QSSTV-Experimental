@@ -176,6 +176,9 @@ namespace aofdm
      *  after a signal that has gone) still sees at once that the signal has gone. */
     int decode(int limit=0x7fffffff,int lookahead=1);
     int symbolsDecoded() const {return decoded_;}
+    /** symbols left out because the timing of the sound made a step there (a sound card that drops or repeats a millisecond): the symbol that holds the step
+     *  is wrong on every carrier. Every coefficient is sent more than once, and a wrong value is worse than none. */
+    int symbolsErased() const {return erased_;}
     /** data symbols that have arrived so far (decoded or not) */
     int symbolsArrived() const;
     const AcqInfo &info() const {return info_;}
@@ -201,6 +204,7 @@ namespace aofdm
     Impl *d_;
     AcqInfo info_;
     int decoded_=0;
+    int erased_=0;
   };
 
   /** Checksum of the first `symbols` symbols of the schedule of a mode: the same on every platform. */

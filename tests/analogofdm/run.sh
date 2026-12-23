@@ -41,6 +41,19 @@ within "sound card clock -150 ppm"                       "$(psnr ssb --snr 25 --
 within "HF fading, good"                                 "$(psnr ssb --snr 25 --fade good)"     "$base25" 6
 within "HF fading, moderate"                             "$(psnr ssb --snr 25 --fade moderate)" "$base25" 8
 within "HF fading, poor"                                 "$(psnr ssb --snr 25 --fade poor)"     "$base25" 12
+erased() { nice -n 19 "$BIN" "$@" --image "$PIC" --nsym $NSYM --taus 1.0 | awk '/symbols erased/{e=$3} END{print (e==""?"NA":e)}'; }
+atmost() { awk -v a="$2" -v b="$3" 'BEGIN{exit !(a!="NA" && a<=b)}' && ok "$1: $2 (at most $3)" || bad "$1: $2 (at most $3)"; }
+# a step in the timing of the sound (a USB sound card that repeats or drops a millisecond) ruins the symbol that holds it: the receiver leaves it out,
+# and must not do that for anything else
+atmost "no symbol is left out in noise (25 dB)"          "$(erased ssb --snr 25)" 0
+atmost "no symbol is left out in HF fading, moderate"    "$(erased ssb --snr 25 --fade moderate)" 1
+atmost "no symbol is left out in HF fading, poor"        "$(erased ssb --snr 30 --fade poor)" 3
+atmost "no symbol is left out with a clock 150 ppm off"  "$(erased ssb --snr 25 --clock-err 0.00015)" 0
+# (a flat channel with little noise: what the step does to the pilots is then plain to see; every one drops 47 samples of 48 kHz, as the sound card of the packet server does)
+flat=$(psnr ssb --snr 35 --no-ssb)
+within "a step in the timing of the sound (47 samples dropped)" "$(psnr ssb --snr 35 --no-ssb --steps 8.0)" "$flat" 0.2
+e=$(erased ssb --snr 35 --no-ssb --steps 8.0); awk -v e="$e" 'BEGIN{exit !(e!="NA" && e>=1 && e<=3)}' && ok "the symbols with the step are left out: $e" || bad "the symbols with the step are left out: $e (1 to 3 expected)"
+atmost "no symbol is left out in a flat channel without steps" "$(erased ssb --snr 35 --no-ssb)" 0
 f=$(psnr ssb --snr 25 --fade flutter); echo "  info   flutter fading (10 Hz Doppler spread): $f dB (the 25 Hz carrier spacing cannot follow it: expected to fail)"
 base15=$(psnr ssb --snr 15); base10=$(psnr ssb --snr 10)
 ge "$base25" "$(awk -v a=$base15 'BEGIN{print a+1}')" && ge "$base15" "$(awk -v a=$base10 'BEGIN{print a+1}')" && ok "quality follows SNR: 25 dB $base25, 15 dB $base15, 10 dB $base10" || bad "quality does not follow SNR: 25 dB $base25, 15 dB $base15, 10 dB $base10"

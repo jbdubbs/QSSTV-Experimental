@@ -329,6 +329,10 @@ namespace aofdm
     uint32_t goodHist=0xFFFFFFFFu;        // the last symbols that passed the test of the pilots, newest in bit 0
     double trainPower=0;                  // mean power of a carrier value in the training symbols
     int lastGood=0;                       // symbols up to the last one with its pilots
+    std::vector<double> timing;           // per symbol: where the signal is against the nominal window (samples; the slip of the window added back)
+    std::vector<char> goodSym;            // per symbol: the pilots are above the noise (a signal is there)
+    std::vector<char> erasedSym;          // per symbol: left out (a step in the timing of the sound)
+    std::vector<double> spread;           // per symbol: how much the amplitudes of its pilots differ (std/mean); a symbol with a step in it is no longer smooth across the band
     // accumulated observations of the coefficients
     std::vector<double> num,prec;
 
@@ -378,6 +382,7 @@ namespace aofdm
     d_=new Impl;
     info_=AcqInfo();
     decoded_=0;
+    erased_=0;
   }
 
   Receiver::State Receiver::state() const
@@ -660,7 +665,8 @@ namespace aofdm
         I.prec.assign(cfg.numCoef(),0.0);
         I.Y.clear(); I.Hp.clear(); I.psiNom.clear();
         I.computedY=0; I.slip=0; I.tauFilt=0; I.lowCount=0; I.lastGood=0; I.goodHist=0xFFFFFFFFu;
-        decoded_=0;
+        decoded_=0; erased_=0;
+        I.timing.clear(); I.goodSym.clear(); I.erasedSym.clear(); I.spread.clear();
         info_.symbolsAvailable=I.symbolsIn();
         info_.ok=true;
         return;
@@ -683,7 +689,7 @@ namespace aofdm
     {
       progress=false;
       // carrier values (one symbol ahead: the channel at a symbol uses the pilots of both neighbors)
-      while((long)I.computedY<(long)limit+std::max(1,lookahead) && I.computedY<I.symbolsIn() && (I.ended || (long)I.ra.size()>=I.windowStart(I.computedY)+I.slip+kNfft))
+      while((long)I.computedY<(long)limit+std::max(2,lookahead) && I.computedY<I.symbolsIn() && (I.ended || (long)I.ra.size()>=I.windowStart(I.computedY)+I.slip+kNfft))
       {
         const int j=I.computedY;
         const int used=I.slip;                       // the window of this symbol is moved by this many samples
@@ -699,6 +705,7 @@ namespace aofdm
           for(int k=0;k<cfg.nc;k++) if(isPilot(cfg,j,k)) hr[k]=y[k]/std::polar(cfg.pilotAmp,pilotPhase(j,k));
           for(int k=0;k+8<cfg.nc;k++) if(isPilot(cfg,j,k) && isPilot(cfg,j,k+8)) acc+=hr[k+8]*std::conj(hr[k]);
           const double dtau=-std::arg(acc*std::polar(1.0,-8*I.psiRef))*kFs/(2*kPi*200.0);
+          I.timing.push_back(dtau+used);
           I.tauFilt=0.97*I.tauFilt+0.03*dtau;
           t1=I.tauFilt;
           if(std::fabs(I.tauFilt)>=4.0)
@@ -725,6 +732,7 @@ namespace aofdm
         if(used!=0)
           for(int k=0;k<cfg.nc;k++) y[k]*=std::polar(1.0,-2*kPi*(double)(cfg.bin0+k)*used/kNfft);
         std::vector<cd> hp(cfg.nc,cd(0,0));
+        const char goodNow=lowPower?0:1;           // (a signal is there: the test of the pilots against two symbols ago fails for two symbols after a step, which is what this is for)
         for(int k=0;k<cfg.nc;k++) if(isPilot(cfg,j,k)) hp[k]=y[k]/std::polar(cfg.pilotAmp,pilotPhase(j,k));
         {
           // A tone, such as the FSK ID that follows a picture, is loud on many carriers, and by power alone it passes for a signal. What the
@@ -748,13 +756,54 @@ namespace aofdm
         }
         I.psiNom.push_back(I.psiRef-2*kPi*(t1+(double)used)/kNfft);     // the signal has moved by what the window has slipped and the filter still sees
         I.Y.push_back(y);
+        I.goodSym.push_back(goodNow);
+        {
+          double m=0,m2=0; int n=0;
+          for(int k=0;k<cfg.nc;k++) if(isPilot(cfg,j,k)) {const double v=std::abs(hp[k]); m+=v; m2+=v*v; n++;}
+          if(n>0 && m>0) {m/=n; m2/=n; I.spread.push_back(std::sqrt(std::max(0.0,m2-m*m))/m);}
+          else I.spread.push_back(0.0);
+        }
         I.Hp.push_back(hp);
         I.computedY++;
         progress=true;
       }
-      while(decoded_<limit && decoded_<I.computedY && (decoded_+1<I.computedY || I.ended))
+      while(decoded_<limit && decoded_<I.computedY && (decoded_+2<I.computedY || I.ended))      // (two symbols ahead: see the test for a step in the timing below)
       {
         const int j=decoded_;
+        // A step in the timing of the sound (a sound card, or the USB layer of a virtual machine, that drops or repeats a millisecond to keep its
+        // clock right) ruins the symbol that holds it: the carriers of that symbol are all wrong, the pilots included, and the coefficients in
+        // it would be believed. Where the signal is against the window is known from the pilots of every symbol (`timing`): a step is where it
+        // is at one place for the two symbols before and at another for the two after, by far more than the usual unrest. The symbol in between
+        // and its neighbor (which one holds the step depends on where in the symbol it fell) are left out; the channel estimate of the
+        // symbols next to them does not use their pilots. (A fade moves the timing gradually, or for a symbol: it does not pass this test.)
+        if((int)I.erasedSym.size()<I.computedY) I.erasedSym.resize(I.computedY,0);
+        if(j>=4 && j+2<I.computedY && !I.erasedSym[j])
+        {
+          const std::vector<double> &a=I.timing;
+          bool ok=true;
+          for(int q=j-2;q<=j+2;q++) if(!I.goodSym[q]) ok=false;
+          if(ok)
+          {
+            std::vector<double> dd;
+            for(int q=std::max(1,j-34);q<=j-2;q++) dd.push_back(std::fabs(a[q]-a[q-1]));
+            double usual=0;
+            if(dd.size()>=8) {std::nth_element(dd.begin(),dd.begin()+dd.size()/2,dd.end()); usual=dd[dd.size()/2];}
+            const double thr=std::max(5.0,6.0*usual);
+            const double before=0.5*(a[j-2]+a[j-1]),after=0.5*(a[j+1]+a[j+2]);
+            if(std::fabs(a[j-1]-a[j-2])<0.5*thr && std::fabs(a[j+2]-a[j+1])<0.5*thr && std::fabs(after-before)>thr)
+            {
+              // (the timing alone is not enough: in a fading channel the strongest path changes and the timing moves from one level to another
+              // without anything being wrong with the symbols. What a step does to a symbol is make its pilots disagree across the band.)
+              std::vector<double> around;
+              for(int q=std::max(0,j-6);q<=j-2;q++) around.push_back(I.spread[q]);
+              around.push_back(I.spread[j+2]);
+              std::nth_element(around.begin(),around.begin()+around.size()/2,around.end());
+              const double usualSpread=around[around.size()/2];
+              const double worst=std::max(I.spread[j-1],std::max(I.spread[j],I.spread[j+1]));
+              if(worst>std::max(0.15,3.0*usualSpread)) I.erasedSym[j]=1;
+            }
+          }
+        }
         // channel at symbol j
         std::vector<cd> Hc(cfg.nc,cd(0,0));
         std::vector<int> pk;
@@ -765,7 +814,7 @@ namespace aofdm
           if((j&1)==par) h=I.Hp[j][k];
           else
           {
-            const bool hasPrev=j>0,hasNext=j+1<I.computedY;
+            const bool hasPrev=j>0 && !I.erasedSym[j-1],hasNext=j+1<I.computedY && !(j+1<(int)I.erasedSym.size() && I.erasedSym[j+1]);
             if(hasPrev && hasNext) h=(I.Hp[j-1][k]+I.Hp[j+1][k])*0.5;
             else if(hasPrev) h=I.Hp[j-1][k];
             else h=I.Hp[j+1][k];
@@ -795,6 +844,7 @@ namespace aofdm
         std::vector<int> idx(nslots);
         std::vector<double> inc(nslots);
         I.sch->next(idx.data(),inc.data());
+        if(I.erasedSym[j]) {erased_++; decoded_++; progress=true; continue;}
         const std::vector<int> perm=permutation(j,dps),dc=dataCarriers(cfg,j);
         for(int m=0;m<dps;m++)
         {

@@ -46,6 +46,9 @@ namespace
     double fmLimit=1.0;              // deviation limiter level, fraction of the clean peak (after pre-emphasis)
     std::string fade;                // good | moderate | poor | flutter
     double foff=0,clockErr=0,tshiftMs=0;
+    std::string steps;               // --steps T1,T2,..: steps in the timing of the sound at these seconds (stepSamples samples dropped, or with --step-repeat repeated: what a USB sound card does to keep its clock right)
+    int stepSamples=47;
+    bool stepRepeat=false;           // --step-repeat: the samples are repeated, not dropped
     int nsym=686;
     std::string taus="0.05,0.1,0.2,0.4,1.0";
     std::string out,wav,shots,dump;
@@ -336,6 +339,7 @@ namespace
     std::vector<QImage> shots;
     double txSeconds=0;
     int slip=0;
+    int erased=0;                    // symbols the receiver left out (steps in the timing of the sound)
   };
 
   std::vector<double> transmit(const Options &o,const aofdm::Config &cfg,const std::vector<uint8_t> &rgb,double *bodySec)
@@ -351,6 +355,19 @@ namespace
     std::vector<double> a(t48.size());
     for(size_t i=0;i<a.size();i++) a[i]=t48[i]*kAudioAmp;
     return a;
+  }
+
+  /** steps in the timing of the sound at 48 kHz: repeat or drop `o.stepSamples` samples at the given seconds (later ones first, so that every time is where it says) */
+  void applySteps(std::vector<double> &a,const Options &o)
+  {
+    const std::vector<double> ts=parseList(o.steps);
+    for(int i=(int)ts.size()-1;i>=0;i--)
+    {
+      const size_t p=(size_t)(ts[i]*48000.0);
+      if(p+o.stepSamples>=a.size()) continue;
+      if(o.stepRepeat) a.insert(a.begin()+p,a.begin()+p,a.begin()+p+o.stepSamples);                // repeated
+      else a.erase(a.begin()+p,a.begin()+p+o.stepSamples);                                         // dropped (what the recording of the packet server showed)
+    }
   }
 
   std::vector<double> channel(std::vector<double> a,const Options &o,bool fmMode)
@@ -375,6 +392,7 @@ namespace
     Run r;
     std::vector<double> tx=transmit(o,cfg,rgb,&r.txSeconds);
     std::vector<double> rx=channel(tx,o,isFm(o.mode));
+    applySteps(rx,o);
     if(keepAudio) *keepAudio=rx;
     std::vector<float> r12=downsample(rx,false);
     if(getenv("AOFDM_DUMP12")) {FILE *f=fopen(getenv("AOFDM_DUMP12"),"wb"); if(f) {fwrite(r12.data(),4,r12.size(),f); fclose(f);}}
@@ -402,6 +420,7 @@ namespace
       }
     }
     r.slip=rcv.windowSlip();
+    r.erased=rcv.symbolsErased();
     return r;
   }
 
@@ -419,6 +438,7 @@ namespace
     printf("  vis 0x%04X (%s)  leader %.2f Hz  offset %.2f Hz  vis end %.3f s  training at %.3f s  carrier snr (training) %.1f dB\n",
            a.visCode,a.cfg->name,a.leaderHz,a.freqOffsetHz,a.visEndSec,a.trainStartSec,a.snrDb);
     printf("  window slip %d samples\n",r.slip);
+    printf("  symbols erased %d\n",r.erased);
     for(size_t i=0;i<r.t.size();i++)
       printf("  %5.1f s  PSNR luma %5.2f  all %5.2f dB  SSIM %.3f  flat %.1f dB  block %.2f/%.2f\n",r.t[i],r.psnrLuma[i],r.psnrAll[i],r.ssim[i],r.flat[i],r.blockL[i],r.blockC[i]);
   }
@@ -477,6 +497,9 @@ int main(int argc,char **argv)
     else if(a=="--foff") o.foff=atof(val());
     else if(a=="--clock-err") o.clockErr=atof(val());
     else if(a=="--tshift") o.tshiftMs=atof(val());
+    else if(a=="--steps") o.steps=val();
+    else if(a=="--step-samples") o.stepSamples=atoi(val());
+    else if(a=="--step-repeat") o.stepRepeat=true;
     else if(a=="--nsym") o.nsym=atoi(val());
     else if(a=="--taus") o.taus=val();
     else if(a=="--out") o.out=val();
