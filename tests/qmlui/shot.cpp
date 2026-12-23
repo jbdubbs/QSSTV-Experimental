@@ -399,11 +399,13 @@ int main(int argc, char **argv)
               tx->setMode(int(M2));   // not a favourite: the extra chip appears next to the four
               QTest::qWait(300);
             }
-          if (scene.startsWith("tx-jb31"))
+          if (scene.startsWith("tx-jb"))
             {
               // JB31 (analog OFDM): chosen on the page, it has a Length of its own, and a preview of how it would be received
               auto fail = [&](const char *what) {fprintf(stderr, "FAIL: %s: %s\n", qPrintable(scene), what); exitCode = 1;};
               savedTxMode = tx->mode();
+              setOfdmSecondsOf(JB31, ofdmLengthLimits(JB31).def);      // (the scenes before this one may have left another Length)
+              setOfdmSecondsOf(JB124, ofdmLengthLimits(JB124).def);
               tx->setMode(int(JB31));
               QTest::qWait(400);
               if (!tx->ofdm()) fail("the mode is not an analog OFDM one");
@@ -412,13 +414,35 @@ int main(int argc, char **argv)
               const QString t31 = tx->timeText();
               tx->setOfdmSeconds(60);
               QTest::qWait(300);
-              if (tx->ofdmSeconds() != 60 || ofdmTxSeconds != 60) fail("the Length was not taken");
+              if (tx->ofdmSeconds() != 60 || ofdmSecondsOf(JB31) != 60) fail("the Length was not taken");
               if (tx->timeText() == t31 || !tx->timeText().startsWith("1 min")) fail("the time does not follow the Length");
               printf("  jb31  time \"%s\" at 31 s, \"%s\" at 60 s\n", qPrintable(t31), qPrintable(tx->timeText()));
               tx->setOfdmSeconds(31);
               bool inList = false;
               for (const QVariant &m : tx->allModes()) if (m.toMap().value("mode").toInt() == int(JB31)) inList = true;
               if (!inList) fail("JB31 is not in the list of all modes");
+              // JB124 (640x496) has its own Length, its own range and its own quick choices; JB31 keeps its own
+              tx->setMode(int(JB124));
+              QTest::qWait(400);
+              {
+                // the page shows the Length of the mode: choosing another mode must tell it (the Length of JB31 stayed on the page of JB124)
+                QSignalSpy lengthSpy(tx, &TxController::ofdmChanged);
+                tx->setMode(int(JB31));
+                QTest::qWait(200);
+                tx->setMode(int(JB124));
+                QTest::qWait(200);
+                if (lengthSpy.count() < 2) fail("a change of mode did not tell the page that the Length changed");
+              }
+              if (!tx->ofdm() || tx->modeName() != "JB124") fail("JB124 is not the mode");
+              if (tx->ofdmSeconds() != 124 || tx->ofdmMin() != 30 || tx->ofdmMax() != 290) fail("JB124: not 124 s, 30 to 290");
+              if (tx->ofdmQuick().isEmpty() || tx->ofdmQuick().first().toInt() != 60) fail("JB124: the quick lengths are not its own");
+              printf("  jb124 time \"%s\" at %d s\n", qPrintable(tx->timeText()), tx->ofdmSeconds());
+              if (scene != "tx-jb124")
+                {
+                  tx->setMode(int(JB31));
+                  QTest::qWait(300);
+                  if (tx->ofdmSeconds() != 31 || tx->ofdmMax() != 240) fail("JB31 did not keep its own Length");
+                }
               if (scene == "tx-jb31-preview")
                 {
                   tx->setOfdmSeconds(15);

@@ -2,7 +2,7 @@
 # TX -> channel -> RX loopback test for the QSSTV-engine modes (JB60, with PD120 as a control).
 # Compiles the real modebase/modejb60/modepd/sstvparam plus the real receive front end
 # (dsp/downsamplefilter, dsp/filters videoFilter, dsp/filter, dsp/filterparam) against stub globals
-# (see stubs/), so no GUI or sound card is needed. See README.md.
+# (see stubs/), so no GUI or sound card is needed. See README.md. (sstvparam.cpp knows the analog OFDM modes, hence analogofdm/aofdm_sched.cpp.)
 #
 #   ./build.sh                 build ./loopback
 #   ./loopback jb --suite      the README table for JB60 (use pd for the PD120 control)
@@ -24,10 +24,11 @@ else
 fi
 cd "$SRC"
 g++ -O2 -fPIC -std=gnu++17 -w -DQT_NO_DEBUG -DIMAGE_DIR="\"$HERE/images\"" \
-    -I"$HERE/stubs" -I. -Iutils -Idsp -Iconfig -Isstv \
+    -I"$HERE/stubs" -I. -Iutils -Idsp -Iconfig -Isstv -Ianalogofdm \
     $QT_FLAGS \
     -o "$HERE/loopback" "$HERE/loopback.cpp" \
     sstv/modes/modebase.cpp sstv/modes/modejb60.cpp sstv/modes/modepd.cpp sstv/sstvparam.cpp \
+    analogofdm/aofdm_sched.cpp \
     sstv/chromaedgeboost.cpp sstv/chromagridphase.cpp sstv/chromacompanding.cpp sstv/chromapseudoluma.cpp sstv/chromatriangledecimation.cpp \
     dsp/downsamplefilter.cpp dsp/filters.cpp dsp/filter.cpp dsp/filterparam.cpp \
     $QT_LIBS

@@ -281,19 +281,20 @@ namespace
   }
 }
 
-bool sstvTx::ofdmPictureRgb(imageViewer *ivPtr,std::vector<unsigned char> &rgb)
+bool sstvTx::ofdmPictureRgb(imageViewer *ivPtr,int mode,std::vector<unsigned char> &rgb)
 {
+  const aofdm::Config &cfg=ofdmConfigOf(mode);
   QImage *im=ivPtr->getDisplayedImage();
   if(im==NULL || im->isNull() || !ivPtr->hasValidImage()) return false;
   QImage src=im->convertToFormat(QImage::Format_RGB32);
-  if(src.width()!=aofdm::kW || src.height()!=aofdm::kH) src=src.scaled(aofdm::kW,aofdm::kH,Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
-  rgb.resize((size_t)aofdm::kW*aofdm::kH*3);
-  for(int y=0;y<aofdm::kH;y++)
+  if(src.width()!=cfg.w || src.height()!=cfg.h) src=src.scaled(cfg.w,cfg.h,Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+  rgb.resize((size_t)cfg.w*cfg.h*3);
+  for(int y=0;y<cfg.h;y++)
     {
       const QRgb *row=(const QRgb*)src.constScanLine(y);
-      for(int x=0;x<aofdm::kW;x++)
+      for(int x=0;x<cfg.w;x++)
         {
-          uint8_t *p=&rgb[((size_t)y*aofdm::kW+x)*3];
+          uint8_t *p=&rgb[((size_t)y*cfg.w+x)*3];
           p[0]=qRed(row[x]); p[1]=qGreen(row[x]); p[2]=qBlue(row[x]);
         }
     }
@@ -306,9 +307,9 @@ bool sstvTx::prepare(imageViewer *ivPtr)
   if(!isOfdmMode(oldMode)) return true;
   ofdmPcm.clear();
   std::vector<unsigned char> rgb;
-  if(!ofdmPictureRgb(ivPtr,rgb)) return false;
-  addToLog(QString("txFunc: analog OFDM picture, %1 symbols").arg(ofdmTxSymbols()),LOGTXFUNC);
-  std::vector<float> audio=aofdm::upsample4(aofdm::makeBody(aofdm::jb31Config(),rgb.data(),ofdmTxSymbols()));     // 48 kHz, peak 1
+  if(!ofdmPictureRgb(ivPtr,oldMode,rgb)) return false;
+  addToLog(QString("txFunc: analog OFDM picture, %1 symbols").arg(ofdmTxSymbols(oldMode)),LOGTXFUNC);
+  std::vector<float> audio=aofdm::upsample4(aofdm::makeBody(ofdmConfigOf(oldMode),rgb.data(),ofdmTxSymbols(oldMode)));     // 48 kHz, peak 1
   if(fabs(txClock-BASESAMPLERATE)>BASESAMPLERATE*2e-6) audio=resampleToClock(audio,txClock);
   float peak=1e-9f;
   for(float v:audio) peak=std::max(peak,fabsf(v));

@@ -18,8 +18,8 @@ public:
   double calcTxTime(int overheadTime);
   /** before the transmission starts (PTT is not keyed yet): an analog OFDM picture is turned into audio, which takes a few seconds; false: no picture */
   bool prepare(imageViewer *ivPtr);
-  /** the picture of the Transmit tab as 320x240 RGB (3 bytes a pixel), what an analog OFDM picture is made from; false: no picture */
-  static bool ofdmPictureRgb(imageViewer *ivPtr,std::vector<unsigned char> &rgb);
+  /** the picture of the Transmit tab as RGB (3 bytes a pixel) in the size of an analog OFDM mode (320x240, 640x496), what its audio is made from; false: no picture */
+  static bool ofdmPictureRgb(imageViewer *ivPtr,int mode,std::vector<unsigned char> &rgb);
   bool sendImage(imageViewer *ivPtr);
   void abort();
   bool aborted();

@@ -72,8 +72,9 @@ but never written. The EXIF or HEIF orientation of a photo is applied, as when y
 <code>--drm-interleave</code>, <code>--drm-rs</code>, <code>--drm-size</code> and <code>--drm-encoding</code> choose the parameters (otherwise your Transmit-tab settings are used).</p>
 <pre><code>qsstv --encode rose.png --mode PD120 --wav-out pd120.wav
 qsstv --encode rose.png --drm --drm-mode B --drm-qam 16 --drm-bw 2.8 --wav-out rose-drm.wav
-qsstv --encode rose.png --mode JB31 --length 60 --wav-out rose-jb31.wav</code></pre>
-<p>JB31 has no fixed time: <code>--length</code> gives the seconds (10 to 240; without it the Length of your Transmit tab is used).</p>
+qsstv --encode rose.png --mode JB31 --length 60 --wav-out rose-jb31.wav
+qsstv --encode rose.png --mode JB124 --length 150 --wav-out rose-jb124.wav</code></pre>
+<p>JB31 and JB124 have no fixed time: <code>--length</code> gives the seconds (10 to 240 for JB31, 30 to 290 for JB124; without it the Length of your Transmit tab is used).</p>
 <p>A round trip is a good test of an installation: encode a picture and then decode the WAV with <code>--batch</code>.</p>
 <p>When the transmission cannot be made (the WAV cannot be written, or a DRM picture cannot be compressed because the temporary folder is full or missing) the reason is printed and the exit code is 2; the WAV is not announced as written.</p>
 
@@ -123,7 +124,7 @@ never crashes the program.</p>
 <tr><td><code class="wrap"><span class="nb">-o,</span> <span class="nb">--out-dir</span> <span class="nb">&lt;dir&gt;</span></code></td><td>With <code>--batch</code> or <code>--listen</code>: directory for the pictures.</td></tr>
 <tr><td><code>-m, --mode &lt;mode&gt;</code></td><td>Receive only this mode (short name, e.g. PD120, JB60).</td></tr>
 <tr><td><code class="wrap"><span class="nb">--timeout</span> <span class="nb">&lt;seconds&gt;</span></code></td><td>With <code>--batch</code>: give up on a file after this many seconds. With <code>--listen</code>: stop after this many seconds.</td></tr>
-<tr><td><code>--length &lt;seconds&gt;</code></td><td>With <code>--encode --mode JB31</code>: the length of the transmission, 10 to 240 seconds.</td></tr>
+<tr><td><code>--length &lt;seconds&gt;</code></td><td>With <code>--encode --mode JB31</code> or <code>JB124</code>: the length of the transmission, 10 to 240 seconds (JB31) or 30 to 290 (JB124).</td></tr>
 <tr><td><code>--drm</code></td><td>With <code>--batch</code> or <code>--listen</code>: receive DRM. With <code>--encode</code>: transmit as DRM.</td></tr>
 <tr><td><code>--drm-mode &lt;A|B|E&gt;</code></td><td>With <code>--encode --drm</code>: robustness mode.</td></tr>
 <tr><td><code>--drm-bw &lt;kHz&gt;</code></td><td>With <code>--encode --drm</code>: bandwidth 2.3, 2.8 or 4.8 kHz (2.2 and 2.5 are accepted for 2.3 and 2.8). 4.8 is the wide VHF/UHF extension.</td></tr>

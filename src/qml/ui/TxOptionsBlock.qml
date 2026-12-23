@@ -168,7 +168,7 @@ Column {
         ChipScroller {
             width: parent.width
             Repeater {
-                model: [15, 31, 60, 120]
+                model: TxController.ofdmQuick
                 delegate: Chip {
                     required property int modelData
                     anchors.verticalCenter: parent.verticalCenter
@@ -184,7 +184,7 @@ Column {
             objectName: "ofdmLengthStepper"
             x: 24; width: Math.min(220, parent.width - 48)
             label: qsTr("Seconds on the air (the longer, the better the picture)")
-            from: 10; to: 240; step: 1
+            from: TxController.ofdmMin; to: TxController.ofdmMax; step: 1
             value: TxController.ofdmSeconds
             onChanged: (v) => TxController.ofdmSeconds = v
         }

@@ -25,10 +25,9 @@ namespace aofdm
     };
   }
 
-  bool simulateReception(const uint8_t *rgb,int nsym,double snrDb,uint8_t *out,double *psnr,const volatile bool *cancel)
+  bool simulateReception(const Config &cfg,const uint8_t *rgb,int nsym,double snrDb,uint8_t *out,double *psnr,const volatile bool *cancel)
   {
     auto stop=[&]() {return cancel && *cancel;};
-    const Config &cfg=jb31Config();
     std::vector<float> audio=makeVisHeader(cfg);
     {
       const std::vector<float> body=makeBody(cfg,rgb,nsym);
@@ -59,8 +58,9 @@ namespace aofdm
     if(psnr)
       {
         double m=0;
-        for(int i=0;i<kW*kH*3;i++) {const double e=(double)rgb[i]-out[i]; m+=e*e;}
-        m/=kW*kH*3;
+        const int n=cfg.w*cfg.h*3;
+        for(int i=0;i<n;i++) {const double e=(double)rgb[i]-out[i]; m+=e*e;}
+        m/=n;
         *psnr=m>0 ? 10*std::log10(255.0*255.0/m) : 99.0;
       }
     return true;

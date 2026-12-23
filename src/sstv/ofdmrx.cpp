@@ -17,7 +17,6 @@
 #define OFDMMAXSYMBOLS    6667       // 5 minutes: more is not a picture, and the receiver keeps every symbol
 #define OFDMDRAWEVERY     20         // symbols (0.9 s) between pictures shown while it arrives
 #define OFDMTAIL          30         // symbols (1.35 s) that carrierLost() takes to say that the signal is gone: they are noise, not decoded
-#define OFDMFULLLINES     686        // symbols of the default length, for the progress shown (the picture has no lines)
 
 ofdmRx::ofdmRx() {}
 ofdmRx::~ofdmRx() {}
@@ -45,7 +44,8 @@ void ofdmRx::openCanvas()
 {
   initializeSSTVParametersIndex(mode_,false);
   bool done=false;
-  startImageRXEvent *ce=new startImageRXEvent(QSize(aofdm::kW,aofdm::kH));
+  const aofdm::Config &cfg=*rcv_->info().cfg;
+  startImageRXEvent *ce=new startImageRXEvent(QSize(cfg.w,cfg.h));
   ce->waitFor(&done);
   QApplication::postEvent(dispatcherPtr,ce);
   while(!done) QThread::usleep(100);
@@ -88,20 +88,22 @@ void ofdmRx::drawPicture(bool final)
 {
   imageViewer *iv=rxWidgetPtr->getImageViewerPtr();
   QImage *im=iv->getDisplayedImage();
-  if(im==NULL || im->isNull() || im->width()<aofdm::kW || im->height()<aofdm::kH) return;
-  std::vector<uint8_t> rgb((size_t)aofdm::kW*aofdm::kH*3);
+  const aofdm::Config &cfg=*rcv_->info().cfg;
+  if(im==NULL || im->isNull() || im->width()<cfg.w || im->height()<cfg.h) return;
+  std::vector<uint8_t> rgb((size_t)cfg.w*cfg.h*3);
   aofdm::renderImage(rcv_->snapshot(),rgb.data(),final,-1);
-  for(int y=0;y<aofdm::kH;y++)
+  for(int y=0;y<cfg.h;y++)
     {
       QRgb *row=iv->getScanLineAddress(y);
       uchar *conf=iv->confidenceRow(y);
       if(!row) continue;
-      const uint8_t *p=&rgb[(size_t)y*aofdm::kW*3];
-      for(int x=0;x<aofdm::kW;x++) row[x]=qRgb(p[3*x],p[3*x+1],p[3*x+2]);
-      if(conf) for(int x=0;x<aofdm::kW;x++) conf[x]=255;
+      const uint8_t *p=&rgb[(size_t)y*cfg.w*3];
+      for(int x=0;x<cfg.w;x++) row[x]=qRgb(p[3*x],p[3*x+1],p[3*x+2]);
+      if(conf) for(int x=0;x<cfg.w;x++) conf[x]=255;
     }
-  // (the progress is read as a line number: how much of the default length has arrived)
-  const uint lines=(uint)std::min(aofdm::kH,std::max(1,rcv_->symbolsDecoded()*aofdm::kH/OFDMFULLLINES));
+  // (the progress is read as a line number: how much of the default length of the mode has arrived)
+  const double share=rcv_->symbolsDecoded()*aofdm::kSymLen/(double)aofdm::kFs/SSTVTable[mode_].imageTime;
+  const uint lines=(uint)std::min(cfg.h,std::max(1,(int)(share*cfg.h)));
   QApplication::postEvent(dispatcherPtr,new lineDisplayEvent(lines));
 }
 

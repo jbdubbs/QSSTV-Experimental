@@ -26,7 +26,10 @@ class TxController : public QObject
   Q_PROPERTY(int mode READ mode WRITE setMode NOTIFY modeChanged)                //!< the analog mode (esstvMode)
   // JB31 (analog OFDM): how long it is sent, and the picture of how it would be received (aofdm::simulateReception, made in txWidget)
   Q_PROPERTY(bool ofdm READ ofdm NOTIFY modeChanged)                             //!< the mode is an analog OFDM one: Length and Preview are offered
-  Q_PROPERTY(int ofdmSeconds READ ofdmSeconds WRITE setOfdmSeconds NOTIFY ofdmChanged)
+  Q_PROPERTY(int ofdmSeconds READ ofdmSeconds WRITE setOfdmSeconds NOTIFY ofdmChanged)      //!< the Length of the mode (each analog OFDM mode has its own)
+  Q_PROPERTY(int ofdmMin READ ofdmMin NOTIFY modeChanged)
+  Q_PROPERTY(int ofdmMax READ ofdmMax NOTIFY modeChanged)
+  Q_PROPERTY(QVariantList ofdmQuick READ ofdmQuick NOTIFY modeChanged)                       //!< a few lengths to choose from at a touch
   Q_PROPERTY(int ofdmPreviewLevel READ ofdmPreviewLevel WRITE setOfdmPreviewLevel NOTIFY ofdmChanged)   //!< 0 off, 1 strong, 2 typical, 3 weak signal
   Q_PROPERTY(bool ofdmPreviewShown READ ofdmPreviewShown NOTIFY ofdmChanged)     //!< there is a preview to paint over the picture
   Q_PROPERTY(bool ofdmPreviewBusy READ ofdmPreviewBusy NOTIFY ofdmChanged)       //!< it is for what was before and is being made again
@@ -87,6 +90,9 @@ public:
   const QImage &picture() const {return m_picture;}
   bool ofdm() const;
   int ofdmSeconds() const;
+  int ofdmMin() const;
+  int ofdmMax() const;
+  QVariantList ofdmQuick() const;
   void setOfdmSeconds(int s);
   int ofdmPreviewLevel() const;
   void setOfdmPreviewLevel(int l);

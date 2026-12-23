@@ -157,7 +157,7 @@ namespace aofdm
   std::vector<float> makeBody(const Config &cfg,const uint8_t *rgb,int nsym)
   {
     std::vector<double> coef;
-    detail::analyze(rgb,coef);
+    detail::analyze(cfg.w,cfg.h,rgb,coef);
     Scheduler sch(cfg);
     Fft bwd(kNfft,false);
     const int nslots=cfg.numSlots(),dps=cfg.dataCarriers();
@@ -654,8 +654,8 @@ namespace aofdm
 
         // ---- 6. ready to decode
         I.sch.reset(new Scheduler(cfg));
-        I.num.assign(kNumCoef,0.0);
-        I.prec.assign(kNumCoef,0.0);
+        I.num.assign(cfg.numCoef(),0.0);
+        I.prec.assign(cfg.numCoef(),0.0);
         I.Y.clear(); I.Hp.clear(); I.psiNom.clear();
         I.computedY=0; I.slip=0; I.tauFilt=0; I.lowCount=0; I.lastGood=0;
         decoded_=0;
@@ -830,6 +830,7 @@ namespace aofdm
     Snapshot s;
     if(!info_.ok) return s;
     s.ok=true;
+    s.w=d_->cfg->w; s.h=d_->cfg->h;
     s.num=d_->num; s.prec=d_->prec;
     s.lam.resize(kNumClasses);
     for(int c=0;c<kNumClasses;c++) s.lam[c]=d_->sch->classLambda(c);
@@ -839,23 +840,25 @@ namespace aofdm
 
   void estimates(const Snapshot &S,std::vector<double> &chm,std::vector<double> &vm,std::vector<double> &lamr,std::vector<double> &chat)
   {
-    chm.assign(kNumCoef,0.0); vm.assign(kNumCoef,-1.0); lamr.assign(kNumCoef,0.0); chat.assign(kNumCoef,0.0);
+    const int numCoef=(int)S.num.size();
+    chm.assign(numCoef,0.0); vm.assign(numCoef,-1.0); lamr.assign(numCoef,0.0); chat.assign(numCoef,0.0);
     if(!S.ok) return;
-    const int nk=detail::numTileKeys();
+    const std::vector<int> &tileKey=detail::tileKeys(S.w,S.h);
+    const int nk=detail::numTileKeys(S.w,S.h);
     std::vector<double> ee(nk,0.0),nn(nk,0.0);
-    for(int i=0;i<kNumCoef;i++)
+    for(int i=0;i<numCoef;i++)
       if(S.prec[i]>0)
       {
         chm[i]=S.num[i]/S.prec[i]; vm[i]=1.0/S.prec[i];
-        const int key=detail::tileKey(i);
+        const int key=tileKey[i];
         ee[key]+=chm[i]*chm[i]-vm[i]; nn[key]+=1;
       }
     const double n0=8.0;
-    for(int i=0;i<kNumCoef;i++)
+    for(int i=0;i<numCoef;i++)
       if(S.prec[i]>0)
       {
-        const int key=detail::tileKey(i);
-        const double l0=S.lam[coefClass(i)];
+        const int key=tileKey[i];
+        const double l0=S.lam[coefClassOf(S.w,S.h,i)];
         // measured from what has been received, but never more than 4 times the profile: one wild value (noise, a bad channel estimate)
         // would otherwise raise the variance of its own tile, lose its shrinkage and drag its neighbors with it
         lamr[i]=std::min(std::max((ee[key]+n0*l0)/(nn[key]+n0),1e-3),4.0*l0);
@@ -869,21 +872,22 @@ namespace aofdm
 
   void renderImage(const Snapshot &S,uint8_t *rgb,bool smooth,int tvIters)
   {
-    if(!S.ok) {std::fill(rgb,rgb+kW*kH*3,128); return;}
+    if(!S.ok) return;
     if(tvIters<0) tvIters=gTvIters;
     std::vector<double> chm,vm,lamr,chat;
     estimates(S,chm,vm,lamr,chat);
-    if(!smooth || tvIters<=0) {detail::synthesize(chat,rgb); return;}
+    if(!smooth || tvIters<=0) {detail::synthesize(S.w,S.h,chat,rgb); return;}
     // After the Wiener step every coefficient has a value and an uncertainty (what has not been received: its prior). The picture
     // is the smoothest one that agrees with all of them: noise that is independent from block to block (flat areas show it as
     // squares) is what a smoothness measure removes, what was measured well cannot move.
-    std::vector<double> sd(kNumCoef);
-    for(int i=0;i<kNumCoef;i++)
+    const int numCoef=(int)S.num.size();
+    std::vector<double> sd(numCoef);
+    for(int i=0;i<numCoef;i++)
     {
       if(vm[i]>0) sd[i]=std::sqrt(1.0/(1.0/std::max(vm[i],1e-9)+1.0/std::max(lamr[i],1e-9)));
-      else sd[i]=std::sqrt(S.lam[coefClass(i)]);
+      else sd[i]=std::sqrt(S.lam[coefClassOf(S.w,S.h,i)]);
     }
-    detail::smoothDecode(chat,sd,gKappa,tvIters,rgb);
+    detail::smoothDecode(S.w,S.h,chat,sd,gKappa,tvIters,rgb);
   }
 
   void Receiver::estimates(std::vector<double> &chm,std::vector<double> &vm,std::vector<double> &lamr,std::vector<double> &chat) const

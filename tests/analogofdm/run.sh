@@ -27,7 +27,7 @@ echo "== internal checks"
 
 echo "== the schedule is the same on every machine (golden checksums, 686 symbols)"
 got=$("$BIN" --checksum 686)
-GOLD="jb31 0x7978A584"
+GOLD="jb31 0x7978A584  jb124 0x7C999B41"
 [ "$got" = "$GOLD" ] && ok "schedule checksums $got" || bad "schedule checksums changed: $got (golden: $GOLD)"
 
 echo "== SSB mode, picture '$PIC', $NSYM symbols ($(awk -v n=$NSYM 'BEGIN{printf "%.1f",n*0.045}') s)"
@@ -64,6 +64,18 @@ for i in 1 2; do
 done
 sp=$(nice -n 19 "$BIN" ssb --snr 20 --image "$PIC" --nsym $NSYM --taus 1.0 --decoder smooth | awk '/PSNR/{print $7}'); wp=$(nice -n 19 "$BIN" ssb --snr 20 --image "$PIC" --nsym $NSYM --taus 1.0 --decoder wiener | awk '/PSNR/{print $7}')
 within "the smooth decoder costs no PSNR (smooth $sp, Wiener $wp)" "$sp" "$wp" 0.3
+
+echo "== JB124 (640x496, the picture of PD120): the same modem, 40 s of it"
+HDN=900
+hdp() { nice -n 19 "$BIN" ssb --hd "$@" --image "$PIC" --nsym $HDN --taus 1.0 | awk '/PSNR/{p=$7} /NOT ACQUIRED/{p="NA"} END{print (p==""?"NA":p)}'; }
+hbase=$(hdp --snr 25); echo "  reference: SNR 25 dB -> $hbase dB"
+within "JB124: carrier offset +45 Hz, late start and clock error together" "$(hdp --snr 25 --foff 45 --tshift 900 --clock-err 0.0001)" "$hbase" 1.0
+within "JB124: HF fading, moderate" "$(hdp --snr 25 --fade moderate)" "$hbase" 8
+out=$(nice -n 19 "$BIN" ssb --hd --snr 25 --image "$PIC" --nsym $HDN --taus 0.1,0.25,0.5,1.0 | awk '/PSNR/{print $7}' | paste -sd' ')
+echo "  PSNR at 10/25/50/100 % of 40 s: $out"
+echo "$out" | awk '{m=1; for(i=2;i<=NF;i++) if($i<$(i-1)-0.05) m=0; exit !m}' && ok "JB124: quality never falls as more is received" || bad "JB124: quality falls as more is received"
+v=$(nice -n 19 "$BIN" ssb --hd --snr 25 --image "$PIC" --nsym 60 --taus 1.0 | awk '/vis 0x/{print $2,$3}')
+[ "$v" = "0x1A23 (JB124)" ] && ok "VIS code names the JB124 mode ($v)" || bad "VIS code of JB124: $v"
 
 echo "== through the audio of an FM radio (pre-emphasis, deviation limiter, f^2 noise, de-emphasis, 300-3000 Hz)"
 fm25=$(psnr fm --snr 25); echo "  reference: SNR 25 dB -> $fm25 dB"
@@ -112,6 +124,27 @@ EOF2
       prev=$q
     else bad "--length $len: exit $rc, files: $files"; fi
   done
+  # JB124, 640x496: the program's own transmitter into its own receiver; 640x496 comes out, and the longer, the better
+  prevh=0
+  for len in 40 80; do
+    timeout 900 "$QSSTV" --encode "$REPO/tests/jb60_loopback/images/card.png" --mode JB124 --length $len --wav-out "$T/hd$len.wav" >/dev/null 2>&1
+    r=$(decode "$T/hd$len.wav" hd$len); rc=$(echo "$r" | head -1); files=$(echo "$r" | tail -1)
+    if [ "$rc" = 0 ] && [[ "$files" == *_JB124.png* ]] && [ "$(ls "$T/o_hd$len" | wc -l)" = 1 ]; then
+      q=$(env HOME=$REALHOME python3 - "$T/o_hd$len/$(ls "$T/o_hd$len" | head -1)" "$REPO/tests/jb60_loopback/images/card.png" <<'EOF3'
+import sys
+import numpy as np
+from PIL import Image
+o = Image.open(sys.argv[1]).convert('RGB')
+a = np.asarray(o, float)
+b = np.asarray(Image.open(sys.argv[2]).convert('RGB').resize((640, 496), Image.LANCZOS), float)
+print('%.1f' % (10 * np.log10(255.0 ** 2 / ((a - b) ** 2).mean())) if o.size == (640, 496) else '0')
+EOF3
+)
+      awk -v q="$q" -v p="$prevh" 'BEGIN{exit !(q>=17.5 && q>p)}' && ok "--encode --mode JB124 --length $len, then --batch: one 640x496 picture, $q dB against the card (more than $prevh dB of the shorter one)" || bad "JB124 --length $len: $q dB (needs 17.5 dB, and more than the $prevh dB of the shorter one)"
+      prevh=$q
+    else bad "JB124 --length $len: exit $rc, files: $files"; fi
+  done
+  timeout 60 "$QSSTV" --encode "$REPO/tests/jb60_loopback/images/card.png" --mode JB124 --length 20 --wav-out "$T/x.wav" >/dev/null 2>&1 && bad "JB124 --length 20 was accepted (30 to 290)" || ok "JB124 --length 20 is refused (30 to 290)"
   # the call sign behind the picture (the FSK ID of the default settings) is read, as it is behind the other modes
   rm -f "$T/id.trace"
   QSSTV_RX_TRACE="$T/id.trace" timeout 600 "$QSSTV" --batch -o "$T/o_id" "$T/tx10.wav" >/dev/null 2>&1

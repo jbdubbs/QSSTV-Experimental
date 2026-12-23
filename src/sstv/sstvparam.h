@@ -81,6 +81,7 @@ enum esstvMode
   MC140N,
   MC180N,
   JB31,
+  JB124,
   NOTVALID
 };
 
@@ -88,7 +89,7 @@ enum esstvMode
 #define STARTNARROW MP73N
 #define ENDNARROW MC180N
 #define STARTOFDM JB31          //!< the analog OFDM modes (src/analogofdm): not line by line, no sync pulses, received by sstvRx, started by its VIS code
-#define ENDOFDM JB31
+#define ENDOFDM JB124
 
 #define FAX480PHASINGLINES 20   // white lines with a sync pulse that FAX480 sends before its 480 lines of picture
 #define STARTWIDE M1
@@ -158,13 +159,17 @@ bool  initializeSSTVParametersIndex(esstvMode modeIndex,bool tx);
 esstvMode lookupVIS(unsigned int vc);
 inline bool isOfdmMode(int m) {return m>=STARTOFDM && m<=ENDOFDM;}
 
-// The length of an analog OFDM transmission is the operator's choice (the picture gets better the longer it lasts; the table has the default).
-#define OFDMTXMIN      10       //!< seconds
-#define OFDMTXMAX      240
-#define OFDMTXDEFAULT  31
-extern int ofdmTxSeconds;                 //!< what the Transmit tab says (and --length)
-int ofdmTxSymbols();                      //!< data symbols of 45 ms for ofdmTxSeconds
-double ofdmTxImageTime();                 //!< seconds of the picture part of a transmission: the two training symbols and the data symbols
+namespace aofdm {struct Config;}
+const aofdm::Config &ofdmConfigOf(int mode);     //!< the modem of an analog OFDM mode (picture size, profile, VIS code)
+
+// The length of an analog OFDM transmission is the operator's choice (the picture gets better the longer it lasts; the table has the default). Every
+// mode has its own: JB124 has four times the picture of JB31 and takes about four times as long for as good a picture.
+struct sOfdmLength {int min,max,def;};
+sOfdmLength ofdmLengthLimits(int mode);   //!< seconds: JB31 10 to 240 (31), JB124 30 to 290 (124)
+int ofdmSecondsOf(int mode);              //!< what the Transmit tab says for that mode (and --length)
+void setOfdmSecondsOf(int mode,int seconds);   //!< (kept within the limits)
+int ofdmTxSymbols(int mode);              //!< data symbols of 45 ms for that
+double ofdmTxImageTime(int mode);         //!< seconds of the picture part of a transmission: the two training symbols and the data symbols
 QString getSSTVModeNameLong(esstvMode m);
 QString getSSTVModeNameShort(esstvMode m);
 

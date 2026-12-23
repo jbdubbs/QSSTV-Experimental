@@ -1,4 +1,4 @@
-# Analog OFDM image mode: JB31
+# Analog OFDM image modes: JB31 and JB124
 
 Work in progress on the `analog-ofdm` branch. The program receives JB31 (`src/sstv/ofdmrx.*`, started by its VIS code in `sstvRx`) and sends it
 (`sstvTx::prepare()` and `sendImage()`; the audio is made from the whole picture before PTT is keyed). The Transmit tab has a Length box, `--encode` has
@@ -6,7 +6,9 @@ Work in progress on the `analog-ofdm` branch. The program receives JB31 (`src/ss
 
 A picture is sent as the values of the coefficients of a lapped transform (MLT) on OFDM carriers: no bits, no constellation, the values are
 the amplitudes of the I and Q parts of the carriers. The picture gets better the longer the transmission lasts, so the length is the
-operator's choice and a receiver shows a usable picture early. The mode is **JB31** (300 to 2675 Hz), for SSB and for the audio of an FM radio alike. 31 s is the default length; the operator can send for as long as wanted. There is no header besides the usual SSTV leader and VIS code (an extended 16 bit code) and two training symbols.
+operator's choice and a receiver shows a usable picture early. Two modes on the same modem: **JB31** (320x240) and **JB124** (640x496, the picture of PD120), on 96 carriers between 300 and 2675 Hz, for SSB and
+for the audio of FM radios alike. 31 s and 124 s are the default lengths; the operator can send for as long as wanted (10 to 240 s, 30 to 290 s).
+A bigger picture has more to send, so JB124 takes about four times as long for as good a picture. There is no header besides the usual SSTV leader and VIS code (an extended 16 bit code) and two training symbols.
 
 ## Files
 
@@ -16,7 +18,7 @@ operator's choice and a receiver shows a usable picture early. The mode is **JB3
 | `aofdm_sched.cpp` | the mode configurations and the **scheduler**: which coefficient goes on which carrier in which symbol, and with how much power |
 | `aofdm_image.cpp` | picture <-> coefficients (4:2:0, lapped transform of 8x8 blocks) and the smooth (total variation) decoder |
 | `aofdm_modem.cpp` | OFDM symbols, VIS header, clipping and filtering, and the receiver: leader, VIS, training, tracking, equalizer, combining, estimates |
-| `aofdm_profile.h` | the power profile (192 numbers). Made by `tools/aofdm-profile.py` |
+| `aofdm_profile.h` | the power profiles (192 numbers each, one for every picture size). Made by `tools/aofdm-profile.py` |
 
 ## The receiver
 
@@ -59,6 +61,6 @@ The receiver's estimator (the prior, the smooth decoder) is not part of the form
 sound card clock error, HF fading, SNR, progressive order, block structure, the FM chain with a deviation limiter, golden checksums, and
 that the application itself decodes nothing from this audio.
 
-The VIS code is `0x1923`. No other mode of the SSTV Handbook's table or of this program uses the high byte 0x19 (families MP 0x2x, MR 0x4x,
-ML 0x8x). `0x1A23` is kept free: a version with 104 carriers (to 2875 Hz) for FM radios was tried and gained 0.1 to 0.25 dB at best through
-the FM chain, and would need a receive filter wider than the program's 2.8 kHz.
+The VIS codes are `0x1923` (JB31) and `0x1A23` (JB124). No other mode of the SSTV Handbook's table or of this program uses the high bytes 0x19 and 0x1A (families MP 0x2x, MR 0x4x,
+ML 0x8x). A version of JB31 with 104 carriers (to 2875 Hz) for FM radios was tried and gained 0.1 to 0.25 dB at best through the FM chain, and
+would need a receive filter wider than the program's 2.8 kHz; it was not made.

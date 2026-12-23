@@ -14,7 +14,7 @@
 <h1>SSTV modes</h1>
 <p>A <em>mode</em> defines how a picture is turned into audio: its size, whether it is color, and how long it takes. The sender and receiver must use the
 same mode. When receiving, leave <strong>Mode</strong> on <strong>Auto</strong> and the receiver identifies the mode from the transmission's header; when transmitting,
-pick the mode on the <a href="transmit.html">Transmit</a> tab. The 49 modes below are the list in the program (<code>qsstv --list-modes</code> prints the
+pick the mode on the <a href="transmit.html">Transmit</a> tab. The 50 modes below are the list in the program (<code>qsstv --list-modes</code> prints the
 short names).</p>
 <div class="table-wrap"><table class="compact"><tr><th>Family</th><th>Name in the mode list</th><th><code>--mode</code> name</th><th>Duration</th><th>Picture size</th></tr>
 <tr><td>Martin</td><td>Martin 1</td><td><code>M1</code></td><td>114.3 s</td><td>320x256</td></tr>
@@ -66,6 +66,7 @@ short names).</p>
 <tr><td></td><td>MC140-Narrow</td><td><code>MC140-N</code></td><td>140.4 s</td><td>320x256</td></tr>
 <tr><td></td><td>MC180-Narrow</td><td><code>MC180-N</code></td><td>180.4 s</td><td>320x256</td></tr>
 <tr><td>Analog OFDM</td><td>JB31</td><td><code>JB31</code></td><td>31 s and up</td><td>320x240</td></tr>
+<tr><td></td><td>JB124</td><td><code>JB124</code></td><td>124 s and up</td><td>640x496</td></tr>
 </table></div>
 <p>Durations are the picture transmission time in seconds, not counting the calibration header. The exact time for your picture is shown on the
 Transmit tab.</p>
@@ -81,7 +82,7 @@ Transmit tab.</p>
 <li>Black and white modes (B/W 8, B/W 12) are the quickest. Robot 24 and AVT24 are low-resolution fast color modes.</li>
 <li>Every mode is received through the same video filter, whose width you choose with the <span class="ui">Filter</span> option on the Receive tab (Quality Enhance dialog): Standard, Sharp or Sharpest. Sharper edges come with more noise, so Standard is best on a weak signal. Robot 36, with the fastest pixels of the common modes, gains most from Sharp or Sharpest.</li>
 <li>The <em>Narrow</em> modes are narrow-bandwidth variants.</li>
-<li><strong>JB31</strong> (analog OFDM) is not a line-by-line mode. The picture is sent as the values of its transform coefficients on 96 carriers between 300 and
+<li><strong>JB31</strong> and <strong>JB124</strong> (analog OFDM) are not line-by-line modes. The picture is sent as the values of its transform coefficients on 96 carriers between 300 and
  2675 Hz, with no digital data: the picture gets better the longer the transmission lasts, so the sender decides how long it runs and a receiver shows a
  usable picture early. It is meant for SSB radios and for the audio of FM radios, which pass the same band. As far as is known, no other SSTV program decodes it, so it is for stations that both use this program.
  To send it choose JB31 as the mode on the <a href="transmit.html">Transmit</a> tab: a <span class="ui">Length</span> box appears (10 to 240 seconds, 31 at first), and the
@@ -93,6 +94,10 @@ Transmit tab.</p>
  picture that is sent is never altered. It does not know about fading, a radio's filters or its ALC: it is the best a given signal to noise ratio allows. It switches off when you start sending. The picture is drawn while it arrives and is
  finished when the signal ends (a transmission is over when the carriers have been gone for about a second and a half). A picture of less than 3 seconds is not kept, and
  <span class="ui">Save if Complete</span> does not apply to it, because it has no lines.</li>
+<li><strong>JB124</strong> is JB31 for a bigger picture: 640x496, the size of PD120 (and of JB60), on the same carriers and with the same VIS-code-and-training-symbols start (code <code>0x1A23</code>).
+ It has four times as much picture to send, so for a picture as good as JB31's it takes about four times as long: its Length starts at 124 seconds (30 to 290). Each of the two modes remembers its own Length.
+ Through the program, over white noise in an SSB channel, a photograph sent in JB124 for 124 seconds arrives 2 to 4 dB better (PSNR) than the same photograph sent in PD120 (126 seconds), and about equal in half the time;
+ on a card of small text the advantage is about 1 dB at 20 and 30 dB and PD120 is slightly better at 12 dB. The <span class="ui">Preview</span> works the same way; it takes a few seconds on a computer (about 3 for 124 seconds of picture), longer on a phone.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="configuration.html" rel="prev">&larr; Configuration</a><a class="next" href="drm.html" rel="next">Digital SSTV (DRM) &rarr;</a></nav>

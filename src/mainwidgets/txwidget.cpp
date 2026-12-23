@@ -304,7 +304,8 @@ void txWidget::readSettings()
   scaleIndex=qBound(0,qSettings.value("drmScale",DRMSCALEAUTO).toInt(),drmScaleCount()-1);
   gridLayout=qSettings.value("gridLayout",0).toInt();
   framing=qBound(0,qSettings.value("framing",0).toInt(),3);
-  ofdmTxSeconds=qBound(OFDMTXMIN,qSettings.value("ofdmSeconds",OFDMTXDEFAULT).toInt(),OFDMTXMAX);
+  setOfdmSecondsOf(JB31,qSettings.value("ofdmSeconds",ofdmLengthLimits(JB31).def).toInt());
+  setOfdmSecondsOf(JB124,qSettings.value("ofdmSecondsHd",ofdmLengthLimits(JB124).def).toInt());
   drmProfileIndex=qSettings.value("drmProfile",0).toInt();
   drmParamsSaved=qSettings.contains("drmProfile");   // written by this version only: an older file starts on profile 0, as it always did
   drmParams.bandwith=qSettings.value("drmBandWith",0).toInt();
@@ -352,7 +353,8 @@ void txWidget::saveSettings()
   qSettings.setValue("drmImageEncoding",imageViewerPtr->encoding());
   qSettings.setValue("gridLayout",gridLayout);
   qSettings.setValue("framing",framing);
-  qSettings.setValue("ofdmSeconds",ofdmTxSeconds);
+  qSettings.setValue("ofdmSeconds",ofdmSecondsOf(JB31));
+  qSettings.setValue("ofdmSecondsHd",ofdmSecondsOf(JB124));
   qSettings.setValue("drmProfile",drmProfileIndex);
   qSettings.setValue("gpsAutoRead",gpsTracking);
   // older versions kept the position of the last session
@@ -1284,7 +1286,8 @@ void txWidget::setOfdmPreviewLevel(int level)
 
 void txWidget::setOfdmSeconds(int seconds)
 {
-  seconds=qBound(OFDMTXMIN,seconds,OFDMTXMAX);
+  if(!isOfdmMode(sstvModeIndexTx)) return;
+  seconds=qBound(ofdmLengthLimits(sstvModeIndexTx).min,seconds,ofdmLengthLimits(sstvModeIndexTx).max);
   if(ui->ofdmLengthSpinBox->value()==seconds) return;
   ui->ofdmLengthSpinBox->setValue(seconds);      // valueChanged(): slotOfdmLengthChanged() does the rest
 }
@@ -1311,7 +1314,7 @@ void txWidget::slotOfdmPreviewTimer()
 {
   const int level=ui->ofdmPreviewComboBox->currentIndex();
   std::vector<unsigned char> rgb;
-  if(level<=0 || !isOfdmMode(sstvModeIndexTx) || !sstvTx::ofdmPictureRgb(imageViewerPtr,rgb)) return;
+  if(level<=0 || !isOfdmMode(sstvModeIndexTx) || !sstvTx::ofdmPictureRgb(imageViewerPtr,sstvModeIndexTx,rgb)) return;
   if(ofdmPreviewRunning)
     {
       ofdmPreviewDirty=true;             // the one that is running is for what was before: it is made again when it is over
@@ -1321,15 +1324,16 @@ void txWidget::slotOfdmPreviewTimer()
   ofdmPreviewRunning=true;
   ofdmPreviewCancel=false;
   const int generation=++ofdmPreviewGeneration;
-  const int nsym=ofdmTxSymbols();
+  const int nsym=ofdmTxSymbols(sstvModeIndexTx);
   const double snr=ofdmPreviewSnr[level];
-  QThread *t=QThread::create([this,generation,rgb,nsym,snr]()
+  const aofdm::Config &cfg=ofdmConfigOf(sstvModeIndexTx);
+  QThread *t=QThread::create([this,generation,rgb,nsym,snr,&cfg]()
     {
-      std::vector<unsigned char> out((size_t)aofdm::kW*aofdm::kH*3);
+      std::vector<unsigned char> out((size_t)cfg.w*cfg.h*3);
       double psnr=0;
-      const bool ok=aofdm::simulateReception(rgb.data(),nsym,snr,out.data(),&psnr,&ofdmPreviewCancel);
+      const bool ok=aofdm::simulateReception(cfg,rgb.data(),nsym,snr,out.data(),&psnr,&ofdmPreviewCancel);
       QImage img;
-      if(ok) img=QImage(out.data(),aofdm::kW,aofdm::kH,aofdm::kW*3,QImage::Format_RGB888).copy();
+      if(ok) img=QImage(out.data(),cfg.w,cfg.h,cfg.w*3,QImage::Format_RGB888).copy();
       QMetaObject::invokeMethod(this,"slotOfdmPreviewReady",Qt::QueuedConnection,Q_ARG(int,generation),Q_ARG(QImage,img),Q_ARG(double,psnr),Q_ARG(bool,ok));
     });
   connect(t,&QThread::finished,t,&QObject::deleteLater);
@@ -1349,13 +1353,14 @@ void txWidget::slotOfdmPreviewReady(int generation,QImage img,double psnr,bool o
     }
   const int level=ui->ofdmPreviewComboBox->currentIndex();
   if(!ok || level<=0 || generation!=ofdmPreviewGeneration || !isOfdmMode(sstvModeIndexTx)) return;
-  imageViewerPtr->setReceptionPreview(img,tr("Estimated reception, %1 (%2 dB), %3 s: %4 dB").arg(tr(ofdmPreviewName[level])).arg((int)ofdmPreviewSnr[level]).arg(ofdmTxSeconds).arg(psnr,0,'f',1));
+  imageViewerPtr->setReceptionPreview(img,tr("Estimated reception, %1 (%2 dB), %3 s: %4 dB").arg(tr(ofdmPreviewName[level])).arg((int)ofdmPreviewSnr[level]).arg(ofdmSecondsOf(sstvModeIndexTx)).arg(psnr,0,'f',1));
   emit ofdmPreviewChanged();
 }
 
 void txWidget::slotOfdmLengthChanged(int s)
 {
-  ofdmTxSeconds=qBound(OFDMTXMIN,s,OFDMTXMAX);
+  if(!isOfdmMode(sstvModeIndexTx)) return;
+  setOfdmSecondsOf(sstvModeIndexTx,s);
   initializeSSTVParametersIndex(sstvModeIndexTx,true);     // (the picture time of the mode in use)
   updateTxTime();
   scheduleSettingsSave();
@@ -1372,10 +1377,15 @@ void txWidget::updateGridControl()
     ui->ofdmPreviewComboBox->setVisible(ofdm);
     if(!ofdm && (imageViewerPtr->hasReceptionPreview() || ui->ofdmPreviewComboBox->currentIndex()>0)) stopOfdmPreview(true);
     QSignalBlocker blocker(ui->ofdmLengthSpinBox);
-    ui->ofdmLengthSpinBox->setValue(ofdmTxSeconds);
+    if(ofdm)
+      {
+        const sOfdmLength l=ofdmLengthLimits(sstvModeIndexTx);      // each mode has its own range and its own length
+        ui->ofdmLengthSpinBox->setRange(l.min,l.max);
+        ui->ofdmLengthSpinBox->setValue(ofdmSecondsOf(sstvModeIndexTx));
+      }
   }
   bool allowed=(transmissionModeIndex==TRXDRM) ||
-      (SSTVTable[(int)sstvModeIndexTx].numberOfPixels>512 || SSTVTable[(int)sstvModeIndexTx].numberOfDisplayLines>400);
+      ((SSTVTable[(int)sstvModeIndexTx].numberOfPixels>512 || SSTVTable[(int)sstvModeIndexTx].numberOfDisplayLines>400) && !isOfdmMode(sstvModeIndexTx));
   ui->sstvGridComboBox->setEnabled(allowed);
   ui->drmGridComboBox->setEnabled(allowed);
   int idx=allowed ? ui->sstvGridComboBox->currentIndex() : 0;

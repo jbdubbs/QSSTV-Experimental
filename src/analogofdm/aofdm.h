@@ -23,19 +23,16 @@ namespace aofdm
   constexpr int kNfft=480;                 //!< useful part of a symbol: 40 ms, carrier spacing 25 Hz
   constexpr int kCp=60;                    //!< cyclic prefix, 5 ms
   constexpr int kSymLen=kNfft+kCp;         //!< 45 ms
-  constexpr int kW=320,kH=240;             //!< the picture
-  constexpr int kCW=kW/2,kCH=kH/2;         //!< chroma planes (4:2:0)
-  constexpr int kYCoefs=kW*kH;
-  constexpr int kCCoefs=kCW*kCH;
-  constexpr int kNumCoef=kYCoefs+2*kCCoefs;      //!< 115200 DCT coefficients, 8x8 blocks, plane by plane
   constexpr int kNumClasses=192;                 //!< 3 planes x 64 frequencies: what the power profile is made of
   constexpr int kTrainSymbols=2;
   constexpr int kBackoff=12;                     //!< the FFT window starts this many samples before the useful part (inside the prefix)
 
-  /** The class (plane*64 + 8x8 frequency) of coefficient i. The coefficients of a block are 64 consecutive numbers. */
-  inline int coefClass(int i)
+  /** The class (plane*64 + 8x8 frequency) of coefficient i of a picture of w x h (4:2:0, the coefficients plane by plane, block by block;
+   *  the coefficients of a block are 64 consecutive numbers). */
+  inline int coefClassOf(int w,int h,int i)
   {
-    const int plane=(i<kYCoefs)?0:((i<kYCoefs+kCCoefs)?1:2);
+    const int yc=w*h,cc=(w/2)*(h/2);
+    const int plane=(i<yc)?0:((i<yc+cc)?1:2);
     return plane*64+(i&63);
   }
 
@@ -48,12 +45,18 @@ namespace aofdm
     double clipDb;        //!< envelope clip of the transmit signal over its RMS value
     uint32_t visCode;     //!< extended VIS code, low byte 0x23 (see sstvTx::sendVIS)
     double pilotAmp;      //!< amplitude of the pilots relative to the data carriers (rms 1)
+    int w;                //!< the picture: w x h pixels (multiples of 16), 4:2:0, transformed in blocks of 8x8
+    int h;
+    const float *profile; //!< the power profile of the pictures of this size: what the allocation is made from (aofdm_profile.h)
+    int numCoef() const {return w*h+2*(w/2)*(h/2);}  //!< coefficients of a picture, plane by plane
+    int coefClass(int i) const {return coefClassOf(w,h,i);}
     int dataCarriers() const {return nc-nc/8;}      //!< a pilot on every 8th carrier, the comb moves by 4 every symbol
     int numSlots() const {return 2*dataCarriers();}    //!< real values per symbol (I and Q of every data carrier)
     double snrC() const;                            //!< SNR per carrier the allocation is made for
     double unit() const;                            //!< amplitude of one unit of noise deviation in the carrier scale
   };
-  const Config &jb31Config();     //!< 300-2675 Hz: for SSB radios and for the audio of FM radios
+  const Config &jb31Config();     //!< 320x240, 300-2675 Hz: for SSB radios and for the audio of FM radios
+  const Config &jb124Config();    //!< 640x496 (the picture of PD120), the same carriers: a transmission four times as long for as good a picture
   const Config *configForVis(uint32_t code);
   /** For experiments only: changes the design SNR of both modes in this process (transmitter and receiver must agree). */
   void debugSetDesignSnr(double db);
@@ -72,15 +75,16 @@ namespace aofdm
   class Scheduler
   {
   public:
-    explicit Scheduler(const Config &cfg,const float *profile=nullptr);
+    explicit Scheduler(const Config &cfg,const float *profile=nullptr);    //!< (the profile of the mode, unless another one is given)
     /** The next symbol: idx[s] is a coefficient (increasing order) or -1, inc[s] its extra power in noise variances. */
     void next(int *idx,double *inc);
     int numSlots() const {return slots_;}
-    double lambda(int coef) const {return lam_[coefClass(coef)];}
+    double lambda(int coef) const {return lam_[coefClassOf(w_,h_,coef)];}
     double classLambda(int c) const {return lam_[c];}
     int symbolsDone() const {return done_;}
   private:
     int slots_;
+    int w_,h_;
     double es_;
     int done_;
     std::vector<double> lam_;      // 192 class variances
@@ -93,7 +97,7 @@ namespace aofdm
   // ------------------------------------------------------------------------------------------------ transmit
   /** Preamble tones and the VIS code, 12 kHz, peak 1 (what sstvTx::sendPreamble() and sendVIS() send). */
   std::vector<float> makeVisHeader(const Config &cfg);
-  /** Training symbols and `nsym` data symbols of the picture (320x240 RGB, 3 bytes per pixel), 12 kHz, peak 1. */
+  /** Training symbols and `nsym` data symbols of the picture (cfg.w x cfg.h RGB, 3 bytes per pixel), 12 kHz, peak 1. */
   std::vector<float> makeBody(const Config &cfg,const uint8_t *rgb,int nsym);
   /** 12 kHz -> 48 kHz (the rate of the sound card) */
   std::vector<float> upsample4(const std::vector<float> &x);
@@ -104,11 +108,11 @@ namespace aofdm
    * between them (no sound card, no radio: the picture of the Transmit tab shows it before anything is sent). Takes about 0.2 s for every
    * second of picture and 0.3 s for the final picture, and agrees with the whole audio chain of the program to about 0.3 dB (tests/analogofdm).
    *
-   * `snrDb` is the signal to noise ratio in 2.7 kHz, against a full scale tone (as tests/jb60_loopback counts it). `rgb` and `out` are 320x240.
+   * `snrDb` is the signal to noise ratio in 2.7 kHz, against a full scale tone (as tests/jb60_loopback counts it). `rgb` and `out` are cfg.w x cfg.h.
    * The noise is the same for the same arguments, so a preview does not flicker. `psnr` (all three colors, against `rgb`) may be null.
    * `cancel` is looked at between pieces of the work; true is returned when the picture is made.
    */
-  bool simulateReception(const uint8_t *rgb,int nsym,double snrDb,uint8_t *out,double *psnr=nullptr,const volatile bool *cancel=nullptr);
+  bool simulateReception(const Config &cfg,const uint8_t *rgb,int nsym,double snrDb,uint8_t *out,double *psnr=nullptr,const volatile bool *cancel=nullptr);
 
   // ------------------------------------------------------------------------------------------------ receive
   struct AcqInfo
@@ -130,6 +134,7 @@ namespace aofdm
   struct Snapshot
   {
     bool ok=false;
+    int w=0,h=0;                    //!< the picture
     std::vector<double> num,prec;   //!< combined observation (numerator) and its precision (0: nothing received)
     std::vector<double> lam;        //!< the 192 class variances of the profile
     int symbols=0;                  //!< data symbols behind it
@@ -137,10 +142,10 @@ namespace aofdm
   /** The combined observation (chm) and its variance (vm, -1: none received) of every coefficient, the prior variance used (lamr) and the
    *  Wiener estimate (chat). */
   void estimates(const Snapshot &s,std::vector<double> &chm,std::vector<double> &vm,std::vector<double> &lamr,std::vector<double> &chat);
-  /** The picture (320x240 RGB) as far as it is received. `smooth`: the smoothest picture that agrees with every coefficient within its
+  /** The picture (w x h RGB) as far as it is received. `smooth`: the smoothest picture that agrees with every coefficient within its
    *  uncertainty (no squares in flat areas; takes about a second on a desktop, `tvIters` iterations: -1 the default of 120, fewer for a
    *  quick look); false: the plain Wiener estimate (a few ms). Thread safe: it only reads the snapshot. */
-  void renderImage(const Snapshot &s,uint8_t *rgb,bool smooth=true,int tvIters=-1);
+  void renderImage(const Snapshot &s,uint8_t *rgb,bool smooth=true,int tvIters=-1);       //!< (s.w x s.h RGB)
 
   /**
    * The receiver, for audio that arrives in pieces (or all at once).

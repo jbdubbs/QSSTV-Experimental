@@ -22,13 +22,22 @@
 #include "appglobal.h"
 #include "supportfunctions.h"
 #include "configparams.h"
+#include "aofdm.h"
 #include <math.h>
 
 
-int ofdmTxSeconds=OFDMTXDEFAULT;
+static int ofdmSeconds[2]={31,124};      // JB31, JB124
 
-int ofdmTxSymbols() {return qBound(OFDMTXMIN,ofdmTxSeconds,OFDMTXMAX)*1000/45;}
-double ofdmTxImageTime() {return (2+ofdmTxSymbols())*0.045;}
+sOfdmLength ofdmLengthLimits(int mode) {return mode==JB124 ? sOfdmLength{30,290,124} : sOfdmLength{10,240,31};}
+int ofdmSecondsOf(int mode) {return ofdmSeconds[mode==JB124 ? 1 : 0];}
+void setOfdmSecondsOf(int mode,int seconds)
+{
+  const sOfdmLength l=ofdmLengthLimits(mode);
+  ofdmSeconds[mode==JB124 ? 1 : 0]=qBound(l.min,seconds,l.max);
+}
+int ofdmTxSymbols(int mode) {return ofdmSecondsOf(mode)*1000/45;}
+double ofdmTxImageTime(int mode) {return (2+ofdmTxSymbols(mode))*0.045;}
+const aofdm::Config &ofdmConfigOf(int mode) {return mode==JB124 ? aofdm::jb124Config() : aofdm::jb31Config();}
 
 bool autoSlantAdjust;
 bool autoSave;
@@ -154,7 +163,7 @@ bool  initializeSSTVParametersIndex(esstvMode modeIndex,bool tx)
     {
       if(tx) txSSTVParam=SSTVTable[modeIndex];
       else rxSSTVParam=SSTVTable[modeIndex];
-      if(tx && isOfdmMode(modeIndex)) txSSTVParam.imageTime=ofdmTxImageTime();     // (the table has the default length)
+      if(tx && isOfdmMode(modeIndex)) txSSTVParam.imageTime=ofdmTxImageTime(modeIndex);     // (the table has the default length)
       // FAX480: a picture is 480 lines, and the transmitter sends 20 white phasing lines before it (500 lines in all). The receiver shows every
       // line it gets, the phasing lines (when the transmitter sent them) at the top.
       if(!tx && modeIndex==FAX480) rxSSTVParam.numberOfDisplayLines=500;
@@ -321,6 +330,7 @@ sSSTVParam SSTVTable[NUMSSTVMODES+1]=
 // analog OFDM (src/analogofdm): the picture is sent as the values of transform coefficients on OFDM carriers, for as long as the operator
 // wants; imageTime is the default length (686 symbols of 45 ms). No sync pulses: the table values of a line mode mean nothing here.
   {"JB31"      ,"JB31",   JB31,     30.87000,320,240,240,0x1923,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.,1900,400 },
+  {"JB124"     ,"JB124",  JB124,   124.0000,640,496,496,0x1A23,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.,1900,400 },
   {"No Mode"   ,"NOTVALID",NOTVALID ,0.00000,0,0,0,0x0000,0.00000,0.00000,0.000000,0.0000,0.00000,0.00000,0.000000,0.0000,0.,0,0}
 };
 

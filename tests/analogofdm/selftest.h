@@ -6,7 +6,7 @@ namespace
   {
     int fail=0;
     auto check=[&](bool ok,const char *what,double v) {printf("  %s %s (%.3f)\n",ok?"ok  ":"FAIL",what,v); if(!ok) fail++;};
-    const aofdm::Config &cfg=aofdm::jb31Config();
+    const aofdm::Config &cfg=cfgFor("");
     QImage src=loadImage("card");
     std::vector<uint8_t> rgb; toRgb(src,rgb);
 
@@ -14,7 +14,7 @@ namespace
     {
       std::vector<uint8_t> gray(rgb.size());              // grey picture: no chroma to lose, so the transform itself has to be exact
       for(size_t i=0;i<rgb.size();i+=3) gray[i]=gray[i+1]=gray[i+2]=(uint8_t)(0.299*rgb[i]+0.587*rgb[i+1]+0.114*rgb[i+2]);
-      double db=0,pv=0; selfTransform(gray,&db,&pv);
+      double db=0,pv=0; selfTransform(gW,gH,gray,&db,&pv);
       check(db>45.0,"transform analysis/synthesis round trip of a grey picture, dB",db);
       check(std::fabs(pv-1.0)<1e-6,"transform keeps the energy (orthogonal): coefficient energy / pixel energy",pv);
     }
@@ -23,7 +23,7 @@ namespace
       const uint32_t a=aofdm::scheduleChecksum(cfg,30),b=aofdm::scheduleChecksum(cfg,30);
       check(a==b,"schedule checksum repeatable",(double)a);
       printf("       JB31 schedule checksum (30 symbols) 0x%08X\n",a);
-      check(aofdm::configForVis(aofdm::jb31Config().visCode)==&aofdm::jb31Config() && aofdm::configForVis(0x1A23)==nullptr,"VIS codes name their configurations",0);
+      check(aofdm::configForVis(aofdm::jb31Config().visCode)==&aofdm::jb31Config() && aofdm::configForVis(aofdm::jb124Config().visCode)==&aofdm::jb124Config() && aofdm::configForVis(0x1B23)==nullptr,"VIS codes name their configurations",0);
     }
     // clean loop: no channel at all
     {
@@ -55,7 +55,7 @@ namespace
         for(size_t p=0;p<a.size();p+=chunk) {r.feed(a.data()+p,(int)std::min((size_t)chunk,a.size()-p)); r.decode();}
         r.finish(); r.decode();
         if(snap) *snap=r.snapshot();
-        if(img) {img->assign(aofdm::kW*aofdm::kH*3,0); aofdm::renderImage(r.snapshot(),img->data(),false);}
+        if(img) {img->assign(gW*gH*3,0); aofdm::renderImage(r.snapshot(),img->data(),false);}
         return r.info();
       };
       aofdm::Snapshot whole;
@@ -131,7 +131,7 @@ namespace
         }
         r.finish();
         r.decode(0,0x3fffffff); r.decode(r.signalSymbols());
-        std::vector<uint8_t> img(aofdm::kW*aofdm::kH*3); aofdm::renderImage(r.snapshot(),img.data(),false);
+        std::vector<uint8_t> img(gW*gH*3); aofdm::renderImage(r.snapshot(),img.data(),false);
         return std::make_pair(metrics::psnr(src,fromRgb(img),4),r.symbolsDecoded());
       };
       std::vector<float> clean; clean.insert(clean.end(),head.begin(),head.end()); clean.insert(clean.end(),body.begin(),body.end());
@@ -150,21 +150,58 @@ namespace
         aofdm::Receiver r;
         r.feed(audio.data(),(int)audio.size()/2); r.decode(100);
         const aofdm::Snapshot s1=r.snapshot();
-        std::vector<uint8_t> a(aofdm::kW*aofdm::kH*3),b(a.size());
+        std::vector<uint8_t> a(gW*gH*3),b(a.size());
         aofdm::renderImage(s1,a.data(),false);
         r.feed(audio.data()+audio.size()/2,(int)(audio.size()-audio.size()/2)); r.decode();
         aofdm::renderImage(s1,b.data(),false);
         check(a==b && s1.symbols==100 && r.symbolsDecoded()>100,"a snapshot is frozen: the picture of it does not change",s1.symbols);
       }
     }
+    // JB124: the same modem for a picture of 640x496 (the size of PD120), with a profile of its own
+    {
+      const aofdm::Config &hd=aofdm::jb124Config();
+      std::vector<uint8_t> gray((size_t)640*496*3);
+      for(size_t i=0;i<gray.size();i+=3) gray[i]=gray[i+1]=gray[i+2]=(uint8_t)((i/3*37)%251/2+60);
+      double db=0,pv=0; selfTransform(640,496,gray,&db,&pv);
+      check(db>45.0 && std::fabs(pv-1.0)<1e-6,"JB124: the transform of a 640x496 picture is exact and orthogonal (dB)",db);
+      check(hd.w==640 && hd.h==496 && hd.numCoef()==476160 && hd.visCode==0x1A23 && hd.profile!=aofdm::jb31Config().profile,"JB124: 640x496, 476160 coefficients, VIS 0x1A23, a profile of its own",hd.numCoef());
+      const uint32_t c1=aofdm::scheduleChecksum(hd,30),c2=aofdm::scheduleChecksum(hd,30);
+      check(c1==c2 && c1!=aofdm::scheduleChecksum(aofdm::jb31Config(),30),"JB124: its schedule is repeatable and is not JB31's",(double)c1);
+      // a clean loop of the whole picture through the receiver: found by its VIS code, the picture is 640x496 and gets better with time
+      std::vector<uint8_t> big((size_t)640*496*3);
+      {
+        QImage hdSrc=src.scaled(640,496,Qt::IgnoreAspectRatio,Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+        for(int y=0;y<496;y++) for(int x=0;x<640;x++) {const QRgb p=hdSrc.pixel(x,y); const size_t i=((size_t)y*640+x)*3; big[i]=qRed(p); big[i+1]=qGreen(p); big[i+2]=qBlue(p);}
+      }
+      std::vector<float> a=aofdm::makeVisHeader(hd);
+      {const std::vector<float> body=aofdm::makeBody(hd,big.data(),700); a.insert(a.end(),body.begin(),body.end());}
+      aofdm::Receiver r;
+      const bool found=r.acquire(a);
+      check(found && r.info().cfg==&hd && r.info().visCode==0x1A23,"JB124: found by its VIS code",r.info().visCode);
+      if(found)
+      {
+        double q[2]={0,0};
+        const int upTo[2]={175,700};
+        for(int k=0;k<2;k++)
+        {
+          r.decode(upTo[k]);
+          aofdm::Snapshot sn=r.snapshot();
+          std::vector<uint8_t> out((size_t)640*496*3); aofdm::renderImage(sn,out.data(),false);
+          double m=0; for(size_t i=0;i<big.size();i++) {const double e=(double)big[i]-out[i]; m+=e*e;}
+          q[k]=10*std::log10(255.0*255.0/(m/big.size()));
+          check(sn.w==640 && sn.h==496,"JB124: the snapshot is 640x496",sn.w);
+        }
+        check(q[1]>q[0]+1.5 && q[1]>17.0,"JB124: a clean loop of 31 s gives a picture, better than the one of 8 s (dB)",q[1]);
+      }
+    }
     // the preview of the Transmit tab: the real transmitter and receiver with white noise, in the program's process
     {
-      std::vector<uint8_t> out(aofdm::kW*aofdm::kH*3);
+      std::vector<uint8_t> out(gW*gH*3);
       double p20=0,p30=0,p12=0,p3=0;
-      aofdm::simulateReception(rgb.data(),270,20.0,out.data(),&p20);                     // 12 s
-      aofdm::simulateReception(rgb.data(),270,30.0,out.data(),&p30);
-      aofdm::simulateReception(rgb.data(),270,12.0,out.data(),&p12);
-      aofdm::simulateReception(rgb.data(),67,20.0,out.data(),&p3);                       // 3 s
+      aofdm::simulateReception(cfg,rgb.data(),270,20.0,out.data(),&p20);                     // 12 s
+      aofdm::simulateReception(cfg,rgb.data(),270,30.0,out.data(),&p30);
+      aofdm::simulateReception(cfg,rgb.data(),270,12.0,out.data(),&p12);
+      aofdm::simulateReception(cfg,rgb.data(),67,20.0,out.data(),&p3);                       // 3 s
       Options o; o.nsym=270; o.hasSnr=true; o.snr=20; o.taus="1.0";
       const Run r=runOnce(o,src);
       const double whole=r.psnrAll.back();
@@ -174,10 +211,10 @@ namespace
       check(p30>p20 && p20>p12,"preview: a stronger signal gives a better picture",p30-p12);
       check(p20>p3+1.0,"preview: more time gives a better picture",p20-p3);
       volatile bool cancel=true;
-      check(!aofdm::simulateReception(rgb.data(),270,20.0,out.data(),nullptr,&cancel),"preview: stops when asked to",0);
+      check(!aofdm::simulateReception(cfg,rgb.data(),270,20.0,out.data(),nullptr,&cancel),"preview: stops when asked to",0);
       std::vector<uint8_t> out2(out.size());
-      aofdm::simulateReception(rgb.data(),67,20.0,out2.data());
-      aofdm::simulateReception(rgb.data(),67,20.0,out.data());
+      aofdm::simulateReception(cfg,rgb.data(),67,20.0,out2.data());
+      aofdm::simulateReception(cfg,rgb.data(),67,20.0,out.data());
       check(out==out2,"preview: the same arguments give the same picture (no flicker)",0);
     }
     printf("%s\n",fail?"SELFTEST FAILED":"selftest passed");

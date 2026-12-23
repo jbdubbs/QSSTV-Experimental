@@ -57,6 +57,7 @@ void TxController::connectToPage()
   connect(txWidgetPtr,&txWidget::progressChanged,this,&TxController::progressTick);
   connect(txWidgetPtr,&txWidget::txTimeChanged,this,[this]{refreshPicture(); emit timeChanged();});
   connect(txWidgetPtr,&txWidget::ofdmPreviewChanged,this,[this]{++m_ofdmRevision; emit ofdmChanged();});
+  connect(this,&TxController::modeChanged,this,&TxController::ofdmChanged);      // (the Length is the mode's own: a mode brings another)
   connect(txWidgetPtr->getImageViewerPtr(),&imageViewer::imageChanged,this,&TxController::refreshPicture);
   connect(txWidgetPtr->getImageViewerPtr(),&imageViewer::liveFrameShown,this,&TxController::refreshPicture);   // the live camera picture of the beacon (#160)
   connect(txWidgetPtr,&txWidget::calibrationTxFailed,this,&TxController::sampleFailed);
@@ -176,7 +177,15 @@ void TxController::resetFraming()
 int TxController::mode() const {return int(sstvModeIndexTx);}
 
 bool TxController::ofdm() const {return isOfdmMode(sstvModeIndexTx);}
-int TxController::ofdmSeconds() const {return ofdmTxSeconds;}
+int TxController::ofdmSeconds() const {return ofdmSecondsOf(sstvModeIndexTx);}
+int TxController::ofdmMin() const {return ofdmLengthLimits(sstvModeIndexTx).min;}
+int TxController::ofdmMax() const {return ofdmLengthLimits(sstvModeIndexTx).max;}
+QVariantList TxController::ofdmQuick() const
+{
+  QVariantList l;
+  for(int s:(sstvModeIndexTx==JB124 ? QList<int>{60,124,180,240} : QList<int>{15,31,60,120})) l.append(s);
+  return l;
+}
 void TxController::setOfdmSeconds(int s)
 {
   if(!txWidgetPtr) return;
@@ -258,7 +267,7 @@ QVariantList TxController::allModes() const
     {
       const sSSTVParam &p=SSTVTable[i];
       if(p.name.isEmpty()) continue;
-      const int seconds=isOfdmMode(i) ? ofdmTxSeconds : int(p.imageTime+0.5);       // (the length of JB31 is the operator's: what the Length says)
+      const int seconds=isOfdmMode(i) ? ofdmSecondsOf(i) : int(p.imageTime+0.5);       // (the length of JB31 is the operator's: what the Length says)
       QVariantMap e;
       e["mode"]=i;
       e["name"]=p.name;

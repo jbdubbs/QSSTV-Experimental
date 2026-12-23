@@ -514,7 +514,7 @@ int main( int argc, char ** argv )
   QCommandLineOption drmOpt("drm","With --batch or --listen: receive DRM (digital SSTV) instead of analog SSTV; the received file is saved as <file>_<n>_drm.<ext> (--listen: drm_<date>_<time>.<ext>) and with --batch a "
                             "'drm-stats:' line (sync / FAC / MSC percentages, MSC flaps, FAC and MSC MER) is printed per file. With --encode: transmit the picture as DRM.");
   QCommandLineOption drmModeOpt("drm-mode","With --encode --drm: robustness mode A, B or E (default: your TX setting).","mode");
-  QCommandLineOption lengthOpt("length","With --encode --mode JB31: seconds of transmission, 10 to 240 (default: your setting, 31 at first). The longer, the better the picture.","seconds");
+  QCommandLineOption lengthOpt("length","With --encode --mode JB31 or JB124: seconds of transmission, 10 to 240 for JB31 (31 at first) and 30 to 290 for JB124 (124 at first); your setting is the default. The longer, the better the picture.","seconds");
   QCommandLineOption drmBwOpt("drm-bw","With --encode --drm: bandwidth 2.3, 2.8 or 4.8 (kHz; 2.2 and 2.5 are accepted for 2.3 and 2.8). 4.8 is a wide VHF/UHF extension that older versions cannot receive.","kHz");
   QCommandLineOption drmQamOpt("drm-qam","With --encode --drm: 4, 16 or 64.","qam");
   QCommandLineOption drmProtOpt("drm-prot","With --encode --drm: protection high or low.","level");
@@ -842,18 +842,19 @@ int main( int argc, char ** argv )
         }
       QImage img;
       loadImageAutoRotate(img,parser.value(encodeOpt));   // like the Transmit tab: a photo's EXIF/HEIF orientation is applied
-      if(parser.isSet(lengthOpt))
+      if(parser.isSet(lengthOpt) && isOfdmMode(txMode))
         {
           bool lengthOk=false;
           const int len=parser.value(lengthOpt).toInt(&lengthOk);
-          if(!lengthOk || len<OFDMTXMIN || len>OFDMTXMAX)
+          const sOfdmLength limits=ofdmLengthLimits(txMode);
+          if(!lengthOk || len<limits.min || len>limits.max)
             {
-              fprintf(stderr,"--length needs a number of seconds from %d to %d\n",OFDMTXMIN,OFDMTXMAX);
+              fprintf(stderr,"--length needs a number of seconds from %d to %d for %s\n",limits.min,limits.max,getSSTVModeNameShort(txMode).toLatin1().constData());
               mainWindowPtr->shutdown(false);
               globalEnd();
               return fileDecoder::EXIT_BADFILE;
             }
-          ofdmTxSeconds=len;
+          setOfdmSecondsOf(txMode,len);
         }
       if(txMode==NOTVALID || img.isNull())
         {

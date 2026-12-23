@@ -26,13 +26,15 @@
 #define IMAGE_DIR "images"
 #endif
 
-void selfTransform(const std::vector<uint8_t> &rgb,double *db,double *parseval);     // transform_test.cpp
+void selfTransform(int w,int h,const std::vector<uint8_t> &rgb,double *db,double *parseval);     // transform_test.cpp
 
 namespace
 {
   using cd=std::complex<double>;
   const double kAudioAmp=24578.;     // what synthesizer::nextSample produces (TXSINEPEAK)
   const double kPi=3.14159265358979323846;
+  int gW=320,gH=240;                 // the picture of the format under test (--hd: 640x496)
+  bool gHd=false;
 
   struct Options
   {
@@ -59,22 +61,22 @@ namespace
     QImage im(path);
     if(im.isNull()) {fprintf(stderr,"cannot load image %s\n",path.toLatin1().data()); exit(2);}
     im=im.convertToFormat(QImage::Format_RGB32);
-    if(im.width()!=aofdm::kW||im.height()!=aofdm::kH) im=im.scaled(aofdm::kW,aofdm::kH,Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+    if(im.width()!=gW||im.height()!=gH) im=im.scaled(gW,gH,Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
     return im;
   }
   void toRgb(const QImage &im,std::vector<uint8_t> &rgb)
   {
-    rgb.resize(aofdm::kW*aofdm::kH*3);
-    for(int y=0;y<aofdm::kH;y++) for(int x=0;x<aofdm::kW;x++)
+    rgb.resize(gW*gH*3);
+    for(int y=0;y<gH;y++) for(int x=0;x<gW;x++)
     {
-      const QRgb p=im.pixel(x,y); const size_t i=((size_t)y*aofdm::kW+x)*3;
+      const QRgb p=im.pixel(x,y); const size_t i=((size_t)y*gW+x)*3;
       rgb[i]=qRed(p); rgb[i+1]=qGreen(p); rgb[i+2]=qBlue(p);
     }
   }
   QImage fromRgb(const std::vector<uint8_t> &rgb)
   {
-    QImage im(aofdm::kW,aofdm::kH,QImage::Format_RGB32);
-    for(int y=0;y<aofdm::kH;y++) for(int x=0;x<aofdm::kW;x++) {const size_t i=((size_t)y*aofdm::kW+x)*3; im.setPixel(x,y,qRgb(rgb[i],rgb[i+1],rgb[i+2]));}
+    QImage im(gW,gH,QImage::Format_RGB32);
+    for(int y=0;y<gH;y++) for(int x=0;x<gW;x++) {const size_t i=((size_t)y*gW+x)*3; im.setPixel(x,y,qRgb(rgb[i],rgb[i+1],rgb[i+2]));}
     return im;
   }
 
@@ -273,7 +275,7 @@ namespace
   struct Extra {double flat=0,blockL=0,blockC=0;};
   Extra extras(const QImage &a,const QImage &b)
   {
-    const int W=aofdm::kW,H=aofdm::kH;
+    const int W=gW,H=gH;
     std::vector<double> ya(W*H),yb(W*H),ca(2*W*H),cb(2*W*H);
     for(int y=0;y<H;y++) for(int x=0;x<W;x++)
     {
@@ -325,7 +327,7 @@ namespace
   // ------------------------------------------------------------------------------------------------ one pass
   bool isFm(const std::string &m) {return m.rfind("fm",0)==0;}
   // both scenarios send JB31; "fm" is the FM radio chain (the receiver has the same 2.8 kHz filter as in the program)
-  const aofdm::Config &cfgFor(const std::string &) {return aofdm::jb31Config();}
+  const aofdm::Config &cfgFor(const std::string &) {return gHd ? aofdm::jb124Config() : aofdm::jb31Config();}
 
   struct Run
   {
@@ -383,13 +385,13 @@ namespace
     {
       const int n=std::min((int)lround(tau*o.nsym),rcv.info().symbolsAvailable);
       rcv.decodeSymbols(n);
-      std::vector<uint8_t> out(aofdm::kW*aofdm::kH*3);
+      std::vector<uint8_t> out(gW*gH*3);
       rcv.image(out.data(),o.smooth);
       QImage im=fromRgb(out);
       r.t.push_back(n*aofdm::kSymLen/(double)aofdm::kFs);
       r.psnrLuma.push_back(metrics::psnr(src,im,3));
       r.psnrAll.push_back(metrics::psnr(src,im,4));
-      r.ssim.push_back(metrics::ssim(src,im,{0,0,aofdm::kW,aofdm::kH}));
+      r.ssim.push_back(metrics::ssim(src,im,{0,0,gW,gH}));
       {Extra e=extras(src,im); r.flat.push_back(e.flat); r.blockL.push_back(e.blockL); r.blockC.push_back(e.blockC);}
       r.shots.push_back(im);
       if(!o.dump.empty())
@@ -447,7 +449,7 @@ namespace
     rcv.decode(rcv.signalSymbols());       // as the program ends a picture: up to the last symbol that had its pilots
     const aofdm::AcqInfo &a=rcv.info();
     printf("vis 0x%04X (%s)  offset %.2f Hz  carrier snr (training) %.1f dB  %d symbols  window slip %d samples  training at %.3f s\n",a.visCode,a.cfg->name,a.freqOffsetHz,a.snrDb,rcv.symbolsDecoded(),rcv.windowSlip(),a.trainStartSec);
-    std::vector<uint8_t> out(aofdm::kW*aofdm::kH*3);
+    std::vector<uint8_t> out(gW*gH*3);
     rcv.image(out.data(),o.smooth);
     if(!o.out.empty()) fromRgb(out).save(QString::fromStdString(o.out)+"_rx.png");
     return 0;
@@ -483,13 +485,14 @@ int main(int argc,char **argv)
     else if(a=="--decoder") o.smooth=(std::string(val())!="wiener");
     else if(a=="--kappa") kappaOpt=atof(val());
     else if(a=="--iters") itersOpt=atoi(val());
+    else if(a=="--hd") {gHd=true; gW=640; gH=496;}
     else if(a=="--wav") o.wav=val();
     else if(a=="--decode-wav") decodeWav=val();
     else if(a=="--seed") o.seed=atoi(val());
     else if(a=="--design") aofdm::debugSetDesignSnr(atof(val()));
     else if(a=="--eps") aofdm::debugSetEps(atof(val()));
     else if(a=="--selftest") o.selftest=true;
-    else if(a=="--checksum") {int n=atoi(val()); printf("jb31 0x%08X\n",aofdm::scheduleChecksum(aofdm::jb31Config(),n)); return 0;}
+    else if(a=="--checksum") {int n=atoi(val()); printf("jb31 0x%08X  jb124 0x%08X\n",aofdm::scheduleChecksum(aofdm::jb31Config(),n),aofdm::scheduleChecksum(aofdm::jb124Config(),n)); return 0;}
     else if(a=="--compare" && i+2<argc)
     {
       QGuiApplication capp(argc,argv);

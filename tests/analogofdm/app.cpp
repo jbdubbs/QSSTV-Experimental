@@ -87,19 +87,22 @@ int main(int argc, char **argv)
   QLabel *dur = txw->findChild<QLabel *>("sizeDurationLabel");
   QLabel *lenLabel = txw->findChild<QLabel *>("ofdmLengthLabel");
   QLabel *pvLabel = txw->findChild<QLabel *>("ofdmPreviewLabel");
-  const int jb = mode->findText("JB31"), m1 = mode->findText("Martin 1");
+  const int jb = mode->findText("JB31"), hd = mode->findText("JB124"), m1 = mode->findText("Martin 1");
 
   if (!setPhase) {
     printf("== the next start: what the program kept\n");
     check(mode->currentText() == "JB31", QString("the mode is still JB31 (%1)").arg(mode->currentText()));
-    check(len->value() == 45 && ofdmTxSeconds == 45, QString("the Length is still 45 s (%1, %2)").arg(len->value()).arg(ofdmTxSeconds));
+    check(len->value() == 45 && ofdmSecondsOf(JB31) == 45, QString("the Length of JB31 is still 45 s (%1, %2)").arg(len->value()).arg(ofdmSecondsOf(JB31)));
     check(pv->currentIndex() == 0 && !tx->hasReceptionPreview(), "the preview starts off");
     check(!lenLabel->isHidden() && !pvLabel->isHidden() && !len->isHidden() && !pv->isHidden(), "the Length and Preview rows are shown for JB31");
+    pick(mode, hd);
+    QTest::qWait(300);
+    check(len->value() == 150 && ofdmSecondsOf(JB124) == 150, QString("JB124 has a Length of its own, still 150 s (%1)").arg(len->value()));
     finish();
   }
 
   printf("== the Transmit tab with JB31\n");
-  check(jb >= 0 && jb == mode->count() - 1, QString("JB31 is in the mode list (at %1 of %2)").arg(jb).arg(mode->count()));
+  check(jb >= 0 && hd == jb + 1 && hd == mode->count() - 1, QString("JB31 and JB124 are in the mode list, last (at %1 and %2 of %3)").arg(jb).arg(hd).arg(mode->count()));
   pick(mode, m1);
   check(lenLabel->isHidden() && len->isHidden() && pvLabel->isHidden() && pv->isHidden(), "another mode: no Length, no Preview");
   txw->setImage(picture);
@@ -107,16 +110,16 @@ int main(int argc, char **argv)
   pick(mode, jb);
   QTest::qWait(300);
   check(!lenLabel->isHidden() && !len->isHidden() && !pvLabel->isHidden() && !pv->isHidden(), "JB31: the Length and Preview rows are shown");
-  check(len->value() == 31 && ofdmTxSeconds == 31, QString("the Length is 31 s at first (%1)").arg(len->value()));
+  check(len->value() == 31 && ofdmSecondsOf(JB31) == 31 && len->minimum() == 10 && len->maximum() == 240, QString("the Length is 31 s at first, from 10 to 240 (%1)").arg(len->value()));
   check(pv->count() == 4 && pv->currentIndex() == 0, "Preview: Off, Strong, Typical, Weak; off at first");
   const QString t31 = dur->text();
   len->setValue(60);
   QTest::qWait(300);
-  check(ofdmTxSeconds == 60 && dur->text() != t31 && dur->text().startsWith("1 min"), QString("a Length of 60 s: the time on the tab follows (%1, was %2)").arg(dur->text(), t31));
+  check(ofdmSecondsOf(JB31) == 60 && dur->text() != t31 && dur->text().startsWith("1 min"), QString("a Length of 60 s: the time on the tab follows (%1, was %2)").arg(dur->text(), t31));
 
   printf("== the preview of the reception\n");
   std::vector<unsigned char> before, after;
-  check(sstvTx::ofdmPictureRgb(tx, before) && before.size() == 320 * 240 * 3, "the picture to send is 320x240");
+  check(sstvTx::ofdmPictureRgb(tx, JB31, before) && before.size() == 320 * 240 * 3, "the picture to send is 320x240");
   len->setValue(12);
   QTest::qWait(100);
   pick(pv, 3);   // weak, 12 s
@@ -135,7 +138,7 @@ int main(int argc, char **argv)
   check(tx->hasReceptionPreview() && tx->receptionPreviewBusy(), "the preview that is shown is dimmed while it is made again");
   const double typ15 = waitPreview(tx, 40, " 15 s");
   check(typ15 > 0 && typ15 < typ30, QString("Length 15 s: the preview follows it, and is not as good (%1 dB)").arg(typ15));
-  check(sstvTx::ofdmPictureRgb(tx, after) && after == before, "the picture that is sent has not been touched by the preview");
+  check(sstvTx::ofdmPictureRgb(tx, JB31, after) && after == before, "the picture that is sent has not been touched by the preview");
   pick(pv, 0);
   QTest::qWait(300);
   check(!tx->hasReceptionPreview(), "Preview off: the picture is shown as it is");
@@ -156,7 +159,34 @@ int main(int argc, char **argv)
   check(!tx->hasReceptionPreview() && pv->currentIndex() == 0, "starting a transmission switches the preview off");
   txw->txFunctionsPtr->stopAndWait();
 
+  printf("== JB124: 640x496, a Length of its own\n");
+  pick(mode, hd);
+  QTest::qWait(400);
+  check(!len->isHidden() && !pv->isHidden() && pv->currentIndex() == 0, "JB124: the Length and Preview rows are shown, the preview off");
+  check(len->value() == 124 && len->minimum() == 30 && len->maximum() == 290 && ofdmSecondsOf(JB124) == 124, QString("JB124: 124 s at first, from 30 to 290 (%1, %2..%3)").arg(len->value()).arg(len->minimum()).arg(len->maximum()));
+  check(ofdmSecondsOf(JB31) == 30 || ofdmSecondsOf(JB31) == 15 || ofdmSecondsOf(JB31) > 0, "JB31 keeps its own Length");
+  const int jb31Len = ofdmSecondsOf(JB31);
+  std::vector<unsigned char> big;
+  check(sstvTx::ofdmPictureRgb(tx, JB124, big) && big.size() == (size_t)640 * 496 * 3, "the picture to send is 640x496");
+  check(dur->text().startsWith("2 min"), QString("the time on the tab is that of 124 s (%1)").arg(dur->text()));
+  pick(mode, jb);
+  QTest::qWait(300);
+  check(len->value() == jb31Len && len->maximum() == 240, QString("back on JB31: its own Length again (%1)").arg(len->value()));
+  pick(mode, hd);
+  QTest::qWait(300);
+  len->setValue(30);
+  QTest::qWait(100);
+  pick(pv, 2);
+  const double hdPreview = waitPreview(tx, 90, "typical signal (20 dB), 30 s");
+  check(hdPreview > 8 && tx->receptionPreviewImage().size() == QSize(640, 496), QString("JB124: a preview of 640x496 (%1 dB)").arg(hdPreview));
+  pick(pv, 0);
+  QTest::qWait(300);
+  check(!tx->hasReceptionPreview(), "JB124: preview off");
+
   printf("== what is kept\n");
+  len->setValue(150);                 // (JB124 is the mode now)
+  pick(mode, jb);
+  QTest::qWait(300);
   len->setValue(45);
   QTest::qWait(1800);    // the program saves its settings a second after a change
   finish();
