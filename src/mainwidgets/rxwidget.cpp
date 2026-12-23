@@ -10,6 +10,7 @@
 #include "soundbase.h"
 #include "vumeter.h"
 #include "sstvrx.h"
+#include "txwidget.h"
 #include "guiconfig.h"
 #include "mainwindow.h"
 #include "configparams.h"
@@ -107,6 +108,7 @@ void rxWidget::init()
   connect(autoCleanCopyCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
   connect(noiseBlankerCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
   connect(avgPhaseCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
+  connect(ofdmSmoothCheckBox,SIGNAL(clicked()),SLOT(slotGetParams()));
   connect(pictureFilterComboBox,SIGNAL(currentIndexChanged(int)),SLOT(slotGetParams()));
   for(QCheckBox *cb:{nrSmoothingCheckBox,nrEdgeSharpenCheckBox,nrLineFillCheckBox,nrFlatCleanCheckBox,nrTintFixCheckBox})
     connect(cb,SIGNAL(clicked()),SLOT(slotDenoiseStepChanged()));
@@ -163,6 +165,7 @@ void rxWidget::readSettings()
   autoCleanCopy=qSettings.value("autoCleanCopy",false).toBool();
   rxNoiseBlanker=qSettings.value("noiseBlanker",true).toBool();
   rxAvgPhase=qSettings.value("avgPhase",true).toBool();
+  rxOfdmSmooth=qSettings.value("ofdmSmooth",true).toBool();
   rxPictureFilter=qBound(0,qSettings.value("pictureFilter",0).toInt(),2);
   sensitivity=qSettings.value("sensitivity",1).toInt();
   if(sensitivity<0 || sensitivity>=NUMBEROFSENSITIVITIES) sensitivity=1;   // an index into a table: a damaged settings file must not read past it (#221)
@@ -192,6 +195,7 @@ void rxWidget::writeSettings()
   qSettings.setValue("autoCleanCopy",autoCleanCopy);
   qSettings.setValue("noiseBlanker",rxNoiseBlanker);
   qSettings.setValue("avgPhase",rxAvgPhase);
+  qSettings.setValue("ofdmSmooth",rxOfdmSmooth);
   qSettings.setValue("pictureFilter",rxPictureFilter);
 #ifndef Q_OS_ANDROID
   qSettings.setValue("qualityMode",noiseReduce::qualityMode());
@@ -217,6 +221,9 @@ void rxWidget::getParams()
   getValue(autoCleanCopy,autoCleanCopyCheckBox);
   getValue(rxNoiseBlanker,noiseBlankerCheckBox);
   getValue(rxAvgPhase,avgPhaseCheckBox);
+  const bool smoothBefore=rxOfdmSmooth;
+  getValue(rxOfdmSmooth,ofdmSmoothCheckBox);
+  if(smoothBefore!=rxOfdmSmooth && txWidgetPtr) txWidgetPtr->refreshOfdmPreview();      // (the preview of JB31 and JB124 shows the reception, smoothed or not)
   getIndex(rxPictureFilter,pictureFilterComboBox);
 #ifndef Q_OS_ANDROID
   noiseReduce::setQualityMode(qualityModeComboBox->currentIndex());
@@ -243,6 +250,7 @@ void rxWidget::setParams()
   setValue(autoCleanCopy,autoCleanCopyCheckBox);
   setValue(rxNoiseBlanker,noiseBlankerCheckBox);
   setValue(rxAvgPhase,avgPhaseCheckBox);
+  setValue(rxOfdmSmooth,ofdmSmoothCheckBox);
   setIndex(rxPictureFilter,pictureFilterComboBox);
 #ifndef Q_OS_ANDROID
   setIndex(noiseReduce::qualityMode(),qualityModeComboBox);
@@ -374,6 +382,8 @@ void rxWidget::buildQualityDialog()
   }
   add(avgPhaseCheckBox,"avgPhaseCheckBox",tr("Av. Phase (audio chain)"),tr("Average the tone over a few samples"),
       tr("Read the picture from the tone averaged over a few samples: cleaner on weak signals"),true,false);
+  add(ofdmSmoothCheckBox,"ofdmSmoothCheckBox",tr("JB31/JB124 Smooth (audio chain)"),tr("Smooth the finished JB31 or JB124 picture"),
+      tr("A JB31 or JB124 picture is smoothed when it is finished (no block shapes, a little softer); off: the plain estimate is kept"),true,false);
   add(autoCleanCopyCheckBox,"autoCleanCopyCheckBox",tr("Denoise (image chain)"),tr("Show and save a noise-reduced copy of every received picture"),
       tr("When a picture is complete, show the noise-reduced version here and save it next to the picture as name_clean (the picture itself is kept)"),false,false);
 #ifndef Q_OS_ANDROID

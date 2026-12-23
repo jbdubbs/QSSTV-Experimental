@@ -12,6 +12,7 @@
 #include "dispatcher.h"
 #include "imageviewer.h"
 #include "mainwindow.h"
+#include "rxwidget.h"
 #include "sstvparam.h"
 #include "sstvtx.h"
 #define private public
@@ -95,6 +96,10 @@ int main(int argc, char **argv)
     check(len->value() == 45 && ofdmSecondsOf(JB31) == 45, QString("the Length of JB31 is still 45 s (%1, %2)").arg(len->value()).arg(ofdmSecondsOf(JB31)));
     check(pv->currentIndex() == 0 && !tx->hasReceptionPreview(), "the preview starts off");
     check(!lenLabel->isHidden() && !pvLabel->isHidden() && !len->isHidden() && !pv->isHidden(), "the Length and Preview rows are shown for JB31");
+    {
+      QCheckBox *smooth = rxWidgetPtr->findChild<QCheckBox *>("ofdmSmoothCheckBox");
+      check(smooth && !smooth->isChecked() && !rxOfdmSmooth, "JB31/JB124 Smooth is still off");
+    }
     pick(mode, hd);
     QTest::qWait(300);
     check(len->value() == 150 && ofdmSecondsOf(JB124) == 150, QString("JB124 has a Length of its own, still 150 s (%1)").arg(len->value()));
@@ -183,8 +188,28 @@ int main(int argc, char **argv)
   QTest::qWait(300);
   check(!tx->hasReceptionPreview(), "JB124: preview off");
 
+  printf("== Quality Enhance: JB31/JB124 Smooth\n");
+  QCheckBox *smooth = rxWidgetPtr->findChild<QCheckBox *>("ofdmSmoothCheckBox");
+  check(smooth && smooth->isChecked() && rxOfdmSmooth, "the box is there and on at first");
+  pick(mode, jb);
+  QTest::qWait(300);
+  len->setValue(15);
+  QTest::qWait(100);
+  pick(pv, 2);
+  waitPreview(tx, 40, "typical signal (20 dB), 15 s");
+  const QImage smoothed = tx->receptionPreviewImage();
+  smooth->click();
+  QTest::qWait(200);
+  check(!rxOfdmSmooth && tx->hasReceptionPreview() && tx->receptionPreviewBusy(), "switching it off makes the preview again (it is dimmed meanwhile)");
+  waitPreview(tx, 40, "typical signal (20 dB), 15 s");
+  check(!tx->receptionPreviewBusy() && tx->receptionPreviewImage() != smoothed, "and the preview is another picture: the plain estimate");
+  pick(pv, 0);
+  QTest::qWait(200);
+
   printf("== what is kept\n");
-  len->setValue(150);                 // (JB124 is the mode now)
+  pick(mode, hd);
+  QTest::qWait(300);
+  len->setValue(150);
   pick(mode, jb);
   QTest::qWait(300);
   len->setValue(45);

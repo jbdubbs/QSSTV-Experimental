@@ -25,7 +25,7 @@ namespace aofdm
     };
   }
 
-  bool simulateReception(const Config &cfg,const uint8_t *rgb,int nsym,double snrDb,uint8_t *out,double *psnr,const volatile bool *cancel)
+  bool simulateReception(const Config &cfg,const uint8_t *rgb,int nsym,double snrDb,uint8_t *out,double *psnr,const volatile bool *cancel,bool smooth)
   {
     auto stop=[&]() {return cancel && *cancel;};
     std::vector<float> audio=makeVisHeader(cfg);
@@ -54,7 +54,7 @@ namespace aofdm
       }
     r.decode(0,0x3fffffff);
     r.decode(r.signalSymbols());
-    renderImage(r.snapshot(),out,true,-1);
+    renderImage(r.snapshot(),out,smooth,-1);
     if(psnr)
       {
         double m=0;

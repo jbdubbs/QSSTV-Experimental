@@ -91,7 +91,7 @@ void ofdmRx::drawPicture(bool final)
   const aofdm::Config &cfg=*rcv_->info().cfg;
   if(im==NULL || im->isNull() || im->width()<cfg.w || im->height()<cfg.h) return;
   std::vector<uint8_t> rgb((size_t)cfg.w*cfg.h*3);
-  aofdm::renderImage(rcv_->snapshot(),rgb.data(),final,-1);
+  aofdm::renderImage(rcv_->snapshot(),rgb.data(),final && rxOfdmSmooth,-1);       // (the smooth decoder only for the finished picture, if it is wanted)
   for(int y=0;y<cfg.h;y++)
     {
       QRgb *row=iv->getScanLineAddress(y);

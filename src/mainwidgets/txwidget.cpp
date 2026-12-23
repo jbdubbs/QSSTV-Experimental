@@ -1327,11 +1327,12 @@ void txWidget::slotOfdmPreviewTimer()
   const int nsym=ofdmTxSymbols(sstvModeIndexTx);
   const double snr=ofdmPreviewSnr[level];
   const aofdm::Config &cfg=ofdmConfigOf(sstvModeIndexTx);
-  QThread *t=QThread::create([this,generation,rgb,nsym,snr,&cfg]()
+  const bool smooth=rxOfdmSmooth;
+  QThread *t=QThread::create([this,generation,rgb,nsym,snr,&cfg,smooth]()
     {
       std::vector<unsigned char> out((size_t)cfg.w*cfg.h*3);
       double psnr=0;
-      const bool ok=aofdm::simulateReception(cfg,rgb.data(),nsym,snr,out.data(),&psnr,&ofdmPreviewCancel);
+      const bool ok=aofdm::simulateReception(cfg,rgb.data(),nsym,snr,out.data(),&psnr,&ofdmPreviewCancel,smooth);
       QImage img;
       if(ok) img=QImage(out.data(),cfg.w,cfg.h,cfg.w*3,QImage::Format_RGB888).copy();
       QMetaObject::invokeMethod(this,"slotOfdmPreviewReady",Qt::QueuedConnection,Q_ARG(int,generation),Q_ARG(QImage,img),Q_ARG(double,psnr),Q_ARG(bool,ok));

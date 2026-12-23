@@ -149,6 +149,18 @@ EOF3
   rm -f "$T/id.trace"
   QSSTV_RX_TRACE="$T/id.trace" timeout 600 "$QSSTV" --batch -o "$T/o_id" "$T/tx10.wav" >/dev/null 2>&1
   [ "$(grep -a -c -P '\tFSKID\t.*call=NOCALL' "$T/id.trace" 2>/dev/null)" = 1 ] && ok "the FSK ID that follows a JB31 picture is decoded (call=NOCALL, once)" || bad "the FSK ID behind a JB31 picture: $(grep -a -P '\tFSKID\t' "$T/id.trace" 2>/dev/null | head -2)"
+  # Quality Enhance > JB31/JB124 Smooth: the finished picture is the smooth decoder's (on, the default) or the plain estimate (off)
+  CONF="$HOME/.config/qsstv-experimental/qsstv-experimental.conf"
+  rm -rf "$T/o_sm_on" "$T/o_sm_off"
+  timeout 600 "$QSSTV" --batch -o "$T/o_sm_on" "$T/tx10.wav" >/dev/null 2>&1
+  "$BIN" --decode-wav "$T/tx10.wav" --out "$T/h_smooth" >/dev/null
+  "$BIN" --decode-wav "$T/tx10.wav" --decoder wiener --out "$T/h_plain" >/dev/null
+  d1=$($WT psnr "$T/o_sm_on/$(ls "$T/o_sm_on" | head -1)" "$T/h_smooth_rx.png")
+  printf '\n[RX]\nofdmSmooth=false\n' >> "$CONF"
+  timeout 600 "$QSSTV" --batch -o "$T/o_sm_off" "$T/tx10.wav" >/dev/null 2>&1
+  d2=$($WT psnr "$T/o_sm_off/$(ls "$T/o_sm_off" | head -1)" "$T/h_plain_rx.png")
+  d3=$($WT psnr "$T/o_sm_on/$(ls "$T/o_sm_on" | head -1)" "$T/o_sm_off/$(ls "$T/o_sm_off" | head -1)")
+  awk -v a="$d1" -v b="$d2" -v c="$d3" 'BEGIN{exit !(a>=45 && b>=45 && c<45)}' && ok "JB31 Smooth: on gives the smooth decoder's picture ($d1 dB), off the plain estimate ($d2 dB), and they differ ($d3 dB)" || bad "JB31 Smooth: on $d1 dB, off $d2 dB, on against off $d3 dB"
   timeout 60 "$QSSTV" --encode "$REPO/tests/jb60_loopback/images/card.png" --mode JB31 --length 5 --wav-out "$T/x.wav" >/dev/null 2>&1 && bad "--length 5 was accepted (10 to 240)" || ok "--length 5 is refused (10 to 240)"
   # with line modes in the same recording: Robot 36, JB31, Martin 1, in this order
   for md in R36 M1; do timeout 300 "$QSSTV" --encode "$REPO/tests/jb60_loopback/images/card.png" --mode $md --wav-out "$T/$md.wav" >/dev/null 2>&1; done

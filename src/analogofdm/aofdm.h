@@ -112,7 +112,7 @@ namespace aofdm
    * The noise is the same for the same arguments, so a preview does not flicker. `psnr` (all three colors, against `rgb`) may be null.
    * `cancel` is looked at between pieces of the work; true is returned when the picture is made.
    */
-  bool simulateReception(const Config &cfg,const uint8_t *rgb,int nsym,double snrDb,uint8_t *out,double *psnr=nullptr,const volatile bool *cancel=nullptr);
+  bool simulateReception(const Config &cfg,const uint8_t *rgb,int nsym,double snrDb,uint8_t *out,double *psnr=nullptr,const volatile bool *cancel=nullptr,bool smooth=true);
 
   // ------------------------------------------------------------------------------------------------ receive
   struct AcqInfo

@@ -111,7 +111,7 @@ private:
   void buildQualityDialog();       //!< the Quality Enhance (exp) dialog and its boxes
   void updateQualityEnabled();     //!< the steps under Denoise follow the Denoise box
   QDialog *qualityDlg=nullptr;
-  QCheckBox *noiseBlankerCheckBox=nullptr,*avgPhaseCheckBox=nullptr,*autoCleanCopyCheckBox=nullptr;
+  QCheckBox *noiseBlankerCheckBox=nullptr,*avgPhaseCheckBox=nullptr,*autoCleanCopyCheckBox=nullptr,*ofdmSmoothCheckBox=nullptr;
   // High Quality (#236, desktop): the downloadable SCUNet module
   QComboBox *qualityModeComboBox=nullptr;                       //!< Fast / High Quality
   QWidget *scunetWidget=nullptr;                                //!< the module status row, shown in High Quality

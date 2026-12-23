@@ -181,7 +181,8 @@ public slots:
   // for the Qt Quick screen, which has no boxes of its own
   int ofdmPreviewLevel() const;                 //!< 0 off, 1 strong, 2 typical, 3 weak
   void setOfdmPreviewLevel(int level);
-  void setOfdmSeconds(int seconds);             //!< the Length of JB31 (the box follows, and everything that depends on it)
+  void setOfdmSeconds(int seconds);
+  void refreshOfdmPreview() {updateOfdmPreview();}   //!< the smoothing of the receiver was switched (Quality Enhance): the preview is made again             //!< the Length of JB31 (the box follows, and everything that depends on it)
   void slotOfdmPreviewChanged(int);
   void slotOfdmPreviewTimer();
   void slotOfdmPreviewReady(int generation,QImage img,double psnr,bool ok);
