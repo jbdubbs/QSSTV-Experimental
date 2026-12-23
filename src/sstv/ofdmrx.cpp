@@ -16,7 +16,7 @@
 #define OFDMMINSYMBOLS    67         // 3 s of picture: less is not kept (a transmission that was lost at once, or noise that looked like a leader)
 #define OFDMMAXSYMBOLS    6667       // 5 minutes: more is not a picture, and the receiver keeps every symbol
 #define OFDMDRAWEVERY     20         // symbols (0.9 s) between pictures shown while it arrives
-#define OFDMTAIL          30         // symbols (1.35 s) that carrierLost() takes to say that the signal is gone: they are noise, not decoded
+#define OFDMTAIL          36         // symbols (1.6 s): what carrierLost() takes to say that the signal is gone (30, and the window of the test of the pilots): they are noise, not decoded
 
 ofdmRx::ofdmRx() {}
 ofdmRx::~ofdmRx() {}

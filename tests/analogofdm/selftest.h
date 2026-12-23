@@ -126,7 +126,7 @@ namespace
         for(size_t p=0;p<a.size();p+=1024)
         {
           r.feed(a.data()+p,(int)std::min((size_t)1024,a.size()-p));
-          r.decode(r.symbolsArrived()-30,31);
+          r.decode(r.symbolsArrived()-36,37);
           if(r.carrierLost()) {*lostAt=r.symbolsArrived(); break;}
         }
         r.finish();
@@ -144,6 +144,37 @@ namespace
         const std::pair<double,int> got=endLikeTheProgram(a,&la);
         char what[120]; snprintf(what,sizeof what,"no-noise recording ends in %s: as good as without (ref %.2f dB), %d symbols, lost at %d",kind==0?"a constant":"zeros",ref.first,got.second,la);
         check(la>0 && got.first>=ref.first-0.05 && got.second<=nsym+2,what,got.first);
+      }
+      // The FSK ID (a full level tone that switches between 1900 and 2100 Hz every 22 ms) that the default settings send behind the picture: how its bits
+      // fall on the symbols depends on the length of the picture, and for some lengths a symbol or two of it passed for pilots and the picture went on
+      // into the ID (20 s and 25 s of JB31 came out at 14 dB). Every alignment, 24 lengths: the picture ends where it ends.
+      {
+        std::vector<float> tail; double ph=0; uint32_t rnd=12345;
+        for(int bit=0;bit<80;bit++)
+        {
+          rnd=rnd*1664525u+1013904223u;
+          const double f=(rnd>>24)&1 ? 2100.0 : 1900.0;
+          for(int i=0;i<264;i++) {tail.push_back((float)std::sin(ph)); ph+=2*3.14159265358979323846*f/aofdm::kFs;}
+        }
+        int worst=0,lostMin=1<<30; bool all=true;
+        for(int n=300;n<324;n++)
+        {
+          std::vector<float> a(head); const std::vector<float> b=aofdm::makeBody(cfg,rgb.data(),n); a.insert(a.end(),b.begin(),b.end()); a.insert(a.end(),tail.begin(),tail.end());
+          int lostAt=0;
+          aofdm::Receiver r;
+          for(size_t p=0;p<a.size();p+=1024)
+          {
+            r.feed(a.data()+p,(int)std::min((size_t)1024,a.size()-p));
+            r.decode(r.symbolsArrived()-36,37);
+            if(r.carrierLost()) {lostAt=r.symbolsArrived(); break;}
+          }
+          r.finish(); r.decode(0,0x3fffffff); r.decode(r.signalSymbols());
+          const int over=r.symbolsDecoded()-n;
+          worst=std::max(worst,std::abs(over));
+          if(lostAt==0) all=false; else lostMin=std::min(lostMin,lostAt-n);
+        }
+        char what[130]; snprintf(what,sizeof what,"an FSK ID behind the picture, 24 lengths: it ends within 2 symbols of where it ends (worst %d), carrier lost found every time (after %d+ symbols)",worst,lostMin);
+        check(worst<=2 && all,what,worst);
       }
       // a snapshot does not change when the receiver goes on
       {

@@ -107,7 +107,7 @@ if [ -x "$QSSTV" ]; then
   # the program's own transmitter into its own receiver (--encode makes the audio the Transmit tab sends: header, picture, then the ID tones
   # and silence the settings ask for); the longer the transmission, the better the picture
   prev=0
-  for len in 10 30; do
+  for len in 10 20 25 30; do      # (20 and 25 s once ended inside the FSK ID that follows: how its bits fall on the symbols depends on the length)
     timeout 600 "$QSSTV" --encode "$REPO/tests/jb60_loopback/images/card.png" --mode JB31 --length $len --wav-out "$T/tx$len.wav" >/dev/null 2>&1
     r=$(decode "$T/tx$len.wav" tx$len); rc=$(echo "$r" | head -1); files=$(echo "$r" | tail -1)
     if [ "$rc" = 0 ] && [[ "$files" == *_JB31.png* ]] && [ "$(ls "$T/o_tx$len" | wc -l)" = 1 ]; then

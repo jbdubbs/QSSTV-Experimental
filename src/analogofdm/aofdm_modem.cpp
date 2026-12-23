@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <bitset>
 #include <memory>
 
 namespace aofdm
@@ -325,6 +326,7 @@ namespace aofdm
     double psiRef=0;                      // phase per carrier of the channel at the training symbols (mean delay + the early window)
     double tauFilt=0;                     // slow estimate of how far the signal has moved against the window since then (samples)
     int lowCount=0;                       // symbols in a row without a signal
+    uint32_t goodHist=0xFFFFFFFFu;        // the last symbols that passed the test of the pilots, newest in bit 0
     double trainPower=0;                  // mean power of a carrier value in the training symbols
     int lastGood=0;                       // symbols up to the last one with its pilots
     // accumulated observations of the coefficients
@@ -657,7 +659,7 @@ namespace aofdm
         I.num.assign(cfg.numCoef(),0.0);
         I.prec.assign(cfg.numCoef(),0.0);
         I.Y.clear(); I.Hp.clear(); I.psiNom.clear();
-        I.computedY=0; I.slip=0; I.tauFilt=0; I.lowCount=0; I.lastGood=0;
+        I.computedY=0; I.slip=0; I.tauFilt=0; I.lowCount=0; I.lastGood=0; I.goodHist=0xFFFFFFFFu;
         decoded_=0;
         info_.symbolsAvailable=I.symbolsIn();
         info_.ok=true;
@@ -736,8 +738,13 @@ namespace aofdm
                 if(isPilot(cfg,j,k) && std::abs(hp[k])>0 && std::abs(I.Hp[j-2][k])>0) {sum+=hp[k]/std::abs(hp[k])*std::conj(I.Hp[j-2][k]/std::abs(I.Hp[j-2][k])); cnt++;}
               timeCoherence=cnt>0 ? std::abs(sum)/cnt : 0;
             }
-          if(lowPower || timeCoherence<kPilotCoherence) I.lowCount++;
-          else {I.lowCount=0; I.lastGood=j+1;}
+          // A symbol of noise or of a tone passes the test of the pilots about once in a hundred, by chance, and one such symbol would put off the end
+          // of the picture (and, how often it happens depends on how the bits of an FSK ID fall on the symbols, did, for a 20 s and a 25 s picture):
+          // it is a signal only when it passes and at least 3 of the last 6 did.
+          const bool good=!(lowPower || timeCoherence<kPilotCoherence);
+          I.goodHist=(I.goodHist<<1)|(good?1u:0u);
+          if(good && std::bitset<6>(I.goodHist&0x3Fu).count()>=3) {I.lowCount=0; I.lastGood=j+1;}
+          else I.lowCount++;
         }
         I.psiNom.push_back(I.psiRef-2*kPi*(t1+(double)used)/kNfft);     // the signal has moved by what the window has slipped and the filter still sees
         I.Y.push_back(y);
