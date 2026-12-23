@@ -382,8 +382,6 @@ void rxWidget::buildQualityDialog()
   }
   add(avgPhaseCheckBox,"avgPhaseCheckBox",tr("Av. Phase (audio chain)"),tr("Average the tone over a few samples"),
       tr("Read the picture from the tone averaged over a few samples: cleaner on weak signals"),true,false);
-  add(ofdmSmoothCheckBox,"ofdmSmoothCheckBox",tr("JB31/JB124 Smooth (audio chain)"),tr("Smooth the finished JB31 or JB124 picture"),
-      tr("A JB31 or JB124 picture is smoothed when it is finished (no block shapes, a little softer); off: the plain estimate is kept"),true,false);
   add(autoCleanCopyCheckBox,"autoCleanCopyCheckBox",tr("Denoise (image chain)"),tr("Show and save a noise-reduced copy of every received picture"),
       tr("When a picture is complete, show the noise-reduced version here and save it next to the picture as name_clean (the picture itself is kept)"),false,false);
 #ifndef Q_OS_ANDROID
@@ -435,6 +433,8 @@ void rxWidget::buildQualityDialog()
       tr("Denoise: smooth the specks left in flat areas where the signal faded (needs the confidence map)"),true,true);
   add(nrTintFixCheckBox,"nrTintFixCheckBox",tr("Tint Fix"),tr("Take a pink tint out of white"),
       tr("Denoise: take out the faint pink tint the network can give white areas"),true,true);
+  add(ofdmSmoothCheckBox,"ofdmSmoothCheckBox",tr("JB31/JB124 Smooth (image chain)"),tr("Smooth the finished JB31 or JB124 picture"),
+      tr("A JB31 or JB124 picture is smoothed when it is finished (no block shapes, a little softer); off: the plain estimate is kept"),true,false);
   QDialogButtonBox *buttons=new QDialogButtonBox(QDialogButtonBox::Close,qualityDlg);
   connect(buttons,&QDialogButtonBox::rejected,qualityDlg,&QDialog::hide);
   lay->addWidget(buttons);
