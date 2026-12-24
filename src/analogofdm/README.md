@@ -41,9 +41,11 @@ every 10 to 15 s (the packet server's CM108 does: 47 samples of 48 kHz every 14.
 2026-12-23) ruins the symbol that holds the step: all its carriers are wrong, the pilots included, and the receiver believed them, which showed as
 faint checkerboard squares in flat areas (about 80 wrong coefficients per step). The receiver keeps where the signal is against its window for every
 symbol (`dtau` plus the window slip); where it is at one place for the two symbols before and at another, by more than 5 samples and 6 times the usual
-unrest, for the two after, **and** the pilot amplitudes of a symbol next to it disagree across the band (3 times as much as around it), that symbol and
+unrest, for the two after, **and** either the step is a whole frame of 1 ms (12 samples at 12 kHz, or two frames) with the timing flat to 0.6 samples on
+both sides, or the pilot amplitudes of a symbol next to it disagree across the band (3 times as much as around it), that symbol and
 its neighbor across the step are left out (`symbolsErased()`), and the channel estimate of the symbols beside them does not use their pilots. The second
-condition is what keeps it from firing in a fading channel, where the strongest path changes and the timing moves from one level to another without
+condition (the first form of it is what recognized every step of the four recordings of the air test, the amplitude form only about half of them: where in a symbol the step falls changes how much the pilots show it)
+is what keeps it from firing in a fading channel, where the strongest path changes and the timing moves from one level to another without
 anything being wrong with the symbols; every coefficient is sent more than once, but not all of them soon, so a symbol left out by mistake costs
 real quality (an earlier version that looked only at the pilots two symbols apart lost 2 dB in the fading tests). A symbol is decoded when the two
 after it have arrived (one more than before: about 90 ms).

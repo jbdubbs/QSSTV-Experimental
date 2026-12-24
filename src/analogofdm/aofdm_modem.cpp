@@ -792,6 +792,14 @@ namespace aofdm
             const double before=0.5*(a[j-2]+a[j-1]),after=0.5*(a[j+1]+a[j+2]);
             if(std::fabs(a[j-1]-a[j-2])<0.5*thr && std::fabs(a[j+2]-a[j+1])<0.5*thr && std::fabs(after-before)>thr)
             {
+              // A USB sound card keeps its clock right by dropping or repeating whole frames of 1 ms: a step of 12 samples (or two frames), with
+              // the timing flat on both sides to a fraction of a sample. Nothing else in a channel does that (a path that takes over in a fade
+              // moves the timing by any amount and not so cleanly), so this alone is enough, whatever the pilots look like: the pilot amplitudes
+              // of the symbol with the step are not always far from those around it, and the data of it is wrong all the same.
+              {
+                const double size=std::fabs(after-before);
+                if((std::fabs(size-12.0)<0.9 || std::fabs(size-24.0)<1.5) && std::fabs(a[j-1]-a[j-2])<0.6 && std::fabs(a[j+2]-a[j+1])<0.6) I.erasedSym[j]=1;
+              }
               // (the timing alone is not enough: in a fading channel the strongest path changes and the timing moves from one level to another
               // without anything being wrong with the symbols. What a step does to a symbol is make its pilots disagree across the band.)
               std::vector<double> around;

@@ -468,7 +468,7 @@ namespace
     rcv.decode(0,0x3fffffff);
     rcv.decode(rcv.signalSymbols());       // as the program ends a picture: up to the last symbol that had its pilots
     const aofdm::AcqInfo &a=rcv.info();
-    printf("vis 0x%04X (%s)  offset %.2f Hz  carrier snr (training) %.1f dB  %d symbols  window slip %d samples  training at %.3f s\n",a.visCode,a.cfg->name,a.freqOffsetHz,a.snrDb,rcv.symbolsDecoded(),rcv.windowSlip(),a.trainStartSec);
+    printf("vis 0x%04X (%s)  offset %.2f Hz  carrier snr (training) %.1f dB  %d symbols  window slip %d samples  %d left out  training at %.3f s\n",a.visCode,a.cfg->name,a.freqOffsetHz,a.snrDb,rcv.symbolsDecoded(),rcv.windowSlip(),rcv.symbolsErased(),a.trainStartSec);
     std::vector<uint8_t> out(gW*gH*3);
     rcv.image(out.data(),o.smooth);
     if(!o.out.empty()) fromRgb(out).save(QString::fromStdString(o.out)+"_rx.png");

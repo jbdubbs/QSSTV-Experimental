@@ -54,6 +54,10 @@ flat=$(psnr ssb --snr 35 --no-ssb)
 within "a step in the timing of the sound (47 samples dropped)" "$(psnr ssb --snr 35 --no-ssb --steps 8.0)" "$flat" 0.2
 e=$(erased ssb --snr 35 --no-ssb --steps 8.0); awk -v e="$e" 'BEGIN{exit !(e!="NA" && e>=1 && e<=3)}' && ok "the symbols with the step are left out: $e" || bad "the symbols with the step are left out: $e (1 to 3 expected)"
 atmost "no symbol is left out in a flat channel without steps" "$(erased ssb --snr 35 --no-ssb)" 0
+for spec in "8.0315|a step that falls where the pilots hardly show it|--steps 8.0315" "8.0|a step of two frames (96 samples)|--steps 8.0 --step-samples 96" "8.0|a step that repeats a frame instead of dropping it|--steps 8.0 --step-repeat"; do
+  IFS='|' read -r t what opts <<<"$spec"
+  e=$(erased ssb --snr 35 --no-ssb $opts); awk -v e="$e" 'BEGIN{exit !(e!="NA" && e>=1 && e<=3)}' && ok "$what is left out: $e" || bad "$what is left out: $e (1 to 3 expected)"
+done
 f=$(psnr ssb --snr 25 --fade flutter); echo "  info   flutter fading (10 Hz Doppler spread): $f dB (the 25 Hz carrier spacing cannot follow it: expected to fail)"
 base15=$(psnr ssb --snr 15); base10=$(psnr ssb --snr 10)
 ge "$base25" "$(awk -v a=$base15 'BEGIN{print a+1}')" && ge "$base15" "$(awk -v a=$base10 'BEGIN{print a+1}')" && ok "quality follows SNR: 25 dB $base25, 15 dB $base15, 10 dB $base10" || bad "quality does not follow SNR: 25 dB $base25, 15 dB $base15, 10 dB $base10"
