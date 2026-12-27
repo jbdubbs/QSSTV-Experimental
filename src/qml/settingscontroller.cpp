@@ -549,7 +549,7 @@ void SettingsController::setCivAddress(const QString &hex)
 }
 
 static const QStringList parityNames={"None","Odd","Even"};
-static const QStringList handshakeNames={"None","Hardware","XOn/XOff"};
+static const QStringList handshakeNames={"Default","None","Hardware","XOn/XOff"};
 
 int SettingsController::parity() const {return rigControllerPtr ? qMax(0,int(parityNames.indexOf(rigControllerPtr->params()->parity))) : 0;}
 

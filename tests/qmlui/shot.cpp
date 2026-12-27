@@ -657,7 +657,7 @@ int main(int argc, char **argv)
               else
                 {
                   scatParams *cp = rigControllerPtr->params();
-                  sc->setTxOnDelay(0.25); sc->setCivAddress("94"); sc->setParity(2); sc->setStopBits(2); sc->setDataBits(7); sc->setHandshake(1);
+                  sc->setTxOnDelay(0.25); sc->setCivAddress("94"); sc->setParity(2); sc->setStopBits(2); sc->setDataBits(7); sc->setHandshake(2);
                   if (cp->txOnDelay != 0.25 || cp->civAddress != "94" || cp->parity != "Even" || cp->stopbits != 2 || cp->databits != 7 || cp->handshake != "Hardware")
                     fail("a value did not reach the rig parameters");
                   QSettings q; q.beginGroup(cp->configLabel);

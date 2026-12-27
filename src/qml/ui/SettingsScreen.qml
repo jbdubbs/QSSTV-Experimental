@@ -688,7 +688,7 @@ Rectangle {
             }
             PreferenceRow {
                 icon: Icons.tune; title: qsTr("Handshake"); chevron: true; enabledRow: SettingsController.radioModel !== ""
-                summary: [qsTr("None"), qsTr("Hardware"), qsTr("XOn/XOff")][SettingsController.handshake]
+                summary: [qsTr("Default"), qsTr("None"), qsTr("Hardware"), qsTr("XOn/XOff")][SettingsController.handshake]
                 onClicked: handshakeDialog.open = true
             }
         }
@@ -731,7 +731,7 @@ Rectangle {
     ChoiceDialog {
         id: handshakeDialog
         title: qsTr("Handshake")
-        options: [qsTr("None"), qsTr("Hardware"), qsTr("XOn/XOff")]
+        options: [qsTr("Default"), qsTr("None"), qsTr("Hardware"), qsTr("XOn/XOff")]
         current: SettingsController.handshake
         onPicked: (i) => SettingsController.handshake = i
     }
