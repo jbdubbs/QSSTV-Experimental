@@ -276,10 +276,12 @@ bool catRadio::key(bool on,QString &why)
     }
   // A refusal is an answer, and asking again changes nothing. Anything else: the command may or may not have reached the radio.
   const bool silent=(retcode!=-RIG_ENAVAIL && retcode!=-RIG_ENIMPL && retcode!=-RIG_ERJCTED && retcode!=-RIG_EINVAL);
+  const bool owedBefore=offLost;
   if(on) maybeKeyed=silent;
   else offLost=silent;
   why=QString("The radio did not accept the PTT command (%1).").arg(QString(rigerror(retcode)));
-  if(!on) catError(retcode,"setPTT");   // keying down is reported by activatePTT() in a box that stays
+  // keying down is reported by activatePTT() in a box that stays; a PTT off once, not again for every attempt that follows
+  if(!on && !owedBefore) catError(retcode,"setPTT");
   return false;
 }
 
@@ -427,27 +429,18 @@ void rigControl::connectDone(int gen,const catResult &result)
   if(result.frequencyOk) lastFrequency=result.frequency;
   frequencyFailed=result.open && result.canGetFreq && !result.frequencyOk;
   if(frequencyFailed) sinceFailure.start();
-  if(result.open) releaseIfLeftKeyed();
-  else sinceFailure.start();
+  if(result.open && canSetPTT && !pttWanted && radio->offLost) setPTT(false);   // a PTT off that never reached the radio
+  else if(!result.open) {sinceFailure.start(); owedSince.start();}
   emit connectionFinished();
 }
 
-// A PTT off that got no answer is sent again as soon as the radio is heard from
-void rigControl::releaseIfLeftKeyed()
-{
-  if(pttWanted || !rigControlEnabled || !canSetPTT || !radio->offLost) return;
-  if(sinceResend.isValid() && sinceResend.elapsed()<retryMs) return;
-  sinceResend.start();
-  radio->offLost=false;
-  setPTT(false);
-}
-
-// While the radio is owed a PTT off and there is no connection to it (a Restart CAT that failed, say), one is made again every
-// retryMs: without it nothing would ever release the radio.
+// While the radio is owed a PTT off, a new connection is made every retryMs and the PTT off sent over it (connectDone()). The old
+// connection is not trusted for that: the one to a rigctld that was closed and started again stays dead, and Hamlib goes on
+// giving the frequency it remembers over it.
 void rigControl::reconnectIfLeftKeyed()
 {
-  if(rigControlEnabled || connectPending || pttWanted || !catParams.enableCAT || !radio->offLost) return;
-  if(sinceFailure.isValid() && sinceFailure.elapsed()>=retryMs) init();
+  if(connectPending || pttWanted || !catParams.enableCAT || !radio->offLost || queue.pttOffPending()) return;
+  if(owedSince.isValid() && owedSince.elapsed()>=retryMs) init();
 }
 
 bool rigControl::getFrequency(double &frequency)
@@ -486,7 +479,6 @@ void rigControl::frequencyDone(int gen,bool ok,double frequency)
     {
       lastFrequency=frequency;
       if(initError==notAnswering) initError.clear();
-      releaseIfLeftKeyed();
     }
   else sinceFailure.start();
 }
@@ -585,6 +577,7 @@ bool rigControl::setPTT(bool on)
       answer->there.notify_all();
       // keyed after the wait was over: the light in the status bar still has to come on
       if(on && ok) radio->answer([](rigControl *o){if(o->pttWanted && mainWindowPtr) mainWindowPtr->setPTT(true);});
+      if(!on && !ok) radio->answer([](rigControl *o){o->owedSince.start();});
     });
   if(!on) return true;
   std::unique_lock<std::mutex> lock(answer->mutex);

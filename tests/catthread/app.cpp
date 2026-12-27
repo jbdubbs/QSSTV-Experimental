@@ -36,6 +36,14 @@ class relay
 {
 public:
   std::atomic<bool> lose{false};
+  //! closes the connections there are, as a rigctld that was restarted would; new ones are relayed again
+  void cut()
+  {
+    QMetaObject::invokeMethod(context, [this] {
+      for (QTcpSocket *in : context->findChildren<QTcpSocket *>())
+        if (in->parent() != nullptr && qobject_cast<QTcpServer *>(in->parent())) in->abort();
+    }, Qt::BlockingQueuedConnection);
+  }
   bool start(int port, int serverPort)
   {
     context = new QObject;
@@ -82,6 +90,13 @@ static void closeBoxes()
   for (QMessageBox *m : boxes()) m->close();
   QTest::qWait(50);
   QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}
+// every CAT error there has been: the box hides itself after a few seconds, but stays a child of the main window
+static int catReports()
+{
+  int n = 0;
+  for (QMessageBox *m : mainWindowPtr->findChildren<QMessageBox *>()) if (m->windowTitle() == "Cat interface") n++;
+  return n;
 }
 static QString boxText() { return boxes().isEmpty() ? QString() : boxes().first()->text(); }
 
@@ -244,7 +259,7 @@ int main(int argc, char **argv)
         QString("the PTT off is tried to the end, then reported (%1 s); the radio is still keyed").arg(lost.elapsed() / 1000));
   closeBoxes();
   between.lose = false;
-  ok = wait([&] { return ask("t\n") == "0"; }, 90000);
+  ok = wait([&] { return ask("t\n") == "0"; }, 180000);
   check(ok, "heard from again: the radio is released without Restart CAT");
 
   printf("\n== a lost PTT off, and a Restart CAT that fails: the program keeps trying\n");
@@ -262,6 +277,21 @@ int main(int argc, char **argv)
   red.start();
   ok = wait([&] { return ask("t\n") == "0"; }, 120000);
   check(ok, QString("the radio is reached again and released, nothing clicked (%1 s)").arg(red.elapsed() / 1000));
+  closeBoxes();
+
+  printf("\n== the connection breaks while keyed (rigctld restarted): a new one releases the radio\n");
+  ok = wait([&] { return rigControllerPtr->idle() && display->text() == "7.171000"; }, 120000);
+  rigControllerPtr->activatePTT(true);
+  check(ok && ask("t\n") == "1", "keyed again");
+  between.cut();
+  const int reportsBefore = catReports();
+  rigControllerPtr->activatePTT(false);
+  check(ask("t\n") == "1", "the PTT off could not be sent over the dead connection");
+  red.start();
+  ok = wait([&] { return ask("t\n") == "0"; }, 120000);
+  check(ok, QString("released over a new connection, nothing clicked (%1 s)").arg(red.elapsed() / 1000));
+  QTest::qWait(rigControl::retryMs + 3000);
+  check(catReports() == reportsBefore + 1, QString("the failure is reported once (%1 times)").arg(catReports() - reportsBefore));
   closeBoxes();
 
   printf("\n== PTT type None: nothing is sent, nothing is waited for\n");

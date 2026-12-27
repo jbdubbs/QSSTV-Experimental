@@ -16,4 +16,4 @@ eval $LINK /usr/lib64/libQt6Test.so
 mkdir -p "$SCRATCH/home"
 ROOT=$(sed -n 's/^HAMLIB_ROOT:PATH=//p' CMakeCache.txt)
 RIGCTLD=$([ -x "$ROOT/bin/rigctld" ] && echo "$ROOT/bin/rigctld" || command -v rigctld)
-timeout 1500 "$SCRATCH/app" "$SCRATCH/home" "$RIGCTLD" $((20000 + RANDOM % 20000))
+timeout 1800 "$SCRATCH/app" "$SCRATCH/home" "$RIGCTLD" $((20000 + RANDOM % 20000))

@@ -103,9 +103,8 @@ private:
   void closeRig();
   void connectDone(int gen,const catResult &result);
   void frequencyDone(int gen,bool ok,double frequency);
-  void releaseIfLeftKeyed();
   void reconnectIfLeftKeyed();
-  QElapsedTimer sinceResend;    // of an owed PTT off
+  QElapsedTimer owedSince;      // the last attempt at a PTT off that is still owed
   scatParams catParams;
   serialLines *pttLines;   // the RTS and DTR of the serial PTT port, opened when it is first keyed
   QString pttOpenPort;      // the port pttLines was opened on: another one in the settings opens it again
