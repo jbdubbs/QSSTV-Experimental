@@ -113,8 +113,11 @@ Nothing needs to be installed on any of them. On Linux, a user normally may not 
 <h3>Hamlib Control</h3>
 <p>Tick <strong>Enable Hamlib Cat Interface</strong> to control a rig through Hamlib. Pick your <strong>Radio Model</strong>, the <strong>Serial Port/Host</strong>,
 and the serial settings the rig needs: <strong>Baudrate</strong>, <strong>Parity</strong>, <strong>Databits</strong>, <strong>StopBits</strong> and <strong>Handshake</strong>.
+Leave <strong>Handshake</strong> at <em>Default</em>, what Hamlib uses for that radio. Settings saved by version 10.3 or earlier say <em>None</em>:
+if the radio does not answer, choose <em>Default</em>.
 For Icom radios fill in the <strong>CIV Address</strong>. <strong>PTT Control via</strong> selects how Hamlib keys the radio: <em>CAT (Voice port)</em>,
-<em>CAT (Data port)</em>, <em>RTS</em>, <em>DTR</em> or <em>None</em>. <strong>Restart CAT Interface</strong> applies changes without leaving the dialog.
+<em>CAT (Data port)</em>, <em>RTS</em>, <em>DTR</em> or <em>None</em>. <strong>Restart CAT Interface</strong> applies changes without leaving the dialog. It turns green when the radio answers
+and red when it does not; hold the pointer over it for the reason.
 With CAT working, the status bar shows the rig frequency.</p>
 <h3>XMLRPC Interface</h3>
 <p><strong>Enable XMLRPC Interface</strong> lets another program (for example a logger or a digital-mode suite) control the radio through the XML-RPC port

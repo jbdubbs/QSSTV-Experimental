@@ -87,7 +87,7 @@ void rigConfig::readSettings()
   cp->parity=qSettings.value("parity","None").toString();
   cp->stopbits=qSettings.value("stopbits",1).toInt();
   cp->databits=qSettings.value("databits",8).toInt();
-  cp->handshake=qSettings.value("handshake","None").toString();
+  cp->handshake=qSettings.value("handshake","Default").toString();
   cp->enableCAT=qSettings.value("enableCAT",0).toBool();
   cp->enableSerialPTT=qSettings.value("enableSerialPTT",0).toBool();
   cp->pttSerialPort=qSettings.value("pttSerialPort",defaultSerialPort).toString();
@@ -369,7 +369,7 @@ void rigConfig::slotRestart()
   getParams();
   if(ui->enableCATCheckBox->isChecked())
     {
-      if(rigController->init())
+      if(rigController->init() && rigController->initError.isEmpty())
         {
           ui->restartPushButton->setStyleSheet("background-color: green");
           ui->restartPushButton->setToolTip(QString());

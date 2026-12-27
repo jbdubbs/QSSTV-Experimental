@@ -164,6 +164,14 @@ bool rigControl::init()
           rig_set_conf(my_rig, rig_token_lookup(my_rig, "civaddr"), catParams.civAddress.toLatin1());
         }
     }
+  // "Default" keeps what rig_init() took from the radio's capabilities (hardware handshake for many Yaesu radios; on Windows
+  // "None" switches the RTS line off, and such a radio then never answers). The other choices replace it.
+  if(catParams.handshake=="None") rigport->parm.serial.handshake = RIG_HANDSHAKE_NONE;
+  else if(catParams.handshake=="Hardware") rigport->parm.serial.handshake = RIG_HANDSHAKE_HARDWARE;
+  else if(catParams.handshake=="XOn/XOff") rigport->parm.serial.handshake = RIG_HANDSHAKE_XONXOFF;
+  // PTT by RTS on this port needs the line that hardware handshake would take
+  else if(catParams.pttType==RIG_PTT_SERIAL_RTS && rigport->parm.serial.handshake==RIG_HANDSHAKE_HARDWARE)
+    rigport->parm.serial.handshake = RIG_HANDSHAKE_NONE;
   QString catPath=catParams.serialPort;
 #ifdef Q_OS_ANDROID
   catUsbKey.clear();
@@ -176,7 +184,7 @@ bool rigControl::init()
       if(androidUsbAllow(catPath,30,why))
         {
           const int parity=(catParams.parity=="Even") ? 2 : (catParams.parity=="Odd") ? 1 : 0;
-          const int flow=(catParams.handshake=="Hardware") ? 1 : (catParams.handshake=="XOn/Xoff") ? 2 : 0;
+          const int flow=(rigport->parm.serial.handshake==RIG_HANDSHAKE_HARDWARE) ? 1 : (rigport->parm.serial.handshake==RIG_HANDSHAKE_XONXOFF) ? 2 : 0;
           tcp=androidUsbStartBridge(catPath,catParams.baudrate,catParams.databits,catParams.stopbits>=2 ? 2 : 1,parity,flow,why);
         }
       if(tcp<=0)
@@ -200,9 +208,6 @@ bool rigControl::init()
   if(catParams.parity=="Even") rigport->parm.serial.parity= RIG_PARITY_EVEN;
   else if (catParams.parity=="Odd") rigport->parm.serial.parity = RIG_PARITY_ODD;
   else  rigport->parm.serial.parity = RIG_PARITY_NONE;
-  if(catParams.handshake=="XOn/Xoff") rigport->parm.serial.handshake = RIG_HANDSHAKE_XONXOFF;
-  if(catParams.handshake=="Hardware") rigport->parm.serial.handshake = RIG_HANDSHAKE_HARDWARE;
-  else rigport->parm.serial.handshake = RIG_HANDSHAKE_NONE;
   pttport->type.ptt = catParams.pttType;
 #ifdef Q_OS_ANDROID
   if(!catUsbKey.isEmpty() && (catParams.pttType==RIG_PTT_SERIAL_RTS || catParams.pttType==RIG_PTT_SERIAL_DTR))
@@ -244,7 +249,13 @@ bool rigControl::init()
           (bridgePtt!=0);
   canGetPTT=(my_rig->caps->get_ptt != NULL);
   double fr;
-  getFrequency(fr);
+  if(canGetFreq && !getFrequency(fr))
+    {
+      // The port opened but the radio says nothing. The connection stays (keying may still work), and initError says so:
+      // the Restart CAT button turns red and the start-up screen shows it.
+      initError="CAT Error: the radio does not answer. Check the model, port, baud rate and handshake.";
+      addToLog(initError,LOGALL);
+    }
   return true;
 }
 

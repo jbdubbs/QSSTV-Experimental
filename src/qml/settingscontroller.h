@@ -97,7 +97,7 @@ class SettingsController : public QObject
   Q_PROPERTY(int parity READ parity WRITE setParity NOTIFY radioChanged)                   //!< 0 none, 1 odd, 2 even
   Q_PROPERTY(int stopBits READ stopBits WRITE setStopBits NOTIFY radioChanged)             //!< 1 or 2
   Q_PROPERTY(int dataBits READ dataBits WRITE setDataBits NOTIFY radioChanged)             //!< 7 or 8
-  Q_PROPERTY(int handshake READ handshake WRITE setHandshake NOTIFY radioChanged)          //!< 0 none, 1 hardware, 2 XOn/XOff
+  Q_PROPERTY(int handshake READ handshake WRITE setHandshake NOTIFY radioChanged)          //!< 0 the radio's default, 1 none, 2 hardware, 3 XOn/XOff
   Q_PROPERTY(bool pttInverted READ pttInverted WRITE setPttInverted NOTIFY radioChanged)   //!< the RTS or DTR line keys the radio when it is low (no radio control chosen)
   Q_PROPERTY(bool pttInvertible READ pttInvertible NOTIFY radioChanged)                    //!< the key line is one the adapter drives itself, so it can be turned over
 

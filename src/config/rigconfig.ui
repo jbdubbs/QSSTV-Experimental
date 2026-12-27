@@ -702,6 +702,14 @@
               <verstretch>0</verstretch>
              </sizepolicy>
             </property>
+            <property name="toolTip">
+             <string>Default: what Hamlib uses for this radio</string>
+            </property>
+            <item>
+             <property name="text">
+              <string>Default</string>
+             </property>
+            </item>
             <item>
              <property name="text">
               <string>None</string>
