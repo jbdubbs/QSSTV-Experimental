@@ -255,7 +255,7 @@ void FrequencyController::poll()
                 break;
               }
         }
-      else chip=tr("Radio: no answer");
+      else chip=rigControllerPtr->connecting() ? tr("Radio: connecting…") : tr("Radio: no answer");
     }
   if(chip!=m_chip)
     {

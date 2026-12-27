@@ -4,6 +4,7 @@
 // shows the port settings each Handshake choice gives, and that a radio which stays silent is reported (issue #250).
 //   app
 // Built and run by tests/catrestart/app.sh against an existing build-cmake tree (it links the application's object files).
+#include <QtTest>
 #include <QtWidgets>
 #include <cstdio>
 #include <cstdlib>
@@ -70,6 +71,18 @@ private:
   std::atomic<bool> stop{false};
 };
 
+// init() and disable() only queue the work for the CAT thread: wait for it
+static bool start(rigControl *rc)
+{
+  rc->init();
+  return QTest::qWaitFor([&] { return !rc->connecting(); }, 60000) && rc->enabled();
+}
+static void stop(rigControl *rc)
+{
+  rc->disable();
+  QTest::qWaitFor([&] { return rc->idle(); }, 60000);
+}
+
 static QString entryFor(rigControl &rc, const QString &mfg, const QString &model)
 {
   QComboBox cb;
@@ -103,7 +116,7 @@ int main(int argc, char **argv)
 
   cp->radioModel = dummy;
   cp->serialPort = pty;
-  check(rc->init() && rc->enabled(), "the dummy rig starts");
+  check(start(rc), "the dummy rig starts");
   double f = 0;
   check(rc->getFrequency(f), "and answers");
   printf("\n== a radio that does not answer: nothing is left open\n");
@@ -117,24 +130,25 @@ int main(int argc, char **argv)
       grantpt(m); unlockpt(m);
       ptys << QString::fromLocal8Bit(ptsname(m));
     }
+  QTest::qWaitFor([&] { return rc->idle(); }, 60000);
   const int before = openFds();
   for (int i = 0; i < 3; i++)
     {
       cp->serialPort = ptys.at(i);
-      const bool ok = rc->init();
+      const bool ok = start(rc);
       printf("  (try %d: %s %s)\n", i + 1, ok ? "opened" : "failed", qPrintable(rc->initError));
     }
   const int after = openFds();
   check(after <= before, QString("no descriptor is left behind (%1 before, %2 after)").arg(before).arg(after));
   cp->radioModel = dummy;
-  check(rc->init() && rc->enabled(), "the dummy rig works again afterwards");
+  check(start(rc), "the dummy rig works again afterwards");
 
   printf("\n== a radio that is not in the list (Hamlib itself would end the program)\n");
   cp->radioModel = "99999 Nobody,Nothing";
-  check(!rc->init(), "an unknown model fails");
+  check(!start(rc), "an unknown model fails");
   check(!rc->enabled() && !rc->initError.isEmpty(), "CAT is off and the reason is kept");
   cp->radioModel = dummy;
-  check(rc->init() && rc->enabled(), "the corrected start (dummy rig) works at once");
+  check(start(rc), "the corrected start (dummy rig) works at once");
   check(rc->initError.isEmpty(), "the old reason is gone");
 
 
@@ -150,45 +164,45 @@ int main(int argc, char **argv)
       fakeYaesu radio(true);
       cp->serialPort = radio.path;
       cp->handshake = c.choice;
-      const bool ok = rc->init();
+      const bool ok = start(rc);
       const termios t = radio.port();
       check(ok && rc->initError.isEmpty(), QString("%1: the radio answers, nothing is reported").arg(c.choice));
       check(bool(t.c_cflag & CRTSCTS) == c.rtscts && bool(t.c_iflag & (IXON | IXOFF)) == c.xonxoff,
             QString("%1: RTS/CTS %2, XON/XOFF %3").arg(c.choice, (t.c_cflag & CRTSCTS) ? "on" : "off", (t.c_iflag & (IXON | IXOFF)) ? "on" : "off"));
-      rc->disable();
+      stop(rc);
     }
   {
     fakeYaesu radio(true);
     cp->serialPort = radio.path;
     cp->handshake = "Default";
     cp->pttType = RIG_PTT_SERIAL_RTS;
-    rc->init();
+    start(rc);
     // a pseudo terminal has no RTS line to key, so the start may fail there; Hamlib's account of the port setup is in the reason then
     const bool noHandshake = rc->enabled() ? !(radio.port().c_cflag & CRTSCTS) : rc->initError.contains("Handshake=None");
     check(noHandshake, "Default with PTT by RTS: the line is left for PTT, not for handshake");
-    rc->disable();
+    stop(rc);
     cp->pttType = RIG_PTT_NONE;
   }
   {
     fakeYaesu radio(false);
     cp->serialPort = radio.path;
-    const bool ok = rc->init();
+    const bool ok = start(rc);
     check(ok && rc->enabled(), "a silent radio: the connection stays (keying may still work)");
     check(rc->initError.contains("does not answer"), "and it is reported: " + rc->initError);
     double fr = 0;
     check(!rc->getFrequency(fr), "no frequency is shown");
-    rc->disable();
+    stop(rc);
   }
   {
     fakeYaesu radio(true);
     cp->serialPort = radio.path;
-    check(rc->init() && rc->initError.isEmpty(), "the radio answers again: the report is gone");
-    rc->disable();
+    check(start(rc) && rc->initError.isEmpty(), "the radio answers again: the report is gone");
+    stop(rc);
   }
   cp->radioModel = dummy;
   cp->serialPort = pty;
   cp->handshake = "None";
-  rc->init();
+  start(rc);
 
   printf("\n== switching CAT off, and quitting\n");
   rc->disable();
@@ -201,7 +215,7 @@ int main(int argc, char **argv)
   rc = new rigControl(0);
   rc->params()->enableCAT = true;
   rc->params()->radioModel = "99999 Nobody,Nothing";
-  rc->init();
+  start(rc);
   delete rc;
   check(true, "the destructor after a failed start survives");
 

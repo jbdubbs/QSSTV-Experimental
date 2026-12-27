@@ -68,6 +68,7 @@ rigConfig::~rigConfig()
 void rigConfig::attachRigController(rigControl *rigCtrl)
 {
   rigController=rigCtrl;
+  connect(rigController,&rigControl::connectionFinished,this,&rigConfig::slotConnected);
 }
 
 void rigConfig::readSettings()
@@ -367,25 +368,35 @@ void rigConfig::applyXmlRpc()
 void rigConfig::slotRestart()
 {
   getParams();
+  ui->restartPushButton->setStyleSheet(QString());
+  ui->restartPushButton->setToolTip(QString());
   if(ui->enableCATCheckBox->isChecked())
     {
-      if(rigController->init() && rigController->initError.isEmpty())
-        {
-          ui->restartPushButton->setStyleSheet("background-color: green");
-          ui->restartPushButton->setToolTip(QString());
-        }
-      else
-        {
-          ui->restartPushButton->setStyleSheet("background-color: red");
-          ui->restartPushButton->setToolTip(rigController->initError);   // the reason, without a look into the log
-        }
+      // the radio may take a while to answer: the button says so until slotConnected()
+      if(restartText.isEmpty()) restartText=ui->restartPushButton->text();
+      restartPending=true;
+      ui->restartPushButton->setText(tr("Connecting…"));
+      ui->restartPushButton->setEnabled(false);
+      rigController->init();
     }
   else
     {
       rigController->disable();
-      ui->restartPushButton->setStyleSheet(QString());
-      ui->restartPushButton->setToolTip(QString());
     }
+}
+
+void rigConfig::slotConnected()
+{
+  if(!restartPending) return;
+  restartPending=false;
+  ui->restartPushButton->setText(restartText);
+  ui->restartPushButton->setEnabled(true);
+  if(!rigController->initError.isEmpty())
+    {
+      ui->restartPushButton->setStyleSheet("background-color: red");
+      ui->restartPushButton->setToolTip(rigController->initError);   // the reason, without a look into the log
+    }
+  else if(rigController->enabled()) ui->restartPushButton->setStyleSheet("background-color: green");
 }
 
 

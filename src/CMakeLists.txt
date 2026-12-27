@@ -282,6 +282,7 @@ set(QSSTV_SOURCES
     mainwidgets/rxwidget.cpp
     mainwidgets/txfunctions.cpp
     mainwidgets/txwidget.cpp
+    rig/catqueue.cpp
     rig/rigcontrol.cpp
     rig/seriallines.cpp
     rig/cm108lines.cpp

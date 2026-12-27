@@ -32,9 +32,12 @@
 #include "uimode.h"
 
 
-#include <QSplashScreen>
 #include <QMessageBox>
 #include <QApplication>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
 #ifdef Q_OS_ANDROID
 #include "androidusb.h"
 #include "usbportname.h"
@@ -50,6 +53,246 @@ QList<const rig_caps *> capsList;
 bool radiolistLoaded=false;
 
 
+static const char *notAnswering="CAT Error: the radio does not answer. Check the model, port, baud rate and handshake.";
+
+// what a connection attempt found, carried from the CAT thread to the GUI thread
+struct catResult
+{
+  bool open=false;
+  QString error;
+  bool canSetFreq=false,canGetFreq=false,canSetMode=false,canSetPTT=false;
+  bool frequencyOk=false;
+  double frequency=0;
+};
+
+// Hamlib repeats a command itself. It is repeated here too only while the radio refuses quickly: after a time-out, trying again
+// would multiply the time the commands behind this one wait. \a keepOn says when to go on even then.
+template<typename F,typename G> static int catTry(F call,G keepOn)
+{
+  QElapsedTimer spent;
+  spent.start();
+  int retcode=-RIG_EINVAL;
+  for(int i=0;i<RIGCMDTRIES;i++)
+    {
+      retcode=call();
+      if(retcode==RIG_OK || (spent.elapsed()>1000 && !keepOn())) break;
+    }
+  return retcode;
+}
+
+template<typename F> static int catTry(F call) {return catTry(call,[]{return false;});}
+
+static void catError(int errorCode,const QString &command)
+{
+  if(!dispatcherPtr) return;
+  displayMBoxEvent *stmb=new displayMBoxEvent("Cat interface",QString("Error in connection: %1\n%2").arg(QString(rigerror(errorCode)),command));
+  QApplication::postEvent( dispatcherPtr, stmb );
+}
+
+// The Hamlib handle and what goes with it. All of it belongs to the CAT thread, except what is marked.
+struct catRadio
+{
+  RIG *rig=nullptr;
+  QString usbKey;        // Android: the USB adapter whose CAT bridge Hamlib is talking through (usbportname.h), or empty
+  int bridgePtt=0;       // Android: RTS or DTR of that adapter keys the radio (Hamlib has no serial port to set them on): 0 none, 1 RTS, 2 DTR
+  int modelNumber=0;
+  bool canSetPTT=false;
+  QString error;         // why the last connection attempt failed
+  std::atomic<int> wanted{0};            // any thread: the generation of the connection asked for last
+  std::atomic<bool> maybeKeyed{false};   // any thread: keyed, or asked to and not released since
+  std::atomic<bool> offLost{false};      // any thread: a PTT off got no answer and is still owed to the radio
+  std::mutex ownerMutex;
+  rigControl *owner=nullptr;             // under ownerMutex: where answers go; none once it is shutting down
+
+  ~catRadio() {close();}
+
+  // \a f runs on the GUI thread, unless the rigControl is gone by then
+  void answer(std::function<void(rigControl *)> f)
+  {
+    std::lock_guard<std::mutex> lock(ownerMutex);
+    if(rigControl *o=owner) QMetaObject::invokeMethod(o,[o,f]{f(o);},Qt::QueuedConnection);
+  }
+
+  // Lets go of the Hamlib handle (and, on Android, of the USB adapter behind it): a handle that is neither closed nor cleaned up
+  // keeps the serial port, so after a failed start (wrong model, wrong port) a corrected one found the port busy (#211).
+  void close()
+  {
+    if(rig)
+      {
+        rig_close(rig); /* close port; harmless when rig_open() did not succeed */
+        rig_cleanup(rig); /* if you care about memory */
+        rig=nullptr;
+      }
+#ifdef Q_OS_ANDROID
+    if(!usbKey.isEmpty()) androidUsbClose(usbKey);   // the CAT bridge and the adapter
+    usbKey.clear();
+    bridgePtt=0;
+#endif
+    canSetPTT=false;
+  }
+
+  catResult failed(const QString &why)
+  {
+    close();
+    error=why;
+    addToLog(why,LOGALL);
+    catResult result;
+    result.error=why;
+    return result;
+  }
+
+  catResult open(const scatParams &cp);
+  bool key(bool on,QString &why);
+};
+
+catResult catRadio::open(const scatParams &cp)
+{
+  close();
+  error.clear();
+  modelNumber=cp.radioModelNumber;
+  rig=rig_init(cp.radioModelNumber);
+  if(!rig) return failed(QString("Error in connection using radio model %1").arg(cp.radioModel));
+
+  hamlib_port_t *rigport = (hamlib_port_t *)rig_data_pointer(rig, RIG_PTRX_RIGPORT);
+  hamlib_port_t *pttport = (hamlib_port_t *)rig_data_pointer(rig, RIG_PTRX_PTTPORT);
+
+  if(QString(rig->caps->mfg_name)=="Icom")
+    {
+      if(!cp.civAddress.isEmpty())
+        {
+          rig_set_conf(rig, rig_token_lookup(rig, "civaddr"), cp.civAddress.toLatin1());
+        }
+    }
+  // "Default" keeps what rig_init() took from the radio's capabilities (hardware handshake for many Yaesu radios; on Windows
+  // "None" switches the RTS line off, and such a radio then never answers). The other choices replace it.
+  if(cp.handshake=="None") rigport->parm.serial.handshake = RIG_HANDSHAKE_NONE;
+  else if(cp.handshake=="Hardware") rigport->parm.serial.handshake = RIG_HANDSHAKE_HARDWARE;
+  else if(cp.handshake=="XOn/XOff") rigport->parm.serial.handshake = RIG_HANDSHAKE_XONXOFF;
+  // PTT by RTS on this port needs the line that hardware handshake would take
+  else if(cp.pttType==RIG_PTT_SERIAL_RTS && rigport->parm.serial.handshake==RIG_HANDSHAKE_HARDWARE)
+    rigport->parm.serial.handshake = RIG_HANDSHAKE_NONE;
+  QString catPath=cp.serialPort;
+#ifdef Q_OS_ANDROID
+  if(isUsbPortName(catPath))
+    {
+      // a USB adapter has no device node: Hamlib is given a TCP port that is the adapter (it takes "host:port" for a serial radio).
+      // The system's permission for it was asked for by rigControl::init().
+      QString why;
+      const int parity=(cp.parity=="Even") ? 2 : (cp.parity=="Odd") ? 1 : 0;
+      const int flow=(rigport->parm.serial.handshake==RIG_HANDSHAKE_HARDWARE) ? 1 : (rigport->parm.serial.handshake==RIG_HANDSHAKE_XONXOFF) ? 2 : 0;
+      const int tcp=androidUsbStartBridge(catPath,cp.baudrate,cp.databits,cp.stopbits>=2 ? 2 : 1,parity,flow,why);
+      if(tcp<=0) return failed(QString("CAT Error: the USB adapter %1 cannot be used (%2)").arg(catPath,why));
+      usbKey=catPath;
+      catPath=QString("127.0.0.1:%1").arg(tcp);
+    }
+#endif
+  if(!catPath.isEmpty())
+    {
+      strncpy(rigport->pathname,(const char *)catPath.toLatin1().data(),HAMLIB_FILPATHLEN-1);
+    }
+  rigport->parm.serial.rate = cp.baudrate;
+  rigport->parm.serial.data_bits=cp.databits;
+  rigport->parm.serial.stop_bits=cp.stopbits;
+  if(cp.parity=="Even") rigport->parm.serial.parity= RIG_PARITY_EVEN;
+  else if (cp.parity=="Odd") rigport->parm.serial.parity = RIG_PARITY_ODD;
+  else  rigport->parm.serial.parity = RIG_PARITY_NONE;
+  pttport->type.ptt = cp.pttType;
+#ifdef Q_OS_ANDROID
+  if(!usbKey.isEmpty() && (cp.pttType==RIG_PTT_SERIAL_RTS || cp.pttType==RIG_PTT_SERIAL_DTR))
+    {
+      // the lines of the adapter are set by us (Hamlib's are those of a serial port, and the port it has is a TCP one)
+      bridgePtt=(cp.pttType==RIG_PTT_SERIAL_RTS) ? 1 : 2;
+      pttport->type.ptt=RIG_PTT_NONE;
+      androidUsbSetLines(usbKey,bridgePtt==1 ? 0 : -1,bridgePtt==2 ? 0 : -1);   // off until the first transmission
+    }
+#endif
+
+  addToLog(QString("rigcontrol:init rigport.pathname: %1").arg(rigport->pathname),LOGRIGCTRL);
+  const int retcode = rig_open(rig);
+  if (retcode != RIG_OK ) return failed(QString("CAT Error: %1").arg(QString(rigerror(retcode))));
+  addToLog("rigcontroller successfully opened",LOGRIGCTRL);
+
+  catResult result;
+  result.open=true;
+  result.canSetFreq=(rig->caps->set_freq != NULL);
+  result.canGetFreq=(rig->caps->get_freq != NULL);
+  result.canSetMode=(rig->caps->set_mode != NULL);
+  // with PTT type None there is nothing to send: Hamlib answers every PTT command with "not available"
+  result.canSetPTT=canSetPTT=(bridgePtt!=0) || (pttport->type.ptt != RIG_PTT_NONE &&
+          (rig->caps->set_ptt != NULL || pttport->type.ptt == RIG_PTT_SERIAL_DTR || pttport->type.ptt == RIG_PTT_SERIAL_RTS));
+  // test if we can contact the transceiver
+  if(result.canGetFreq)
+    {
+      freq_t f=0;
+      result.frequencyOk=catTry([&]{return rig_get_freq(rig,RIG_VFO_CURR,&f);})==RIG_OK;
+      result.frequency=f;
+      // The port opened but the radio says nothing. The connection stays (keying may still work), and initError says so:
+      // the Restart CAT button turns red.
+      if(!result.frequencyOk)
+        {
+          result.error=error=notAnswering;
+          addToLog(error,LOGALL);
+        }
+    }
+  return result;
+}
+
+bool catRadio::key(bool on,QString &why)
+{
+  if(on) maybeKeyed=true;
+  if(!rig)
+    {
+      if(!on && maybeKeyed) offLost=true;
+      why="The radio is not connected (CAT)";
+      if(!error.isEmpty()) why+=": "+error;
+      why+=".";
+      return false;
+    }
+  if(!canSetPTT)
+    {
+      why="The chosen radio has no PTT command for the chosen PTT type.";
+      return false;
+    }
+#ifdef Q_OS_ANDROID
+  if(bridgePtt!=0)
+    {
+      if(androidUsbSetLines(usbKey,bridgePtt==1 ? (on ? 1 : 0) : -1,bridgePtt==2 ? (on ? 1 : 0) : -1))
+        {
+          if(!on) maybeKeyed=false;
+          return true;
+        }
+      why="The USB adapter did not accept the PTT line (RTS or DTR).";
+      return false;
+    }
+#endif
+  /* Hamlib will fall back to RIG_PTT_ON if RIG_PTT_ON_DATA is not available in current hamlib configuration */
+  const ptt_t ptt=on ? RIG_PTT_ON_DATA : RIG_PTT_OFF;
+  // PTT off is tried to the end, a radio left keyed is worse than a wait (nothing but the commands behind it waits)
+  const int retcode=catTry([&]{return rig_set_ptt(rig,RIG_VFO_CURR,ptt);},[on]{return !on;});
+  if(retcode==RIG_OK)
+    {
+      if(!on) {maybeKeyed=false; offLost=false;}
+      return true;
+    }
+  // A refusal is an answer, and asking again changes nothing. Anything else: the command may or may not have reached the radio.
+  const bool silent=(retcode!=-RIG_ENAVAIL && retcode!=-RIG_ENIMPL && retcode!=-RIG_ERJCTED && retcode!=-RIG_EINVAL);
+  if(on) maybeKeyed=silent;
+  else offLost=silent;
+  why=QString("The radio did not accept the PTT command (%1).").arg(QString(rigerror(retcode)));
+  if(!on) catError(retcode,"setPTT");   // keying down is reported by activatePTT() in a box that stays
+  return false;
+}
+
+// what a PTT on waits for
+struct pttAnswer
+{
+  std::mutex mutex;
+  std::condition_variable there;
+  bool done=false;
+  bool ok=false;
+  QString error;
+};
+
 
 
 int collect(const rig_caps *caps,rig_ptr_t)
@@ -58,10 +301,10 @@ int collect(const rig_caps *caps,rig_ptr_t)
   return 1;
 }
 
-rigControl::rigControl(int radioIndex)
+rigControl::rigControl(int radioIndex):radio(std::make_shared<catRadio>())
 {
   rigControlEnabled=false;
-  my_rig=nullptr;   // set by init(); the destructor must not touch an unopened handle
+  radio->owner=this;
   catParams.configLabel=QString("radio%1").arg(radioIndex);
   rig_set_debug(RIG_DEBUG_NONE);
   getRadioList();
@@ -72,35 +315,28 @@ rigControl::rigControl(int radioIndex)
 
 rigControl::~rigControl()
 {
-  closeRig();
+  shutdown();
   releaseSerialPTT();
   releaseCM108();
 }
 
-// Lets go of the Hamlib handle (and, on Android, of the USB adapter behind it) and forgets what the radio could do. The
-// destructor, disable() and init() all end here: a handle that is neither closed nor cleaned up keeps the serial port, so
-// after a failed start (wrong model, wrong port) a corrected one found the port busy until the program was restarted (#211).
+bool rigControl::idle() const {return queue.idle();}
+
+// Forgets what the radio could do and queues the closing of the connection. The destructor, disable() and init() all end here.
 void rigControl::closeRig()
 {
-  if(my_rig)   // never initialised when CAT is off
-    {
-      rig_close(my_rig); /* close port; harmless when rig_open() did not succeed */
-      rig_cleanup(my_rig); /* if you care about memory */
-      my_rig=nullptr;
-    }
-#ifdef Q_OS_ANDROID
-  if(!catUsbKey.isEmpty()) androidUsbClose(catUsbKey);   // the CAT bridge and the adapter
-  catUsbKey.clear();
-  bridgePtt=0;
-#endif
+  radio->wanted=++generation;
+  connectPending=false;
   rigControlEnabled=false;
+  frequencyValid=frequencyAsked=frequencyFailed=false;
   releaseCM108();   // the next transmission opens it again, with whatever the settings say by then
-  canSetFreq=canGetFreq=canSetMode=canGetMode=canSetPTT=canGetPTT=false;
+  canSetFreq=canGetFreq=canSetMode=canSetPTT=false;
+  queue.post(catQueue::ORDINARY,[radio=radio]{radio->close();});
 }
 
-bool rigControl::init()
+void rigControl::init()
 {
-  int retcode;
+  if(shutDown) return;
   closeRig();       // a restart begins from nothing, whatever the last start left behind
   initError.clear();
 #ifdef Q_OS_ANDROID
@@ -133,7 +369,11 @@ bool rigControl::init()
       if(!openCM108(why)) addToLog(QString("CM108 PTT: %1").arg(why),LOGALL);
     }
 #endif
-  if(!catParams.enableCAT) return false;
+  if(!catParams.enableCAT)
+    {
+      emit connectionFinished();
+      return;
+    }
 
   const int modelIndex=getRadioModelIndex();
   if(modelIndex<0)
@@ -142,215 +382,154 @@ bool rigControl::init()
       // time, and it ends the program ("Hash collision!!! Fatal error!!")
       initError=QString("Error in connection using radio model %1: the radio is not in the list").arg(catParams.radioModel);
       addToLog(initError,LOGALL);
-      return false;
+      emit connectionFinished();
+      return;
     }
   catParams.radioModelNumber=getModelNumber(modelIndex);
-  my_rig = rig_init(catParams.radioModelNumber);
-  if(!my_rig)
-    {
-      addToLog(QString("Error in connection using radio model %1").arg(catParams.radioModel),LOGALL);
-      initError=QString("Error in connection using radio model %1").arg(catParams.radioModel);
-      closeRig();
-      return false;
-    }
-
-  hamlib_port_t *rigport = (hamlib_port_t *)rig_data_pointer(my_rig, RIG_PTRX_RIGPORT);
-  hamlib_port_t *pttport = (hamlib_port_t *)rig_data_pointer(my_rig, RIG_PTRX_PTTPORT);
-
-  if(QString(my_rig->caps->mfg_name)=="Icom")
-    {
-      if(!catParams.civAddress.isEmpty())
-        {
-          rig_set_conf(my_rig, rig_token_lookup(my_rig, "civaddr"), catParams.civAddress.toLatin1());
-        }
-    }
-  // "Default" keeps what rig_init() took from the radio's capabilities (hardware handshake for many Yaesu radios; on Windows
-  // "None" switches the RTS line off, and such a radio then never answers). The other choices replace it.
-  if(catParams.handshake=="None") rigport->parm.serial.handshake = RIG_HANDSHAKE_NONE;
-  else if(catParams.handshake=="Hardware") rigport->parm.serial.handshake = RIG_HANDSHAKE_HARDWARE;
-  else if(catParams.handshake=="XOn/XOff") rigport->parm.serial.handshake = RIG_HANDSHAKE_XONXOFF;
-  // PTT by RTS on this port needs the line that hardware handshake would take
-  else if(catParams.pttType==RIG_PTT_SERIAL_RTS && rigport->parm.serial.handshake==RIG_HANDSHAKE_HARDWARE)
-    rigport->parm.serial.handshake = RIG_HANDSHAKE_NONE;
-  QString catPath=catParams.serialPort;
+  const int gen=generation;
+  connectPending=true;
 #ifdef Q_OS_ANDROID
-  catUsbKey.clear();
-  bridgePtt=0;
-  if(isUsbPortName(catPath))
+  if(isUsbPortName(catParams.serialPort))
     {
-      // a USB adapter has no device node: Hamlib is given a TCP port that is the adapter (it takes "host:port" for a serial radio)
+      // the system's question has to be asked from here, the thread that has the window
       QString why;
-      int tcp=0;
-      if(androidUsbAllow(catPath,30,why))
+      const bool allowed=androidUsbAllow(catParams.serialPort,30,why);
+      if(gen!=generation) return;   // started again, or switched off, while the question was up
+      if(!allowed)
         {
-          const int parity=(catParams.parity=="Even") ? 2 : (catParams.parity=="Odd") ? 1 : 0;
-          const int flow=(rigport->parm.serial.handshake==RIG_HANDSHAKE_HARDWARE) ? 1 : (rigport->parm.serial.handshake==RIG_HANDSHAKE_XONXOFF) ? 2 : 0;
-          tcp=androidUsbStartBridge(catPath,catParams.baudrate,catParams.databits,catParams.stopbits>=2 ? 2 : 1,parity,flow,why);
-        }
-      if(tcp<=0)
-        {
-          initError=QString("CAT Error: the USB adapter %1 cannot be used (%2)").arg(catPath,why);
+          connectPending=false;
+          initError=QString("CAT Error: the USB adapter %1 cannot be used (%2)").arg(catParams.serialPort,why);
           addToLog(initError,LOGALL);
-          closeRig();
-          return false;
+          emit connectionFinished();
+          return;
         }
-      catUsbKey=catPath;
-      catPath=QString("127.0.0.1:%1").arg(tcp);
     }
 #endif
-  if(!catPath.isEmpty())
+  queue.post(catQueue::ORDINARY,[radio=radio,cp=catParams,gen]
     {
-      strncpy(rigport->pathname,(const char *)catPath.toLatin1().data(),HAMLIB_FILPATHLEN-1);
-    }
-  rigport->parm.serial.rate = catParams.baudrate;
-  rigport->parm.serial.data_bits=catParams.databits;
-  rigport->parm.serial.stop_bits=catParams.stopbits;
-  if(catParams.parity=="Even") rigport->parm.serial.parity= RIG_PARITY_EVEN;
-  else if (catParams.parity=="Odd") rigport->parm.serial.parity = RIG_PARITY_ODD;
-  else  rigport->parm.serial.parity = RIG_PARITY_NONE;
-  pttport->type.ptt = catParams.pttType;
-#ifdef Q_OS_ANDROID
-  if(!catUsbKey.isEmpty() && (catParams.pttType==RIG_PTT_SERIAL_RTS || catParams.pttType==RIG_PTT_SERIAL_DTR))
-    {
-      // the lines of the adapter are set by us (Hamlib's are those of a serial port, and the port it has is a TCP one)
-      bridgePtt=(catParams.pttType==RIG_PTT_SERIAL_RTS) ? 1 : 2;
-      pttport->type.ptt=RIG_PTT_NONE;
-      androidUsbSetLines(catUsbKey,bridgePtt==1 ? 0 : -1,bridgePtt==2 ? 0 : -1);   // off until the first transmission
-    }
-#endif
-
-  addToLog(QString("rigcontrol:init rigport.pathname: %1").arg(rigport->pathname),LOGRIGCTRL);
-  retcode = rig_open(my_rig);
-
-  if (retcode != RIG_OK )
-    {
-      addToLog(QString("CAT Error: %1").arg(QString(rigerror(retcode))),LOGALL);
-      initError=QString("CAT Error: %1").arg(QString(rigerror(retcode)));
-      closeRig();
-      return false;
-    }
-  addToLog("rigcontroller successfully opened",LOGRIGCTRL);
-  rigControlEnabled=true;
-
-
-
-  // int verbose=0;
-  // rig_set_debug(verbose<2 ? RIG_DEBUG_NONE: (rig_debug_level_e)verbose);
-  // rig_debug(RIG_DEBUG_VERBOSE, "rigctl, %s\n", hamlib_version);
-  // test if we can contact the transceiver
-
-  canSetFreq=(my_rig->caps->set_freq != NULL);
-  canGetFreq=(my_rig->caps->get_freq != NULL);
-  canSetMode=(my_rig->caps->set_mode != NULL);
-  canGetMode=(my_rig->caps->get_mode != NULL);
-  canSetPTT=(my_rig->caps->set_ptt != NULL) ||
-          (pttport->type.ptt == RIG_PTT_SERIAL_DTR) ||
-          (pttport->type.ptt == RIG_PTT_SERIAL_RTS) ||
-          (bridgePtt!=0);
-  canGetPTT=(my_rig->caps->get_ptt != NULL);
-  double fr;
-  if(canGetFreq && !getFrequency(fr))
-    {
-      // The port opened but the radio says nothing. The connection stays (keying may still work), and initError says so:
-      // the Restart CAT button turns red and the start-up screen shows it.
-      initError="CAT Error: the radio does not answer. Check the model, port, baud rate and handshake.";
-      addToLog(initError,LOGALL);
-    }
-  return true;
+      if(gen!=radio->wanted) return;   // overtaken by another start
+      const catResult result=radio->open(cp);
+      radio->answer([gen,result](rigControl *o){o->connectDone(gen,result);});
+    });
 }
 
+void rigControl::connectDone(int gen,const catResult &result)
+{
+  if(gen!=generation) return;
+  connectPending=false;
+  initError=result.error;
+  rigControlEnabled=result.open;
+  canSetFreq=result.canSetFreq;
+  canGetFreq=result.canGetFreq;
+  canSetMode=result.canSetMode;
+  canSetPTT=result.canSetPTT;
+  frequencyValid=result.frequencyOk;
+  if(result.frequencyOk) lastFrequency=result.frequency;
+  frequencyFailed=result.open && result.canGetFreq && !result.frequencyOk;
+  if(frequencyFailed) sinceFailure.start();
+  if(result.open) releaseIfLeftKeyed();
+  else sinceFailure.start();
+  emit connectionFinished();
+}
+
+// A PTT off that got no answer is sent again as soon as the radio is heard from
+void rigControl::releaseIfLeftKeyed()
+{
+  if(pttWanted || !rigControlEnabled || !canSetPTT || !radio->offLost) return;
+  if(sinceResend.isValid() && sinceResend.elapsed()<retryMs) return;
+  sinceResend.start();
+  radio->offLost=false;
+  setPTT(false);
+}
+
+// While the radio is owed a PTT off and there is no connection to it (a Restart CAT that failed, say), one is made again every
+// retryMs: without it nothing would ever release the radio.
+void rigControl::reconnectIfLeftKeyed()
+{
+  if(rigControlEnabled || connectPending || pttWanted || !catParams.enableCAT || !radio->offLost) return;
+  if(sinceFailure.isValid() && sinceFailure.elapsed()>=retryMs) init();
+}
 
 bool rigControl::getFrequency(double &frequency)
 {
-  int retcode;
   if(catParams.enableXMLRPC)
     {
       frequency=xmlIntfPtr->getFrequency();
       return true;
     }
 
+  reconnectIfLeftKeyed();
   if(!rigControlEnabled || !canGetFreq) return false;
-  retcode = rig_get_freq(my_rig, RIG_VFO_CURR, &frequency);
-  for(int i=0;i<RIGCMDTRIES;i++)
+  // after a failure the next read waits, and while transmitting there is none: PTT off must not queue behind a read that hangs
+  if(!frequencyAsked && !(frequencyFailed && (pttWanted || sinceFailure.elapsed()<retryMs)))
     {
-      qDebug() << "getFreq";
-      retcode = rig_get_freq(my_rig, RIG_VFO_CURR, &frequency);
-      qDebug() << "got Freq";
-      if (retcode==RIG_OK)
+      frequencyAsked=true;
+      queue.post(catQueue::POLL,[radio=radio,gen=generation]
         {
-          return true;
-        }
+          freq_t f=0;
+          const bool ok=radio->rig && catTry([&]{return rig_get_freq(radio->rig,RIG_VFO_CURR,&f);})==RIG_OK;
+          radio->answer([gen,ok,f](rigControl *o){o->frequencyDone(gen,ok,f);});
+        });
     }
-  //  errorMessage(retcode,"getFrequency");
-  canGetFreq=false; // too many errors;
+  if(!frequencyValid) return false;
   frequency=lastFrequency;
-  return false;
+  return true;
+}
 
+void rigControl::frequencyDone(int gen,bool ok,double frequency)
+{
+  if(gen!=generation) return;
+  frequencyAsked=false;
+  frequencyValid=ok;
+  frequencyFailed=!ok;
+  if(ok)
+    {
+      lastFrequency=frequency;
+      if(initError==notAnswering) initError.clear();
+      releaseIfLeftKeyed();
+    }
+  else sinceFailure.start();
 }
 
 bool rigControl::setFrequency(double frequency)
 {
-  int retcode=-1;
   if(catParams.enableXMLRPC)
     {
       xmlIntfPtr->setFrequency(frequency);
       return true;
     }
   if(!rigControlEnabled || !canSetFreq) return false;
-  //        retcode = rig_set_vfo(my_rig, RIG_VFO_CURR);
-  //        if (retcode != RIG_OK ) {errorMessage(retcode,"setVFO"); return false; }
-
-  for(int i=0;i<RIGCMDTRIES;i++)
+  lastFrequency=frequency;   // shown at once; the next read says what the radio did
+  frequencyValid=true;
+  queue.post(catQueue::ORDINARY,[radio=radio,frequency]
     {
-      retcode = rig_set_freq(my_rig, RIG_VFO_CURR, frequency);
-      if (retcode==RIG_OK)
-        {
-          return true;
-        }
-    }
-  errorMessage(retcode,"setFrequency");
-  canSetFreq=false; // too many errors;
-  return false;
+      if(!radio->rig) return;
+      const int retcode=catTry([&]{return rig_set_freq(radio->rig,RIG_VFO_CURR,frequency);});
+      if(retcode!=RIG_OK) catError(retcode,"setFrequency");
+    });
+  return true;
 }
 
 void rigControl::disable()
 {
+  const bool waiting=connectPending;
   closeRig();
+  if(waiting) emit connectionFinished();
 }
 
-bool rigControl::getMode(QString &mode)
+void rigControl::shutdown()
 {
-  if(catParams.enableXMLRPC)
-    {
-      mode =xmlIntfPtr->getMode();
-      return true;
-    }
-
-  rmode_t rmode;
-  pbwidth_t width;
-  int retcode;
-  if(!rigControlEnabled || !canGetMode) return false;
-
-  for(int i=0;i<RIGCMDTRIES;i++)
-    {
-      retcode = rig_get_mode(my_rig, RIG_VFO_CURR, &rmode, &width);
-      if (retcode==RIG_OK)
-        {
-          mode=QString(rig_strrmode(rmode));
-          return true;
-        }
-    }
-  canGetMode=false; // too many errors
-  errorMessage(retcode,"getMode");
-  return false;
-
-
+  if(shutDown) return;
+  closeRig();
+  shutDown=true;
+  if(!queue.stop(radio->maybeKeyed ? 10000 : 3000)) addToLog("CAT: the radio did not answer in time; not waiting for it",LOGALL);
+  std::lock_guard<std::mutex> lock(radio->ownerMutex);
+  radio->owner=nullptr;
 }
 
 bool rigControl::setMode(QString mode,QString passBand)
 {
   QString orgMode;
-  int pb;
   int i;
   int pos=-1;
   if(catParams.enableXMLRPC)
@@ -369,77 +548,56 @@ bool rigControl::setMode(QString mode,QString passBand)
       return true;
     }
 
-  rmode_t rmode=rig_parse_mode(mode.toLatin1().data());
-  if(passBand=="Narrow")
-    {
-      pb=rig_passband_narrow(my_rig,rmode);
-    }
-  else if(passBand=="Wide")
-    {
-      pb=rig_passband_wide(my_rig,rmode);
-    }
-  else
-    {
-      pb=rig_passband_normal(my_rig,rmode);
-    }
-  int retcode;
   if(!rigControlEnabled || !canSetMode) return false;
-
-  for(int i=0;i<RIGCMDTRIES;i++)
+  queue.post(catQueue::ORDINARY,[radio=radio,mode,passBand]
     {
-      retcode = rig_set_mode(my_rig, RIG_VFO_CURR, rmode, pb);
-      if (retcode==RIG_OK)
-        {
-          mode=QString(rig_strrmode(rmode));
-          return true;
-        }
-    }
-  canSetMode=false; // too many errors
-  errorMessage(retcode,"setMode");
-  return false;
+      if(!radio->rig) return;
+      const rmode_t rmode=rig_parse_mode(mode.toLatin1().data());
+      pbwidth_t pb;
+      if(passBand=="Narrow") pb=rig_passband_narrow(radio->rig,rmode);
+      else if(passBand=="Wide") pb=rig_passband_wide(radio->rig,rmode);
+      else pb=rig_passband_normal(radio->rig,rmode);
+      const int retcode=catTry([&]{return rig_set_mode(radio->rig,RIG_VFO_CURR,rmode,pb);});
+      if(retcode!=RIG_OK) catError(retcode,"setMode");
+    });
+  return true;
 }
 
 
+// PTT off is queued and not waited for. PTT on waits, up to pttWaitMs, so that the sound does not start before the radio
+// transmits; a radio that answers later is still keyed, and released by the PTT off behind it.
 bool rigControl::setPTT(bool on)
 {
-  int retcode;
-  ptt_t ptt;
-  /* Hamlib will fall back to RIG_PTT_ON if RIG_PTT_ON_DATA is not available in current hamlib configuration */
-  if(on) ptt=RIG_PTT_ON_DATA; else ptt=RIG_PTT_OFF;
   pttError.clear();
-  if(!rigControlEnabled || !canSetPTT) return false;
-#ifdef Q_OS_ANDROID
-  if(bridgePtt!=0)
+  pttWanted=on;
+  if(!connectPending && (!rigControlEnabled || !canSetPTT)) return false;
+  std::shared_ptr<pttAnswer> answer=std::make_shared<pttAnswer>();
+  queue.post(on ? catQueue::PTT_ON : catQueue::PTT_OFF,[radio=radio,answer,on]
     {
-      if(androidUsbSetLines(catUsbKey,bridgePtt==1 ? (on ? 1 : 0) : -1,bridgePtt==2 ? (on ? 1 : 0) : -1)) return true;
-      pttError="The USB adapter did not accept the PTT line (RTS or DTR).";
+      QString why;
+      const bool ok=radio->key(on,why);
+      {
+        std::lock_guard<std::mutex> lock(answer->mutex);
+        answer->done=true;
+        answer->ok=ok;
+        answer->error=why;
+      }
+      answer->there.notify_all();
+      // keyed after the wait was over: the light in the status bar still has to come on
+      if(on && ok) radio->answer([](rigControl *o){if(o->pttWanted && mainWindowPtr) mainWindowPtr->setPTT(true);});
+    });
+  if(!on) return true;
+  std::unique_lock<std::mutex> lock(answer->mutex);
+  if(!answer->there.wait_for(lock,std::chrono::milliseconds(pttWaitMs),[&]{return answer->done;}))
+    {
+      pttError="The radio has not answered the PTT command yet; it may still key up late.";
       return false;
     }
-#endif
-
-  for(int i=0;i<RIGCMDTRIES;i++)
-    {
-      retcode = rig_set_ptt (my_rig, RIG_VFO_CURR,ptt);
-      if (retcode==RIG_OK)
-        {
-          return true;
-        }
-    }
-  pttError=QString("The radio did not accept the PTT command (%1).").arg(QString(rigerror(retcode)));
-  if(!on) errorMessage(retcode,"setPTT");   // keying down is reported by activatePTT() in a box that stays
-  return false;
+  pttError=answer->error;
+  return answer->ok;
 }
 
 
-
-void  rigControl::errorMessage(int errorCode,QString command)
-{
-  displayMBoxEvent *stmb;
-  stmb= new displayMBoxEvent("Cat interface",QString("Error in connection: %1\n%2").arg(QString(rigerror(errorCode))).arg(command));
-  QApplication::postEvent( dispatcherPtr, stmb );
-
-  //  QMessageBox::information(0,"Cat interface",QString("Error in connection: %1\n%2").arg(QString(rigerror(errorCode))).arg(command));
-}
 
 void rigControl::getRadioList()
 {
@@ -648,14 +806,15 @@ void rigControl::activatePTT(bool b)
     }
   else if(catParams.enableCAT && catParams.pttType!=RIG_PTT_NONE)
     {
-      // the radio is meant to key the transmitter (PTT type None leaves that to VOX)
-      if(!rigControlEnabled)
+      // the radio is meant to key the transmitter (PTT type None leaves that to VOX). While a connection is being made, the
+      // command waits for it.
+      if(!rigControlEnabled && !connectPending)
         {
           problem="The radio is not connected (CAT)";
           if(!initError.isEmpty()) problem+=": "+initError;
           problem+=".";
         }
-      else if(!canSetPTT)
+      else if(!canSetPTT && !connectPending)
         {
           problem="The chosen radio has no PTT command for the chosen PTT type.";
         }
@@ -691,44 +850,32 @@ QString rigControl::pttProblemText(const QString &problem)
                  "else keys it, VOX for one. Stop ends the transmission. %2").arg(problem,where);
 }
 
-int  rigControl::rawCommand(QByteArray ba)
+void rigControl::rawCommand(QByteArray ba)
 {
-  int i;
-  bool result;
-  char rxBuffer[100];
-
-  QString command="w ";
-  QByteArray cmdBa;
-  if(!rigControlEnabled) return 0;
-  hamlib_port_t *rigport = (hamlib_port_t *)rig_data_pointer(my_rig, RIG_PTRX_RIGPORT);
-  // check if backend via rigctld
-  if(catParams.radioModelNumber==2)
+  if(!rigControlEnabled) return;
+  queue.post(catQueue::ORDINARY,[radio=radio,ba,hex=additionalCommandHex]
     {
-      // we need to send this as a command string
-      if(additionalCommandHex)
+      if(!radio->rig) return;
+      hamlib_port_t *rigport = (hamlib_port_t *)rig_data_pointer(radio->rig, RIG_PTRX_RIGPORT);
+      char rxBuffer[100];
+      QByteArray out=ba;
+      // check if backend via rigctld: it needs this as a command string
+      if(radio->modelNumber==2)
         {
-          for(i=0;i<ba.size();i++)
+          QString command="w ";
+          if(hex)
             {
-
-              command+="\\0x";
-              command+=QString::number((unsigned char)ba.at(i),16);
+              for(int i=0;i<ba.size();i++)
+                {
+                  command+="\\0x";
+                  command+=QString::number((unsigned char)ba.at(i),16);
+                }
             }
+          else command+=ba;
+          command+="\n";
+          out=command.toLatin1();
         }
-      else
-        {
-          command+=ba;
-        }
-
-      command+="\n";
-      cmdBa=command.toLatin1();
-      result=write_block(rigport,cmdBa.constData(), cmdBa.size());
-
-    }
-  else
-    {
-      result=write_block(rigport,ba.constData(), ba.size());
-    }
-  read_block(rigport,rxBuffer,99);
-  return result;
-
+      write_block(rigport,out.constData(),out.size());
+      read_block(rigport,rxBuffer,99);
+    });
 }

@@ -38,12 +38,15 @@ public slots:
   void slotCheckPTT1();
   void slotCheckPTT2();
   void slotCheckPTT3();
+  void slotConnected();   // the connection asked for with Restart CAT is there, or is not going to be
   
 private:
 
   Ui::rigConfig *ui;
   scatParams *cp;
   rigControl *rigController;
+  bool restartPending=false;   // Restart CAT was pressed: the button waits for the answer
+  QString restartText;         // what the button says otherwise
   void checkPTT(int p,bool b);
   void fillCM108ComboBox();
 };

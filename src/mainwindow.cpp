@@ -370,12 +370,13 @@ void mainWindow::init()
   galleryWidgetPtr->init();
   txWidgetPtr->init();
   waterfallPtr->init();
+  // the radio is connected to on the CAT thread: nothing here waits for it
+  connect(rigControllerPtr,&rigControl::connectionFinished,this,[]
+    {
+      if(!rigControllerPtr->initError.isEmpty()) statusBarPtr->showMessage(rigControllerPtr->initError,30000);
+    });
   rigControllerPtr->init();
   rxWidgetPtr->init();
-  if(!rigControllerPtr->initError.isEmpty())
-    {
-      splashMessage(rigControllerPtr->initError);
-    }
   startTimer(1000);
   QTimer *lockTimer=new QTimer(this);
   connect(lockTimer,&QTimer::timeout,this,&mainWindow::updateModeLock);
@@ -935,6 +936,7 @@ void mainWindow::shutdown(bool interactive)
   txWidgetPtr->functionsPtr()->stopThread();
   if(soundIOPtr) soundIOPtr->stopSoundThread();
   if(interactive) writeSettings();
+  rigControllerPtr->shutdown();   // after idleAll(): PTT off is queued, and the radio gets a few seconds to take it
   // The GPS port is closed here, not left to the end of the process: Qt marks a serial port exclusive when it opens it and clears the
   // mark when it closes it. A port that is still open when the process ends keeps the mark, and a pseudo terminal (a fake GPS, a socat
   // pair) stays "Device or resource busy" for every program until its other end is made again. (The GPS button is not changed: it is
@@ -1219,7 +1221,7 @@ void mainWindow::timerEvent(QTimerEvent *)
     }
   else
     {
-      freqDisplay->setText("No Rig");
+      freqDisplay->setText(rigControllerPtr->connecting() ? "Connecting" : "No Rig");
     }
 #ifdef Q_OS_ANDROID
   // the foreground service that keeps the microphone working in the background runs exactly while the sound backend
