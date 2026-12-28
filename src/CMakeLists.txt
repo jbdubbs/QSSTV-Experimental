@@ -216,6 +216,7 @@ set(QSSTV_SOURCES
     editor/templateeditor.cpp
     editor/editorsetup.cpp
     utils/externaleditor.cpp
+    utils/bmpalpha.cpp
     widgets/textdisplay.cpp
     dispatch/dispatcher.cpp
     dispatch/filedecoder.cpp

@@ -16,6 +16,8 @@
 #include "templateeditor.h"
 #include "templatepresets.h"
 #include "templatevars.h"
+#include "bmpalpha.h"
+#include <QtEndian>
 
 static int passed = 0, failed = 0;
 
@@ -868,6 +870,96 @@ static void testImages()
   const tpl::Element &after = d->doc().items[0];
   check(near(after.rect.width() / after.rect.height(), 2.0, 0.01), "dragging a corner of a picture keeps its proportions");
   check(!env.v->insertImageFile("/nonexistent/picture.png"), "an unreadable picture file is refused");
+}
+
+//! A 32-bit BMP, 4 x 3, with a see-through left half. Pixel (x,y) from the top left is (10 + x, 20 + y, 30).
+static QByteArray bmp32(int headerSize, int compression, bool topDown = false, bool alphaBytes = true,
+                        quint32 red = 0x00ff0000u, quint32 green = 0x0000ff00u, quint32 blue = 0x000000ffu, quint32 alpha = 0xff000000u)
+{
+  const int w = 4, h = 3;
+  const int maskBytes = headerSize > 40 || compression == 0 ? 0 : compression == 3 ? 12 : 16;
+  const int offset = 14 + headerSize + maskBytes;
+  QByteArray b(offset + w * h * 4, '\0');
+  uchar *d = reinterpret_cast<uchar *>(b.data());
+  auto put = [d](int at, quint32 v) { qToLittleEndian<quint32>(v, d + at); };
+  d[0] = 'B';
+  d[1] = 'M';
+  put(2, b.size());
+  put(10, offset);
+  put(14, headerSize);
+  put(18, w);
+  put(22, topDown ? quint32(-h) : quint32(h));
+  d[26] = 1;
+  d[28] = 32;
+  put(30, compression);
+  if (compression != 0 || headerSize >= 108)
+    {
+      put(54, red);
+      put(58, green);
+      put(62, blue);
+      if (headerSize >= 56 || compression == 6) put(66, alpha);
+    }
+  auto at = [](quint32 mask, int v) { return quint32(v) << qCountTrailingZeroBits(mask); };
+  for (int y = 0; y < h; y++)
+    for (int x = 0; x < w; x++)
+      put(offset + 4 * ((topDown ? y : h - 1 - y) * w + x),
+          at(red, 10 + x) | at(green, 20 + y) | at(blue, 30) | (alphaBytes && x >= 2 ? at(~(red | green | blue), 255) : 0));
+  return b;
+}
+
+static void testBmpAlpha()
+{
+  printf("== transparency in 32-bit BMP pictures (#254)\n");
+  QTemporaryDir tmp;
+  const QString fn = tmp.filePath("a.bmp");
+  auto write = [&fn](const QByteArray &bytes) {
+    QFile f(fn);
+    if (f.open(QIODevice::WriteOnly)) f.write(bytes);
+  };
+  auto loads = [&](const QByteArray &bytes, int leftAlpha, const char *what) {
+    write(bytes);
+    QString err;
+    const QImage img = EditorCanvas::loadPicture(fn, &err);
+    bool ok = img.size() == QSize(4, 3);
+    for (int y = 0; ok && y < 3; y++)
+      for (int x = 0; ok && x < 4; x++)
+        {
+          const QRgb p = img.pixel(x, y);
+          ok = qAlpha(p) == (x < 2 ? leftAlpha : 255) && (qAlpha(p) == 0 || p == qRgb(10 + x, 20 + y, 30));
+        }
+    check(ok, QString("BMP: %1").arg(what));
+  };
+  loads(bmp32(40, 0), 0, "40-byte header");
+  loads(bmp32(40, 0, true), 0, "40-byte header, top-down");
+  loads(bmp32(40, 3), 0, "40-byte header with color masks");
+  loads(bmp32(40, 6), 0, "40-byte header with color and alpha masks");
+  loads(bmp32(52, 3), 0, "52-byte header");
+  loads(bmp32(56, 3), 0, "56-byte header");
+  loads(bmp32(108, 3), 0, "V4 header");
+  loads(bmp32(124, 3), 0, "V5 header");
+  loads(bmp32(124, 3, false, true, 0x000000ffu, 0x0000ff00u, 0x00ff0000u), 0, "red and blue the other way round");
+  loads(bmp32(124, 3, false, true, 0xff000000u, 0x00ff0000u, 0x0000ff00u, 0x000000ffu), 0, "alpha in the low byte");
+  loads(bmp32(40, 0, false, false), 255, "a fourth byte that is zero everywhere means no transparency");
+  loads(bmp32(124, 3, false, true, 0x00ff0000u, 0x0000ff00u, 0x000000ffu, 0), 255, "a V5 header without an alpha mask is opaque");
+
+  const QByteArray whole = bmp32(40, 0);
+  bool nullOrSized = true;
+  for (int n = 0; n < whole.size(); n++)
+    {
+      write(whole.left(n));
+      nullOrSized = nullOrSized && readBmp32(fn).isNull();
+    }
+  check(nullOrSized, "BMP: every truncated file is refused by the alpha reader");
+  QByteArray huge = whole;
+  qToLittleEndian<quint32>(0x7fffffffu, huge.data() + 18);
+  qToLittleEndian<quint32>(0x80000000u, huge.data() + 22);
+  write(huge);
+  check(readBmp32(fn).isNull(), "BMP: absurd dimensions are refused");
+  QImage opaque(4, 3, QImage::Format_RGB888);
+  opaque.fill(Qt::red);
+  opaque.save(fn);
+  QString err;
+  check(readBmp32(fn).isNull() && EditorCanvas::loadPicture(fn, &err).pixelColor(0, 0) == QColor(Qt::red), "BMP: a 24-bit file is left to Qt");
 }
 
 // --- panels ----------------------------------------------------------------------------------------------------------
@@ -2788,6 +2880,7 @@ int main(int argc, char **argv)
   testLockedRightClick();
   testClipboard();
   testImages();
+  testBmpAlpha();
   testPropertiesPanel();
   testPanelOrder();
   testPanelNotCutOff();

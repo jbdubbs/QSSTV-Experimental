@@ -8,6 +8,7 @@
 #include "txwidget.h"
 #include "gallerywidget.h"
 #include "imageviewer.h"
+#include "bmpalpha.h"
 #include "supportfunctions.h"
 #include <QDir>
 #include <QFile>
@@ -670,7 +671,8 @@ void TouchTemplateEditor::addImage(const QString &file,qreal cx,qreal cy)
 {
   QImageReader reader(file);
   reader.setAutoTransform(true);
-  QImage img=reader.read();
+  QImage img=readBmp32(file);   // Qt loses the transparency of many 32-bit BMPs
+  if(img.isNull()) img=reader.read();
   if(img.isNull()) loadImageAutoRotate(img,file);   // AVIF without the Qt plugin (Android): libavif
   if(img.isNull()) {m_error=reader.errorString(); return;}
   const QRectF c=m_doc.doc().canvas;

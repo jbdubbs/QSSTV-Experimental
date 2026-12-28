@@ -1,5 +1,6 @@
 #include "editorcanvas.h"
 #include "utils/safecursor.h"
+#include "utils/bmpalpha.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -1514,7 +1515,8 @@ QImage EditorCanvas::loadPicture(const QString &fileName, QString *error)
 {
   QImageReader reader(fileName);
   reader.setAutoTransform(true);   // EXIF orientation
-  QImage img = reader.read();
+  QImage img = readBmp32(fileName);   // Qt loses the transparency of many 32-bit BMPs
+  if (img.isNull()) img = reader.read();
   if (img.isNull())
     {
       if (error) *error = tr("Cannot read %1: %2").arg(QFileInfo(fileName).fileName(), reader.errorString());

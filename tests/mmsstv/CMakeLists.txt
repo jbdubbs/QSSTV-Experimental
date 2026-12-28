@@ -9,7 +9,8 @@ set(TEMPLATE_SOURCES
   ${SRC}/template/templatedoc.cpp ${SRC}/template/templatelegacy.cpp
   ${SRC}/template/templaterender.cpp ${SRC}/template/templatevars.cpp
   ${SRC}/template/mmsstvtemplate.cpp ${SRC}/template/mmsstvimport.cpp
-  ${SRC}/utils/macroexpansion.cpp ${SRC}/utils/externaleditor.cpp)
+  ${SRC}/utils/macroexpansion.cpp ${SRC}/utils/externaleditor.cpp
+  ${SRC}/utils/bmpalpha.cpp)
 set(EDITOR_SOURCES)
 foreach(name editordocument editorcommands editorcanvas editoricons gradientedit propertiespanel
     layerspanel macropalette canvassizedialog sizepreviewpanel templatepresets templateeditor)
