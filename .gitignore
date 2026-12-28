@@ -72,3 +72,6 @@ tests/template/legacy-golden/gen
 
 # native .deb/.rpm output (packaging/linux/make-packages.sh)
 /packages-out/
+
+# Python bytecode caches (tests/, tools/)
+__pycache__/
