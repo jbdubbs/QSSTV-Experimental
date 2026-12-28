@@ -102,6 +102,15 @@ if command -v ffmpeg >/dev/null; then
   done
 else echo "  skip Robot round trips: ffmpeg not installed (needed to scale the test image)"; fi
 
+echo "== the header of a written WAV file"
+# The RIFF and data sizes must match the file: a reader that believes a short RIFF size sees no audio.
+u32()  { od -An -tu4 -j"$2" -N4 "$1" | tr -d ' '; }
+if "$QSSTV" --encode "$HERE/../jb60_loopback/images/card.png" --mode JB60 --wav-out "$T/hdr.wav" >/dev/null 2>&1; then
+  n=$(wc -c < "$T/hdr.wav" | tr -d ' ')
+  [ "$(u32 "$T/hdr.wav" 4)" = "$((n-8))" ] && ok "RIFF size matches the file" || bad "RIFF size $(u32 "$T/hdr.wav" 4), file $n bytes"
+  [ "$(u32 "$T/hdr.wav" 40)" = "$((n-44))" ] && ok "data size matches the file" || bad "data size $(u32 "$T/hdr.wav" 40), file $n bytes"
+else bad "--encode for the header check"; fi
+
 echo "== options"
 run --mode PD120 -o "$T/o_mode" "$T/pd.wav"; expect_exit "forced correct mode" 0 $?
 run --mode M1 -o "$T/o_wrongmode" "$T/pd.wav"; expect_exit "forced wrong mode finds nothing" 1 $?

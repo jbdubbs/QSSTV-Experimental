@@ -356,6 +356,7 @@ bool  wavIO::writeHeader()
 {
   int err;
   waveHeader.subChunk2Size=numberOfSamples*sizeof(quint16)*numberOfChannels;
+  waveHeader.chunkSize=36+waveHeader.subChunk2Size;  // the RIFF size: some readers believe it over the file length
   lseek(inopf.handle(),0,SEEK_SET); //position at beginning
   if((err=inopf.write(&waveHeader.chunkID[0],sizeof(sWave)))!=sizeof(sWave))
     {
