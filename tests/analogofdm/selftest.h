@@ -90,7 +90,9 @@ namespace
             worst=std::max(worst,(int)std::lround(lag*1000));
           }
         }
-        check(worst<=150,"decoding keeps up with the audio: worst lag in ms",worst);      // (a symbol is decoded when the two after it have arrived: the test for a step in the timing needs them)
+        // (a symbol is decoded when the two after it have arrived, the test for a step in the timing needs them, and a symbol whose pilots
+        // look odd waits for the one after it before the search for a jump is decided on)
+        check(worst<=200,"decoding keeps up with the audio: worst lag in ms",worst);
       }
       // steps in the timing of the sound (a sound card that drops a millisecond): the symbols that hold them are left out, and how the
       // audio is cut into pieces makes no difference
@@ -114,6 +116,56 @@ namespace
         aofdm::Receiver clean;
         clean.feed(audio.data(),(int)audio.size()); clean.finish(); clean.decode();
         check(clean.symbolsErased()==0,"no symbol is left out in noise without steps",clean.symbolsErased());
+      }
+      // jumps in time (audio dropped or repeated on the way, a linked repeater or a jitter buffer): found and followed, and nothing is lost
+      {
+        auto decode=[&](const std::vector<float> &a,int chunk,aofdm::Snapshot *snap,int *jumps)
+        {
+          aofdm::Receiver r;
+          for(size_t p=0;p<a.size();p+=chunk) {r.feed(a.data()+p,(int)std::min((size_t)chunk,a.size()-p)); r.decode();}
+          r.finish(); r.decode();
+          if(snap) *snap=r.snapshot();
+          if(jumps) *jumps=r.jumpsFound();
+          std::vector<uint8_t> out(gW*gH*3); aofdm::renderImage(r.snapshot(),out.data(),false);
+          return metrics::psnr(src,fromRgb(out),4);
+        };
+        int none=0;
+        const double ref=decode(audio,4096,nullptr,&none);
+        check(none==0,"no jump is found where there is none",none);
+        struct Jump {const char *what; int samples; bool repeat; std::vector<double> at;};
+        const Jump cases[]={{"3 ms dropped",36,false,{11.0}},{"5 ms dropped",60,false,{11.0}},{"20 ms dropped",240,false,{11.0}},
+                            {"20 ms repeated",240,true,{11.0}},{"200 ms dropped",2400,false,{11.0}},{"20 ms dropped 3 times",240,false,{8.0,11.0,14.0}}};
+        for(const Jump &c:cases)
+        {
+          std::vector<float> a=audio;
+          for(int i=(int)c.at.size()-1;i>=0;i--)          // later ones first, so that every time is where it says
+          {
+            const size_t p=(size_t)(c.at[i]*aofdm::kFs);
+            if(c.repeat) {const std::vector<float> piece(a.begin()+p,a.begin()+p+c.samples); a.insert(a.begin()+p,piece.begin(),piece.end());}
+            else a.erase(a.begin()+p,a.begin()+p+c.samples);
+          }
+          aofdm::Snapshot s1,s2;
+          int j1=0,j2=0;
+          const double q=decode(a,(int)a.size(),&s1,&j1);
+          decode(a,61,&s2,&j2);
+          char what[160];
+          // (200 ms takes the audio of four symbols with it)
+          snprintf(what,sizeof what,"%s: found (%d), and the picture is as good as without (%.2f dB, without %.2f)",c.what,j1,q,ref);
+          check(j1==(int)c.at.size() && q>ref-(c.samples>1000?0.8:0.4),what,q-ref);
+          snprintf(what,sizeof what,"... and the same in pieces of 61 samples as in the whole recording");
+          check(j1==j2 && s1.num==s2.num && s1.prec==s2.prec,what,j2);
+        }
+      }
+      // a burst of noise over the signal (someone else keys up, a crash): the symbols under it count for less, by their own pilots
+      {
+        std::vector<float> a=audio;
+        std::mt19937 burst(11);
+        for(int i=11*aofdm::kFs;i<12*aofdm::kFs;i++) a[i]+=(float)(4*std::sqrt(pw/body.size())*gauss(burst));     // 1 s, 12 dB over the signal
+        aofdm::Receiver r;
+        r.feed(a.data(),(int)a.size()); r.finish(); r.decode();
+        std::vector<uint8_t> out(gW*gH*3); aofdm::renderImage(r.snapshot(),out.data(),false);
+        const double q=metrics::psnr(src,fromRgb(out),4);
+        check(q>18.2 && r.jumpsFound()==0,"1 s of noise 12 dB over the signal costs little, and is no jump (dB)",q);    // (16.9 dB when every symbol is believed alike)
       }
       // the carrier goes away
       {

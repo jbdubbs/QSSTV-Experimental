@@ -115,7 +115,7 @@ void ofdmRx::finish(const char *why)
   rcv_->decode(0,0x3fffffff);                        // follow the carriers of everything that arrived (nothing is decoded)...
   rcv_->decode(rcv_->signalSymbols());               // ...and decode up to the last symbol that had its pilots: not the noise, not the silence after it
   const bool keep=canvas_ && rcv_->symbolsDecoded()>=OFDMMINSYMBOLS;
-  addToLog(QString("analog OFDM: end (%1), %2 symbols, %3").arg(why).arg(rcv_->symbolsDecoded()).arg(keep?"kept":"not kept"),LOGRXFUNC);
+  addToLog(QString("analog OFDM: end (%1), %2 symbols, %3 jumps in time, %4").arg(why).arg(rcv_->symbolsDecoded()).arg(rcv_->jumpsFound()).arg(keep?"kept":"not kept"),LOGRXFUNC);
   if(canvas_)
     {
       if(keep) drawPicture(true);            // the smooth decoder, once

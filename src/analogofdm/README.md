@@ -50,6 +50,18 @@ anything being wrong with the symbols; every coefficient is sent more than once,
 real quality (an earlier version that looked only at the pilots two symbols apart lost 2 dB in the fading tests). A symbol is decoded when the two
 after it have arrived (one more than before: about 90 ms).
 
+**Jumps in time.** A linked repeater or a jitter buffer drops or repeats a whole block of audio (tens of milliseconds), which puts every symbol after it
+outside its window. Where the pilots stop matching the channel of the last good symbols (two symbols together: their two combs tell a move of 5 ms from
+none), the receiver looks for the signal up to 250 ms either way, and moves its window when two groups of three symbols agree on where it is
+(`jumpsFound()`). The thresholds follow how steady the match usually is, so that noise and fading are not taken for jumps; no search starts on silence
+or a tone. In simulation a jump of 2.5 to 200 ms usually costs nothing; jumps of about 8 to 11 ms, where the pilots look almost the same, and very weak
+signals are missed more often.
+
+**Noise of each symbol.** The training symbols give the noise once. A symbol whose pilots are far from those two symbols before and after it, by more
+than 3 times that noise and 4 times what is usual on this channel (a burst, a crash, a fade on a repeater's input), is believed less in proportion.
+
+Both are in the receiver only: the on-air format is unchanged.
+
 ## Preview
 
 `simulateReception()` runs the transmitter and the receiver on a picture with white noise between them (12 kHz, no sound card): what the

@@ -283,6 +283,25 @@ namespace aofdm
     const double kCarrierLostRatio=3.0;      // pilot power over noise power per carrier, below which a symbol counts as "no signal"
     const int kCarrierLostSymbols=30;        // in a row: 1.35 s
     const double kPilotCoherence=0.6;        // below this the pilots of a symbol are not pilots (random phases give 0.3 and less, a clean signal 0.9 and up)
+
+    // jumps in time (audio dropped or repeated on the way)
+    const int kJumpRange=3000;               // samples either way that are searched: 250 ms
+    const int kJumpStep=16;                  // of the search; the phase ramp of the pilots gives the rest
+    const int kJumpMin=24;                   // smaller moves (2 ms) are left to the window tracking
+    const int kMatchWindow=32;               // symbols: what the match of the pilots usually is on this channel
+    // the noise of a symbol by its own pilots
+    const int kUnrestWindow=64;              // symbols: how unsteady the channel usually is
+    const double kUnrestOfNoise=3.0;         // a symbol is weighted down when it is this far above the noise of the training symbols...
+    const double kUnrestOfUsual=4.0;         // ...and this far above what is usual (a fading channel is unsteady all the time)
+
+    /** median of the last `window` values; `few` while there are fewer than 8 */
+    double medianOfLast(const std::vector<double> &v,size_t window,double few)
+    {
+      if(v.size()<8) return few;
+      std::vector<double> u(v.end()-std::min(v.size(),window),v.end());
+      std::nth_element(u.begin(),u.begin()+u.size()/2,u.end());
+      return u[u.size()/2];
+    }
   }
 
   struct Receiver::Impl
@@ -333,6 +352,16 @@ namespace aofdm
     std::vector<char> goodSym;            // per symbol: the pilots are above the noise (a signal is there)
     std::vector<char> erasedSym;          // per symbol: left out (a step in the timing of the sound)
     std::vector<double> spread;           // per symbol: how much the amplitudes of its pilots differ (std/mean); a symbol with a step in it is no longer smooth across the band
+    // ---- jumps in time
+    std::vector<cd> href;                 // the channel at the pilots of the last symbols that matched it (every 4th carrier): what a jump is found with
+    std::vector<char> hrefSet;            // the carrier has had a data symbol (before that it holds what the training symbols had)
+    std::vector<double> matches;          // per symbol with a signal: how well its pilots and those before it match `href`
+    std::vector<char> cut;                // symbol j is the first after a jump: nothing is averaged across it
+    int pendingJump=0;                    // a jump that takes effect with the next symbol
+    int jumps=0;                          // jumps found
+    int searchAfter=0;                    // no search before this symbol
+    // ---- the noise of each symbol
+    std::vector<double> unrest;           // per symbol: how far its pilots are from those of its neighbors, over the noise of the training symbols
     // accumulated observations of the coefficients
     std::vector<double> num,prec;
 
@@ -371,6 +400,150 @@ namespace aofdm
     long firstWindow() const {return windowStart(0);}
     /** symbols whose window lies in what has arrived */
     int symbolsIn() const {return (int)std::max(0L,((long)ra.size()-firstWindow()-kNfft)/kSymLen+1);}
+
+    /** how well the pilots of `n` symbols from j on, in windows moved by `off` samples, match `href` (0..1; a phase that is the same on every
+     *  carrier and a phase ramp of up to +-2.5 ms do not count). The comb of pilots moves by 4 carriers every symbol, so that two symbols
+     *  together tell a move of 5 ms from none, which one cannot. `base`: the window move `href` belongs to (a window that has followed a
+     *  jump sees the channel as it was). `ramp`: the phase ramp that is left, in samples. */
+    double pilotMatch(int j,int n,int off,int base,double *ramp=nullptr) const
+    {
+      std::vector<cd> z((size_t)n*cfg->nc,cd(0,0)),y;
+      double pr=0,ph=0;
+      cd a(0,0);
+      for(int q=0;q<n;q++)
+      {
+        carriers(windowStart(j+q)+off,y);
+        cd *zq=z.data()+(size_t)q*cfg->nc;
+        for(int k=0;k<cfg->nc;k++)
+          if(isPilot(*cfg,j+q,k))
+          {
+            const cd r=y[k]*std::polar(1.0,-2*kPi*(double)(cfg->bin0+k)*base/kNfft)/std::polar(cfg->pilotAmp,pilotPhase(j+q,k));
+            zq[k]=r*std::conj(href[k]);
+            pr+=std::norm(r); ph+=std::norm(href[k]);
+          }
+        for(int k=0;k+8<cfg->nc;k++) if(isPilot(*cfg,j+q,k)) a+=zq[k+8]*std::conj(zq[k]);
+      }
+      const double th=std::arg(a);
+      cd sum(0,0);
+      for(int q=0;q<n;q++)
+        for(int k=0;k<cfg->nc;k++) if(isPilot(*cfg,j+q,k)) sum+=z[(size_t)q*cfg->nc+k]*std::polar(1.0,-th*k/8.0);
+      if(ramp) *ramp=-th*kNfft/(2*kPi*8);
+      return (pr>0 && ph>0) ? std::abs(sum)/std::sqrt(pr*ph) : 0.0;
+    }
+    /** the pilots of symbol j are above `floor`, and it is not a tone (an FSK ID, a courtesy beep): a symbol of a picture has its power all over
+     *  the band */
+    bool present(int j,double floor) const
+    {
+      std::vector<cd> y;
+      carriers(windowStart(j)+slip,y);
+      std::vector<double> pilots,all(cfg->nc);
+      double total=0,top=0;
+      for(int k=0;k<cfg->nc;k++)
+      {
+        all[k]=std::norm(y[k]); total+=all[k];
+        if(isPilot(*cfg,j,k)) pilots.push_back(all[k]);
+      }
+      std::nth_element(pilots.begin(),pilots.begin()+pilots.size()/2,pilots.end());
+      if(pilots[pilots.size()/2]<floor) return false;
+      std::nth_element(all.begin(),all.begin()+8,all.end(),[](double a,double b) {return a>b;});
+      for(int k=0;k<8;k++) top+=all[k];
+      return top<0.5*total;
+    }
+    /** the signal has moved by `d` samples from symbol j on */
+    void jump(int j,int d)
+    {
+      slip+=d; tauFilt=0;
+      for(int k=0;k<cfg->nc;k++) href[k]*=std::polar(1.0,-2*kPi*(double)(cfg->bin0+k)*d/kNfft);
+      cut.resize(j+1,0); cut[j]=1;
+    }
+    bool isCut(int j) const {return j>=0 && j<(int)cut.size() && cut[j];}
+    /** the audio for the window of `symbol`, moved by up to `extra` samples, is there (or no more will come) */
+    bool arrived(int symbol,int extra) const {return ended || (long)ra.size()>=windowStart(symbol)+slip+extra+64+kNfft;}
+
+    /** The pilots from symbol j on no longer match: looks for where the signal has gone with the three symbols after j (j itself may hold the
+     *  jump), and then on which side of the jump j is. A second group of three symbols has to agree. `usual`: the match of this channel. */
+    void searchJump(int j,double usual,double dip)
+    {
+      const double stay=pilotMatch(j+1,3,slip,slip);
+      if(stay>=usual-dip+0.02) return;
+      double best=0; int bestD=0;
+      for(int d=-kJumpRange;d<=kJumpRange;d+=kJumpStep)
+      {
+        if(windowStart(j)+slip+d<0) continue;
+        const double m=pilotMatch(j+1,3,slip+d,slip);
+        if(m>best) {best=m; bestD=d;}
+      }
+      double ramp=0;
+      pilotMatch(j+1,3,slip+bestD,slip,&ramp);
+      const int d=bestD+(int)std::lround(ramp);
+      // how good is good, and how much better than staying, follows how steady this channel is
+      const double need=std::max(0.6,usual-std::max(0.1,2*(1-usual))),gain=std::max(0.07,3*(1-usual));
+      const double got=pilotMatch(j+1,3,slip+d,slip);
+      if(std::abs(d)<kJumpMin || got<=need || got<=stay+gain) return;
+      const double again=pilotMatch(j+4,3,slip+d,slip);
+      if(again<=need || again<=pilotMatch(j+4,3,slip,slip)+gain) return;
+      const double mOld=pilotMatch(j-1,2,slip,slip),mNew=pilotMatch(j,2,slip+d,slip);
+      // the symbol that holds the jump (j or the one before it) matches on neither side: leave it out
+      erasedSym.resize(j+1,0);
+      if(std::max(mOld,mNew)<need) erasedSym[j]=1;
+      if(std::max(pilotMatch(j-2,2,slip,slip),pilotMatch(j-1,2,slip+d,slip))<need) erasedSym[j-1]=1;
+      if(mNew>mOld) jump(j,d); else pendingJump=d;
+      searchAfter=j+2;
+      jumps++;
+    }
+    /** Before symbol j is taken: has the signal jumped? false: more audio is needed to tell (the same symbol is asked about again, so nothing
+     *  may be remembered before that). `floor`: the pilot power under which there is no signal. */
+    bool followJumps(int j,double floor)
+    {
+      if(pendingJump) {jump(j,pendingJump); pendingJump=0; return true;}
+      if(j<3 || !present(j,floor)) return true;
+      const double usual=medianOfLast(matches,kMatchWindow,0.9),dip=std::max(0.05,3*(1-usual));
+      const double now=pilotMatch(j-1,2,slip,slip);
+      if(j>=searchAfter && now<usual-dip)
+      {
+        if(!arrived(j+2,0)) return false;
+        if(pilotMatch(j+1,2,slip,slip)<usual-dip+0.02)       // it lasts: a single odd symbol is not worth the wait for a search
+        {
+          if(!arrived(j+6,kJumpRange)) return false;
+          searchAfter=j+4;
+          searchJump(j,usual,dip);
+        }
+      }
+      matches.push_back(now);
+      return true;
+    }
+    /** How much noisier symbol j is than the training symbols say (1 or more), from how far its pilots are from those of the symbols two
+     *  before and two after (the same carriers) and from their mean (which takes out a channel that changes steadily): the smallest of the
+     *  three, so that a disturbed neighbor does not count against this symbol. */
+    double noiseFactor(int j,double n0mean)
+    {
+      auto usable=[&](int q)
+      {
+        if(q<0 || q>=computedY) return false;
+        if(q<j && q<(int)erasedSym.size() && erasedSym[q]) return false;        // (of a later symbol it is not always known yet)
+        for(int c=std::min(q,j)+1;c<=std::max(q,j);c++) if(isCut(c)) return false;
+        return true;
+      };
+      auto pilot=[&](int q,int k) {return Hp[q][k]*std::polar(1.0,-psiNom[q]*k);};
+      double e=-1;
+      for(int which=0;which<3;which++)        // two before, two after, the mean of the two
+      {
+        const bool before=which!=1,after=which!=0;
+        if((before && !usable(j-2)) || (after && !usable(j+2))) continue;
+        double a=0; int n=0;
+        for(int k=0;k<cfg->nc;k++) if(isPilot(*cfg,j,k))
+        {
+          const cd other=(which==0) ? pilot(j-2,k) : ((which==1) ? pilot(j+2,k) : 0.5*(pilot(j-2,k)+pilot(j+2,k)));
+          a+=std::norm(pilot(j,k)-other); n++;
+        }
+        a*=cfg->pilotAmp*cfg->pilotAmp/(((which==2)?1.5:2.0)*n);
+        if(e<0 || a<e) e=a;
+      }
+      if(e<0) return 1.0;
+      const double r=e/n0mean,usual=medianOfLast(unrest,kUnrestWindow,0.0);
+      unrest.push_back(r);
+      return (r>kUnrestOfNoise && r>kUnrestOfUsual*usual) ? r/std::max(1.0,usual) : 1.0;
+    }
   };
 
   Receiver::Receiver():d_(new Impl) {}
@@ -644,6 +817,7 @@ namespace aofdm
           for(int k=0;k<cfg.nc;k++) h0[k]=(a[k]+b[k])*0.5*std::polar(1.0,-kPi*(double)k*k/cfg.nc);
           for(int k=0;k+1<cfg.nc;k++) acc2+=h0[k+1]*std::conj(h0[k]);
           I.psiRef=std::arg(acc2);
+          I.href=h0; I.hrefSet.assign(cfg.nc,0);
         }
         std::vector<double> raw(cfg.nc),sig(cfg.nc);
         for(int k=0;k<cfg.nc;k++) {raw[k]=std::norm(a[k]-b[k])/2.0; sig[k]=std::norm((a[k]+b[k])/2.0);}
@@ -665,6 +839,7 @@ namespace aofdm
         I.prec.assign(cfg.numCoef(),0.0);
         I.Y.clear(); I.Hp.clear(); I.psiNom.clear();
         I.computedY=0; I.slip=0; I.tauFilt=0; I.lowCount=0; I.lastGood=0; I.goodHist=0xFFFFFFFFu;
+        I.matches.clear(); I.cut.clear(); I.unrest.clear(); I.pendingJump=0; I.jumps=0; I.searchAfter=0;
         decoded_=0; erased_=0;
         I.timing.clear(); I.goodSym.clear(); I.erasedSym.clear(); I.spread.clear();
         info_.symbolsAvailable=I.symbolsIn();
@@ -692,6 +867,7 @@ namespace aofdm
       while((long)I.computedY<(long)limit+std::max(2,lookahead) && I.computedY<I.symbolsIn() && (I.ended || (long)I.ra.size()>=I.windowStart(I.computedY)+I.slip+kNfft))
       {
         const int j=I.computedY;
+        if(!I.followJumps(j,std::max(kCarrierLostRatio*n0mean,0.01*I.trainPower))) break;
         const int used=I.slip;                       // the window of this symbol is moved by this many samples
         std::vector<cd> y;
         I.carriers(I.windowStart(j)+used,y);
@@ -764,6 +940,8 @@ namespace aofdm
           else I.spread.push_back(0.0);
         }
         I.Hp.push_back(hp);
+        if(goodNow && j>=1 && I.pilotMatch(j-1,2,used,used)>0.8)
+          for(int k=0;k<cfg.nc;k++) if(isPilot(cfg,j,k)) {I.href[k]=I.hrefSet[k] ? 0.7*I.href[k]+0.3*hp[k] : hp[k]; I.hrefSet[k]=1;}
         I.computedY++;
         progress=true;
       }
@@ -822,7 +1000,7 @@ namespace aofdm
           if((j&1)==par) h=I.Hp[j][k];
           else
           {
-            const bool hasPrev=j>0 && !I.erasedSym[j-1],hasNext=j+1<I.computedY && !(j+1<(int)I.erasedSym.size() && I.erasedSym[j+1]);
+            const bool hasPrev=j>0 && !I.erasedSym[j-1] && !I.isCut(j),hasNext=j+1<I.computedY && !I.isCut(j+1) && !(j+1<(int)I.erasedSym.size() && I.erasedSym[j+1]);
             if(hasPrev && hasNext) h=(I.Hp[j-1][k]+I.Hp[j+1][k])*0.5;
             else if(hasPrev) h=I.Hp[j-1][k];
             else h=I.Hp[j+1][k];
@@ -853,6 +1031,7 @@ namespace aofdm
         std::vector<double> inc(nslots);
         I.sch->next(idx.data(),inc.data());
         if(I.erasedSym[j]) {erased_++; decoded_++; progress=true; continue;}
+        const double nf=I.noiseFactor(j,n0mean);
         const std::vector<int> perm=permutation(j,dps),dc=dataCarriers(cfg,j);
         for(int m=0;m<dps;m++)
         {
@@ -860,7 +1039,7 @@ namespace aofdm
           // (a channel of exactly zero, digital silence after a transmission that was recorded without noise, carries nothing: weight 0, no 0/0)
           const double ah=std::max(std::max(std::abs(H[k]),1e-3*hm),1e-12);
           const cd xh=std::abs(H[k])>1e-12 ? I.Y[j][k]/H[k]*(std::abs(H[k])/ah) : cd(0,0);
-          const double sn=I.n0[k]/(2*ah*ah)/(unit*unit);       // noise variance of one real value, in noise units of the schedule
+          const double sn=nf*I.n0[k]/(2*ah*ah)/(unit*unit);       // noise variance of one real value, in noise units of the schedule
           const double zv[2]={xh.real()/unit,xh.imag()/unit};
           for(int h=0;h<2;h++)
           {
@@ -886,6 +1065,7 @@ namespace aofdm
   void Receiver::decodeSymbols(int n) {decode(n);}
   int Receiver::symbolsArrived() const {return info_.ok ? d_->symbolsIn() : 0;}
   int Receiver::windowSlip() const {return d_->slip;}
+  int Receiver::jumpsFound() const {return d_->jumps;}
   bool Receiver::carrierLost() const {return info_.ok && d_->lowCount>=kCarrierLostSymbols;}
   int Receiver::signalSymbols() const {return info_.ok ? d_->lastGood : 0;}
 

@@ -179,6 +179,8 @@ namespace aofdm
     /** symbols left out because the timing of the sound made a step there (a sound card that drops or repeats a millisecond): the symbol that holds the step
      *  is wrong on every carrier. Every coefficient is sent more than once, and a wrong value is worse than none. */
     int symbolsErased() const {return erased_;}
+    /** jumps in time that were found and followed: audio dropped or repeated on the way (2 ms to 250 ms) */
+    int jumpsFound() const;
     /** data symbols that have arrived so far (decoded or not) */
     int symbolsArrived() const;
     const AcqInfo &info() const {return info_;}

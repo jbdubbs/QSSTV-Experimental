@@ -58,6 +58,19 @@ for spec in "8.0315|a step that falls where the pilots hardly show it|--steps 8.
   IFS='|' read -r t what opts <<<"$spec"
   e=$(erased ssb --snr 35 --no-ssb $opts); awk -v e="$e" 'BEGIN{exit !(e!="NA" && e>=1 && e<=3)}' && ok "$what is left out: $e" || bad "$what is left out: $e (1 to 3 expected)"
 done
+# a jump in time (audio dropped or repeated on the way): followed, and never found where there is none
+jumps() { nice -n 19 "$BIN" "$@" --image "$PIC" --nsym $NSYM --taus 1.0 | awk '/jumps found/{e=$3} END{print (e==""?"NA":e)}'; }
+atmost "no jump is found in noise (25 dB)"                "$(jumps ssb --snr 25)" 0
+atmost "no jump is found in noise (6 dB)"                 "$(jumps ssb --snr 6)" 0
+atmost "no jump is found in HF fading, moderate"          "$(jumps ssb --snr 25 --fade moderate)" 0
+atmost "no jump is found in HF fading, poor"              "$(jumps ssb --snr 30 --fade poor)" 0
+atmost "no jump is found with a step of 1 ms (that is left to the step test)" "$(jumps ssb --snr 35 --no-ssb --steps 8.0)" 0
+for spec in "20 ms dropped|--steps 8.0 --step-samples 960" "20 ms repeated|--steps 8.0 --step-samples 960 --step-repeat" "5 ms dropped|--steps 8.0 --step-samples 240" "60 ms dropped|--steps 8.0 --step-samples 2880"; do
+  IFS='|' read -r what opts <<<"$spec"
+  within "$what" "$(psnr ssb --snr 35 --no-ssb $opts)" "$flat" 0.3
+  e=$(jumps ssb --snr 35 --no-ssb $opts); [ "$e" = 1 ] && ok "$what: one jump found" || bad "$what: jumps found: $e (1 expected)"
+done
+within "20 ms dropped, with the carrier 45 Hz off"        "$(psnr ssb --snr 25 --foff 45 --steps 8.0 --step-samples 960)" "$base25" 1.0
 f=$(psnr ssb --snr 25 --fade flutter); echo "  info   flutter fading (10 Hz Doppler spread): $f dB (the 25 Hz carrier spacing cannot follow it: expected to fail)"
 base15=$(psnr ssb --snr 15); base10=$(psnr ssb --snr 10)
 ge "$base25" "$(awk -v a=$base15 'BEGIN{print a+1}')" && ge "$base15" "$(awk -v a=$base10 'BEGIN{print a+1}')" && ok "quality follows SNR: 25 dB $base25, 15 dB $base15, 10 dB $base10" || bad "quality does not follow SNR: 25 dB $base25, 15 dB $base15, 10 dB $base10"
