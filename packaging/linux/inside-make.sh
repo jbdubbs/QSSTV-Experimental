@@ -39,12 +39,12 @@ echo "building on $PRETTY_NAME ($FAMILY), $(uname -m)"
 H=/tmp/hamlib; mkdir -p $H
 rsync -a --filter=':- .gitignore' --exclude=.git --exclude='build*' --exclude=install /hamlib-src/ $H/
 ( cd $H && ./bootstrap && ./configure --prefix=/tmp/hamlib-install --disable-static --enable-shared \
-    && make -j"$(nproc)" && make install ) >/tmp/hamlib.log 2>&1 || { tail -40 /tmp/hamlib.log; exit 1; }
+    && make -j"${JOBS:-$(nproc)}" && make install ) >/tmp/hamlib.log 2>&1 || { tail -40 /tmp/hamlib.log; exit 1; }
 strip --strip-unneeded /tmp/hamlib-install/lib/libhamlib.so.*.*.*
 EXTRA+=(-DHAMLIB_ROOT=/tmp/hamlib-install -DQSSTV_NATIVE_PACKAGE=ON)
 
 cmake -S /src/src -B $B -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr "${EXTRA[@]}"
-cmake --build $B -j"$(nproc)"
+cmake --build $B -j"${JOBS:-$(nproc)}"
 ( cd $B && cpack -G $GEN )
 
 mkdir -p /out

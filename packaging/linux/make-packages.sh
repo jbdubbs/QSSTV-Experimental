@@ -21,7 +21,7 @@ case "$IMG" in fedora:*) REF="registry.fedoraproject.org/$IMG" ;; *) REF="docker
 HAMLIB_SRC=${HAMLIB_SRC:-$(dirname "$HERE")/hamlib-upstream-sstv}
 [ -d "$HAMLIB_SRC" ] || { echo "Hamlib checkout not found: $HAMLIB_SRC (set HAMLIB_SRC)" >&2; exit 1; }
 mkdir -p "$OUT_DIR"
-podman run --rm --platform "$PLATFORM" --security-opt label=disable \
+podman run --rm --platform "$PLATFORM" --security-opt label=disable -e JOBS="${JOBS:-}" \
   -v "$HERE":/src:ro -v "$HAMLIB_SRC":/hamlib-src:ro -v "$OUT_DIR":/out \
   "$REF" bash /src/packaging/linux/inside-make.sh
 ls -l "$OUT_DIR"
