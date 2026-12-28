@@ -75,3 +75,6 @@ tests/template/legacy-golden/gen
 
 # analog OFDM test harness build output (tests/analogofdm/build.sh)
 tests/analogofdm/build/
+
+# Python bytecode caches (tests/, tools/)
+__pycache__/
