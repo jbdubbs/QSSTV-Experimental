@@ -46,6 +46,7 @@
 #include "gpsconfig.h"
 #include "mice.h"
 #include "afskrx.h"
+#include "uimode.h"
 
 
 
@@ -701,6 +702,8 @@ bool txFunctions::prepareFIX(QByteArray bsrByteArray)
   int trID;
   displayMBoxEvent *stce;
   txSession *sessionPtr;
+  static bool asking=false;   // the dialog below runs its own event loop: a second request must not open another over it
+  if(asking) return false;
   fixForm fx(mainWindowPtr);
   trID=drmTxPtr->processFIX(bsrByteArray);
   if(trID<0)  return false;
@@ -713,9 +716,18 @@ bool txFunctions::prepareFIX(QByteArray bsrByteArray)
     }
   else
     {
+      if(uiMode::qml())   // the dialog is a desktop one, and nothing goes on the air without being asked
+        {
+          stce= new displayMBoxEvent("BSR Received","A repair was requested for a picture you sent. Sending repairs is not possible here yet.");
+          QApplication::postEvent( dispatcherPtr, stce );
+          return false;
+        }
       // take it from the transmitlist
       fx.setInfoInternal(paramsToMode(sessionPtr->drmParams),sessionPtr->filename,fixBlockList.count(),&sessionPtr->ba);
-      if(fx.exec()==QDialog::Rejected) return false;
+      asking=true;
+      const int answer=fx.exec();
+      asking=false;
+      if(answer==QDialog::Rejected) return false;
       drmTxPtr->initDRMFIX(sessionPtr);
     }
   return true;

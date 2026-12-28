@@ -92,6 +92,9 @@ is complete it is saved in the RX DRM Images directory and shows in the gallery'
 the incomplete pictures. Choose one and press <span class="ui">Compatible</span> or <span class="ui">Easypal</span> to match the style the other station's software
 understands. The program then transmits a BSR (block status report) asking the sender to resend the missing segments.
 If no incomplete DRM picture has been received, you are told there is nothing to request. Fix File is only active in DRM mode when the program is not busy transmitting or receiving.</p>
+<p>When your program receives such a request for a picture it has sent since it was started, a <em>FIX</em> window shows the picture and the number of segments asked for.
+Press <span class="ui">Fix</span> to send them, or <span class="ui">Cancel</span>. A request for someone else's picture only shows <em>This BSR is not for you</em>.
+The Android app cannot send the missing segments yet; it tells you that a request arrived.</p>
 
 <h2 id="binary">Binary files</h2>
 <p>The <strong>Send binary file</strong> toolbar button on the Transmit tab sends an arbitrary file as DRM data. If hybrid mode is on, the file is uploaded first

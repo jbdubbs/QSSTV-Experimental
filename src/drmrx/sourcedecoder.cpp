@@ -321,7 +321,8 @@ bool sourceDecoder::addHeaderSegment()
   else
     {
       msc_valid=ALREADYRECEIVED;
-      if(!alreadyDisplayed)
+      // the repeats within a repair request are not a file to show again
+      if(!alreadyDisplayed && tbPtr->fileName!="bsr.bin")
         {
           alreadyDisplayed=true;
           // redisplay
@@ -775,8 +776,16 @@ bool sourceDecoder::checkSaveImage(QByteArray ba,transportBlock *tbPtr)
       if((tbPtr->fileName=="bsr.bin")&&(!tbPtr->alreadyReceived))
         {
           tbPtr->setAlreadyReceived(true);
-          pe = new prepareFixEvent(ba);
-          QApplication::postEvent(dispatcherPtr, pe);
+          // a request ends with a few blocks under the next transport ID: the same request again, right away, is one request (#255)
+          const qint64 now=QDateTime::currentMSecsSinceEpoch();
+          const bool repeat=ba==lastBsr && now-bsrHeardMs<=BSR_REPEAT_GAP_MS;
+          lastBsr=ba;
+          bsrHeardMs=now;
+          if(!repeat)
+            {
+              pe = new prepareFixEvent(ba);
+              QApplication::postEvent(dispatcherPtr, pe);
+            }
           return false;
         }
       baFilePtr=&ba;
@@ -849,9 +858,11 @@ bool sourceDecoder::storeBSR(transportBlock *tb, bool compat)
         }
       else
         {
-          if(needsFiller)
+          if(needsFiller) // the end of the run that stops here: "first, -1, last"
             {
               tb->baBSR.append(QString::number(-1).toLatin1().data());
+              tb->baBSR.append("\n");
+              tb->baBSR.append(QString::number(prevErasure).toLatin1().data());
               tb->baBSR.append("\n");
               needsFiller=false;
             }
@@ -894,6 +905,18 @@ transportBlock *sourceDecoder::getTransporPtr(unsigned short tId,bool create)
           break;
         }
     }
+  // Repair requests (bsr.bin) use the transport IDs 0 to 2, and every station starts with the same one. The repeats within one request
+  // come a frame or so apart: after a longer pause the same ID is a new request, not the old one again (#255).
+  if(found && transportBlockPtrList.at(i)->fileName=="bsr.bin" && transportBlockPtrList.at(i)->alreadyReceived)
+    {
+      const qint64 now=QDateTime::currentMSecsSinceEpoch();
+      if(now-bsrHeardMs>BSR_REPEAT_GAP_MS)
+        {
+          transportBlockPtrList.takeAt(i);
+          found=false;
+        }
+      else bsrHeardMs=now;
+    }
   if(found) lastTransportBlockPtr=transportBlockPtrList.at(i);
   else if (create)
     {
@@ -919,13 +942,13 @@ transportBlock *sourceDecoder::getTransporPtr(unsigned short tId,bool create)
       lastTransportBlockPtr=transportBlockPtrList.last();
       lastTransportBlockPtr->robMode=robustness_mode;
       lastTransportBlockPtr->interLeaver=interleaver_depth_new;
-      lastTransportBlockPtr->mscMode=msc_mode_new; // qam
       lastTransportBlockPtr->mpx=multiplex_description.PL_PartB;
       lastTransportBlockPtr->spectrum=spectrum_occupancy_new;
       // remap msc_new to modeCode
       int mCode=1;    //default QAM16
       if(msc_mode_new==3) mCode=0;
       if(msc_mode_new==0) mCode=2;
+      lastTransportBlockPtr->mscMode=mCode; // QAM as drmTxParams counts it (0=4, 1=16, 2=64), not the FAC value: the BSR is sent with it
       int protection=0;
       if(multiplex_description.PL_PartB==1) protection=1;
       lastTransportBlockPtr->modeCode=robustness_mode*10000+spectrum_occupancy_new*1000+protection*100+mCode*10+interleaver_depth_new;

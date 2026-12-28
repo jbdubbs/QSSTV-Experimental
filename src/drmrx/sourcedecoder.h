@@ -6,6 +6,7 @@
 #define PACKETBUFFERLEN 1024   // wide occupancy / 64-QAM packets are longer than 512 bytes
 #define NUMSERVICES 4
 #define MAXTRANSPORTLISTS 5
+#define BSR_REPEAT_GAP_MS 10000   // a pause after which a repair request is a new one, not a repeat
 
 #include <QList>
 #include <QDateTime>
@@ -223,6 +224,8 @@ private:
   short int lastContinuityIndex;
   bool checkIt;
   QList <bsrBlock> bsrList;
+  QByteArray lastBsr;      //!< the last repair request received
+  qint64 bsrHeardMs=0;     //!< when it, or a repeat of it, was last heard (ms since epoch)
   bool isHybrid;
   hybridCrypt hc;
   bool alreadyDisplayed;

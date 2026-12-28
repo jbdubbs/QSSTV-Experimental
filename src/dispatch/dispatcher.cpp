@@ -523,7 +523,8 @@ bool dispatcher::startTX(txFunctions::etxState state)
 
 void dispatcher::startDRMFIXTx(QByteArray ba)
 {
-  if(mainWindowPtr->busyMode()>=0) return;
+  // only a running transmission stops it (#255): the receiver is busy by definition, the request has just been received
+  if(txWidgetPtr->functionsPtr()->txBusy()) return;
   if(!txWidgetPtr->functionsPtr()->prepareFIX(ba)) return;
   startTX(txFunctions::TXSENDDRMFIX);
 }
