@@ -146,7 +146,9 @@ SOUNDFRAME synthesizer::filter(double sample)
 {
  quint32 tst;
  quint32 ptt;
- tst=(quint32) round(sample);
+ // through qint32: the sample swings below zero, and a negative double converted straight to an unsigned type is 0 on ARM
+ // (x86 happens to wrap it), which sent only the upper half of every wave
+ tst=(quint32)(qint32) round(sample);
 // if(outputStereo)
 //   {
 //      tst+=tst<<16;
