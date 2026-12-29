@@ -21,6 +21,7 @@
 
 #include "repeaterconfig.h"
 #include "ui_repeaterconfig.h"
+#include "modecombobox.h"
 #include "directoriesconfig.h"
 #include "drmparams.h"
 
@@ -41,14 +42,9 @@ int repeaterImageSize; // in kB
 
 repeaterConfig::repeaterConfig(QWidget *parent) : baseConfig(parent),  ui(new Ui::repeaterConfig)
 {
-  int i;
   ui->setupUi(this);
-  ui->repeaterTxModeComboBox->addItem("Same as RX");
-  for(i=0;i<NUMSSTVMODES ;i++)
-    {
-      ui->repeaterTxModeComboBox->addItem(SSTVTable[i].name);
-      ui->repeaterIdleTxModeComboBox->addItem(SSTVTable[i].name);
-    }
+  sstvModeBox::fill(ui->repeaterTxModeComboBox,"Same as RX");
+  sstvModeBox::fill(ui->repeaterIdleTxModeComboBox);
   connect(ui->rp1BrowseButton,SIGNAL(clicked()),SLOT(slotRp1Browse()));
   connect(ui->rp2BrowseButton,SIGNAL(clicked()),SLOT(slotRp2Browse()));
   connect(ui->rp3BrowseButton,SIGNAL(clicked()),SLOT(slotRp3Browse()));
@@ -109,7 +105,6 @@ void repeaterConfig::writeSettings()
 
 void repeaterConfig::getParams()
 {
-  int temp;
   bool repeaterEnabledCopy=repeaterEnabled;
   int repeaterImageIntervalCopy=repeaterImageInterval;
   esstvMode repeaterTxModeCopy=repeaterTxMode;
@@ -125,12 +120,12 @@ void repeaterConfig::getParams()
   int repeaterImageSizeCopy=repeaterImageSize;
   getValue(repeaterImageInterval,ui->imageIntervalSpinBox);
   getValue(repeaterEnabled,ui->repeaterEnabledCheckBox);
-  getIndex(temp,ui->repeaterTxModeComboBox);
-  repeaterTxMode=(esstvMode)temp;
-  getIndex(temp,ui->repeaterIdleTxModeComboBox);
+  // repeaterTxMode: 0 is "Same as RX", else the mode plus one; repeaterIdleTxMode: the mode itself
+  const esstvMode txMode=sstvModeBox::mode(ui->repeaterTxModeComboBox);
+  repeaterTxMode=(txMode==NOTVALID) ? (esstvMode)0 : (esstvMode)((int)txMode+1);
   getValue(repeaterTxDelay,ui->txDelaySpinBox);
   getValue(repeaterImageSize,ui->txDRMImageSizeSpinBox);
-  repeaterIdleTxMode=(esstvMode)temp;
+  repeaterIdleTxMode=sstvModeBox::mode(ui->repeaterIdleTxModeComboBox);
 
   getValue(repeaterImage1,ui->repeaterImage1LineEdit);
   getValue(repeaterImage2,ui->repeaterImage2LineEdit);
@@ -159,8 +154,8 @@ void repeaterConfig::setParams()
 {;
   setValue(repeaterImageInterval,ui->imageIntervalSpinBox);
   setValue(repeaterEnabled,ui->repeaterEnabledCheckBox);
-  setIndex(repeaterTxMode,ui->repeaterTxModeComboBox);
-  setIndex(repeaterIdleTxMode,ui->repeaterIdleTxModeComboBox);
+  sstvModeBox::select(ui->repeaterTxModeComboBox,repeaterTxMode==0 ? NOTVALID : (esstvMode)((int)repeaterTxMode-1));
+  sstvModeBox::select(ui->repeaterIdleTxModeComboBox,repeaterIdleTxMode);
   setValue(repeaterImage1,ui->repeaterImage1LineEdit);
   setValue(repeaterImage2,ui->repeaterImage2LineEdit);
   setValue(repeaterImage3,ui->repeaterImage3LineEdit);

@@ -180,6 +180,7 @@ set(QSSTV_SOURCES
     sound/waterfalltext.cpp
     utils/macroexpansion.cpp
     widgets/imageviewer.cpp
+    widgets/modecombobox.cpp
     widgets/touchpage.cpp
     widgets/reflow.cpp
     template/templatedoc.cpp

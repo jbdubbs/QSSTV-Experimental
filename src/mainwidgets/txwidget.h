@@ -174,7 +174,8 @@ public slots:
   void slotTransmissionMode(int rxtxMode);
   void slotProfileChanged(int );
 
-  void slotModeChanged(int);
+  void slotModeChanged(int);   //!< an esstvMode, as set by the program
+  void slotModeSelected();     //!< a mode was chosen in the box
   void slotResizeChanged(int);
   void slotGridChanged(int);
   void slotBinary();
@@ -315,11 +316,6 @@ private:
   bool repeaterIdleImage;
   float fileSize;
 
-  // Step 17: index -> esstvMode map for the (possibly filtered)
-  // sstvModeComboBox, rebuilt by rebuildModeComboBox() -- see that
-  // function's comment for why a direct index-to-enum cast no longer
-  // works once the list can be filtered.
-  QVector<esstvMode> txModeList;
   int gridLayout=0;
   int framing=0;                 // Stretch, Crop, Fit or Free: the default for every picture and grid cell (saved as TX/framing)
   QString templateName;          // the template that was selected last (saved as TX/templateName): the list changes, an index would not follow

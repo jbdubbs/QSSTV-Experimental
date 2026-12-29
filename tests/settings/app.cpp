@@ -188,7 +188,7 @@ int main(int argc, char **argv)
     {
       printf("\n== the settings are changed\n");
       check(!QSettings().contains("TX/sstvModeIndexTx"), "(a first run: nothing is saved yet)");
-      pick(mode, kMode);
+      pick(mode, mode->findData((int)kMode));   // the list has its own order (#251)
       pick(framing, 2);   // Fit
       pick(grid, 3);      // Grid 2x2
       hybrid->setChecked(true);
@@ -256,7 +256,7 @@ int main(int argc, char **argv)
       }
       complete->setValue(60);
       rxFormat->setCurrentIndex(rxFormatPick);
-      rxMode->setCurrentIndex(rxModePick);
+      rxMode->setCurrentIndex(rxMode->findData(rxModePick - 1));
 
       QTest::qWait(2500);   // the program saves a moment after the last change
       printf("\n== saved without a quit\n");
@@ -285,7 +285,7 @@ int main(int argc, char **argv)
     }
 
   printf("\n== the next start\n");
-  check(sstvModeIndexTx == kMode && mode->currentIndex() == kMode, QString("the SSTV mode is back (%1)").arg(mode->currentText()));
+  check(sstvModeIndexTx == kMode && mode->currentData().toInt() == kMode, QString("the SSTV mode is back (%1)").arg(mode->currentText()));
   check(framing->currentIndex() == 2 && drmFraming->currentIndex() == 2 && tx->fitMode() == 2, "the framing, in both boxes and in the picture");
   check(grid->currentIndex() == 3 && txw->gridLayout == 3, "the grid");
   check(hybrid->isChecked() && useTemplate->isChecked(), "Hybrid and Template");
@@ -321,7 +321,7 @@ int main(int argc, char **argv)
   check(lat->text().isEmpty() && lon->text().isEmpty() && place->text().isEmpty(), "Lat, Long and Place are empty");
   check(cx->toPlainText().isEmpty() && cy->toPlainText().isEmpty() && cz->toPlainText().isEmpty(), "X, Y and Z are empty");
   check(sensitivity->currentIndex() == 3 && !autoSave->isChecked() && autoSlant->isChecked(), "the receiver: sensitivity, auto save, auto slant");
-  check(complete->value() == 60 && rxFormat->currentIndex() == rxFormatPick && rxMode->currentIndex() == rxModePick, "the receiver: save if complete, picture format, mode");
+  check(complete->value() == 60 && rxFormat->currentIndex() == rxFormatPick && rxMode->currentData().toInt() == rxModePick - 1, "the receiver: save if complete, picture format, mode");
   check(cleanCopy->isChecked() && ::autoCleanCopy, "the receiver: also save a cleaned copy");
   check(pictureFilter && pictureFilter->currentIndex() == 2 && ::rxPictureFilter == 2, "the receiver: the picture filter (Sharpest)");
   check(avgPhase && !avgPhase->isEnabled(), "after a restart Av. Phase is still disabled under Sharpest");

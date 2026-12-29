@@ -1,4 +1,5 @@
 #include "calibrationsstv.h"
+#include "modecombobox.h"
 #include "appglobal.h"
 #include "dispatcher.h"
 #include "txwidget.h"
@@ -106,12 +107,10 @@ calibrationSstv::calibrationSstv(QWidget *parent) : calibrationMethod(parent)
   QVBoxLayout *txLayout=new QVBoxLayout(txBox);
   QHBoxLayout *txRow=new QHBoxLayout;
   txRow->addWidget(new QLabel(tr("Mode"),txBox));
-  modeCombo=new QComboBox(txBox);
+  modeCombo=new modeComboBox(txBox);
   // 2 to 3 minute modes, the wider the better: the resolution grows with the number of pixels and lines
-  static const esstvMode modes[]={PD120W,PD120,PD160,MP175,MP140,SC2_120};
-  for(unsigned int i=0;i<sizeof(modes)/sizeof(modes[0]);i++)
-    modeCombo->addItem(QString("%1  (%2 s)").arg(SSTVTable[modes[i]].name).arg(SSTVTable[modes[i]].imageTime,0,'f',0),(int)modes[i]);
-  modeCombo->setCurrentIndex(modeCombo->findData((int)PD120));
+  sstvModeBox::fill(modeCombo,QString(),{PD120W,PD120,PD160,MP175,MP140,SC2_120});
+  sstvModeBox::select(modeCombo,PD120);
   modeCombo->setToolTip(tr("The longer the transmission and the more pixels, the more accurate the measurement. "
                            "The receiving station needs no setting: it detects the mode."));
   txRow->addWidget(modeCombo,1);

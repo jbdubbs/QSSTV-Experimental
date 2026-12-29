@@ -1,4 +1,5 @@
 #include "rxcontroller.h"
+#include "modecombobox.h"
 #include "appglobal.h"
 #include "configparams.h"
 #include "dispatcher.h"
@@ -132,9 +133,9 @@ QString RxController::modeName() const
 void RxController::setMode(int m)
 {
   if(m<-1 || m>=NUMSSTVMODES || !rxWidgetPtr) return;
-  // the page's own box: its row 0 is Auto and row n+1 is mode n. Unlike the Transmit box it is wired to currentIndexChanged(), so a change in
+  // the page's own box (its first row is Auto). Unlike the Transmit box it is wired to currentIndexChanged(), so a change in
   // code gets the page's slot (reads the box, saves the setting, restarts a running receiver on the new filter)
-  if(QComboBox *box=rxWidgetPtr->findChild<QComboBox *>("sstvModeComboBox")) box->setCurrentIndex(m+1);
+  if(QComboBox *box=rxWidgetPtr->findChild<QComboBox *>("sstvModeComboBox")) sstvModeBox::select(box,m<0 ? NOTVALID : esstvMode(m));
   emit optionsChanged();
 }
 

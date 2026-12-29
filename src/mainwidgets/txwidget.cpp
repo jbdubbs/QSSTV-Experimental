@@ -3,6 +3,7 @@
 #include <QTimeZone>
 #include "drmparams.h"
 #include "rxwidget.h"
+#include "modecombobox.h"
 #include "rxfunctions.h"
 #include "ui_txwidget.h"
 #include <QTimer>
@@ -91,7 +92,7 @@ txWidget::txWidget(QWidget *parent) :  QWidget(parent), ui(new Ui::txWidget)
   connect(ui->drmResizeComboBox,SIGNAL(activated(int)),SLOT(slotResizeChanged(int)));
   connect(imageViewerPtr,&imageViewer::fitModeChanged,ui->drmResizeComboBox,&QComboBox::setCurrentIndex);
 
-  connect(ui->sstvModeComboBox,SIGNAL(activated(int)),SLOT(slotModeChanged(int )));
+  connect(ui->sstvModeComboBox,SIGNAL(activated(int)),SLOT(slotModeSelected()));
   connect(ui->sstvResizeComboBox,SIGNAL(activated(int)),SLOT(slotResizeChanged(int)));
   connect(imageViewerPtr,&imageViewer::fitModeChanged,ui->sstvResizeComboBox,&QComboBox::setCurrentIndex);   // follows the selected grid cell
 
@@ -365,9 +366,8 @@ void txWidget::slotGetTXParams()
 {
   // get only the params that don't require re-applying the template
   // used by prepareTX() and slotGetParams()
-  int temp=0;
-  getIndex(temp,ui->sstvModeComboBox);
-  sstvModeIndexTx=txModeList[temp];
+  const esstvMode selected=sstvModeBox::mode(ui->sstvModeComboBox);
+  if(selected!=NOTVALID) sstvModeIndexTx=selected;
   getIndex(drmParams.bandwith,ui->drmTxBandwidthComboBox);
   getIndex(drmParams.interleaver,ui->drmTxInterleaveComboBox);
   getIndex(drmParams.protection,ui->drmTxProtectionComboBox);
@@ -410,12 +410,10 @@ void txWidget::slotGetParams()
 void txWidget::setParams()
 {
   rebuildModeComboBox();
-  {
-    int idx=txModeList.indexOf(sstvModeIndexTx);
-    if(idx<0) idx=0;
-    setIndex(idx,ui->sstvModeComboBox);
-    sstvModeIndexTx=txModeList[idx];
-  }
+  ui->sstvModeComboBox->blockSignals(true);
+  if(!sstvModeBox::select(ui->sstvModeComboBox,sstvModeIndexTx)) sstvModeBox::select(ui->sstvModeComboBox,M1);
+  ui->sstvModeComboBox->blockSignals(false);
+  sstvModeIndexTx=sstvModeBox::mode(ui->sstvModeComboBox);
   ui->templateCheckBox->blockSignals(true);
   ui->templatesComboBox->blockSignals(true);
   setIndex(templateIndex,ui->templatesComboBox);
@@ -1224,13 +1222,19 @@ void txWidget::setProgress(uint prg)
   emit progressChanged((int)prg);
 }
 
+void txWidget::slotModeSelected()
+{
+  slotModeChanged(sstvModeBox::mode(ui->sstvModeComboBox));
+}
+
+// m is an esstvMode, not a row of the box; the box itself is left as it is
 void txWidget::slotModeChanged(int m)
 {
 
   addToLog("slotModeChange",LOGTXMAIN);
   if(transmissionModeIndex==TRXSSTV)
     {
-      sstvModeIndexTx=txModeList[m];
+      sstvModeIndexTx=(esstvMode)m;
       updateGridControl();
       applyTemplate();
     }
@@ -1263,20 +1267,10 @@ void txWidget::slotGridChanged(int i)
   scheduleSettingsSave();
 }
 
-// Repopulates sstvModeComboBox from scratch with every mode and rebuilds
-// txModeList (index -> esstvMode) in step; index<->mode conversions in
-// this file go through txModeList instead of a direct cast.
 void txWidget::rebuildModeComboBox()
 {
   ui->sstvModeComboBox->blockSignals(true);
-  ui->sstvModeComboBox->clear();
-  txModeList.clear();
-  for(int i=0;i<NUMSSTVMODES;i++)
-    {
-      esstvMode m=(esstvMode)i;
-      ui->sstvModeComboBox->addItem(getSSTVModeNameLong(m));
-      txModeList.append(m);
-    }
+  sstvModeBox::fill(ui->sstvModeComboBox);
   ui->sstvModeComboBox->blockSignals(false);
 }
 

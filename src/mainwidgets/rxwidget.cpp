@@ -5,6 +5,7 @@
 #include "rxfunctions.h"
 #include "imageviewer.h"
 #include "sstvparam.h"
+#include "modecombobox.h"
 #include "filterparam.h"
 #include "mainwindow.h"
 #include "soundbase.h"
@@ -211,7 +212,6 @@ void rxWidget::writeSettings()
 
 void rxWidget::getParams()
 {
-  int idx;
   getValue(autoSlantAdjust,ui->autoSlantAdjustCheckBox);
   getValue(autoSave,ui->autoSaveCheckBox);
   getValue(autoCleanCopy,autoCleanCopyCheckBox);
@@ -229,8 +229,7 @@ void rxWidget::getParams()
   getValue(st.neutral,nrTintFixCheckBox);
   noiseReduce::setSteps(st);
   getIndex(sensitivity,ui->sensitivityComboBox);
-  getIndex(idx,ui->sstvModeComboBox);
-  esstvMode selected=(idx>=0 && idx<rxModeList.size()) ? rxModeList[idx] : NOTVALID;
+  const esstvMode selected=sstvModeBox::mode(ui->sstvModeComboBox);
   sstvModeIndexRx=(selected==NOTVALID) ? (esstvMode)0 : (esstvMode)((int)selected+1);
   getValue(defaultImageFormat,ui->defaultImageFormatComboBox);
   getValue(minCompletion,ui->completeSpinBox);
@@ -260,33 +259,17 @@ void rxWidget::setParams()
   setValue(minCompletion,ui->completeSpinBox);
 }
 
-// Populates sstvModeComboBox ("Auto" always first) with every SSTV mode,
-// rebuilds rxModeList (index -> esstvMode, index 0 == the "Auto" sentinel
-// NOTVALID) in step, and re-selects whichever mode sstvModeIndexRx
-// previously pointed to if it's still present (else falls back to
-// "Auto") -- this guards against a stale index from an older settings
-// file with a different NUMSSTVMODES. sstvModeIndexRx itself always
-// stores the real esstvMode plus one (0 meaning "Auto"), never a raw
-// combo-box row (see syncProcessor::init()'s own -1 conversion, which
-// this preserves unchanged).
+// Fills sstvModeComboBox ("Auto" first, then the list of sstvModeBox) and re-selects the mode sstvModeIndexRx
+// points to if there is one (else "Auto"), which guards against a stale index from an older settings file with a
+// different NUMSSTVMODES. sstvModeIndexRx itself always stores the real esstvMode plus one (0 meaning "Auto"),
+// never a combo box row (see syncProcessor::init()'s own -1 conversion).
 void rxWidget::rebuildModeComboBox()
 {
   esstvMode currentReal=(sstvModeIndexRx==(esstvMode)0) ? NOTVALID : (esstvMode)((int)sstvModeIndexRx-1);
   ui->sstvModeComboBox->blockSignals(true);
-  ui->sstvModeComboBox->clear();
-  rxModeList.clear();
-  ui->sstvModeComboBox->addItem("Auto");
-  rxModeList.append(NOTVALID);
-  for(int i=0;i<NUMSSTVMODES;i++)
-    {
-      esstvMode m=(esstvMode)i;
-      ui->sstvModeComboBox->addItem(getSSTVModeNameLong(m));
-      rxModeList.append(m);
-    }
-  int newIndex=(currentReal==NOTVALID) ? 0 : rxModeList.indexOf(currentReal);
-  if(newIndex<0) newIndex=0; // stale index (e.g. old settings file) -> fall back to Auto
-  ui->sstvModeComboBox->setCurrentIndex(newIndex);
-  esstvMode nowSelected=rxModeList[newIndex];
+  sstvModeBox::fill(ui->sstvModeComboBox,"Auto");
+  sstvModeBox::select(ui->sstvModeComboBox,currentReal);   // a stale mode leaves "Auto"
+  const esstvMode nowSelected=sstvModeBox::mode(ui->sstvModeComboBox);
   sstvModeIndexRx=(nowSelected==NOTVALID) ? (esstvMode)0 : (esstvMode)((int)nowSelected+1);
   ui->sstvModeComboBox->blockSignals(false);
 }
@@ -306,11 +289,10 @@ bool rxWidget::setRxModeByName(const QString &name)
         }
       if(mode==NOTVALID) return false;
     }
-  int idx=rxModeList.indexOf(mode);
-  if(idx<0) return false;
   ui->sstvModeComboBox->blockSignals(true);
-  ui->sstvModeComboBox->setCurrentIndex(idx);
+  const bool found=sstvModeBox::select(ui->sstvModeComboBox,mode);
   ui->sstvModeComboBox->blockSignals(false);
+  if(!found) return false;
   sstvModeIndexRx=(mode==NOTVALID) ? (esstvMode)0 : (esstvMode)((int)mode+1);
   return true;
 }

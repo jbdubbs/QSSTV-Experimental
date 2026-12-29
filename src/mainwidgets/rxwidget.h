@@ -132,16 +132,10 @@ private:
   QTimer settingsSaveTimer;      // single shot: writes the settings a moment after the last change
   QTimer startStopTimer;         // 250 ms: puts the Play/Stop button in step with the receiver
   bool settingsReady=false;      // init() is done: control changes before that are the program setting up, not the user
-  // Repopulates sstvModeComboBox ("Auto" always first) with every mode,
-  // rebuilds rxModeList in step, and re-selects whichever mode
-  // sstvModeIndexRx previously pointed to if it's still present (else
-  // falls back to "Auto").
+  // Fills sstvModeComboBox ("Auto" first) and re-selects the mode
+  // sstvModeIndexRx points to (else "Auto").
   void rebuildModeComboBox();
   ftpFunctions ff;
   bool doRemove;
-  // Index -> esstvMode map for sstvModeComboBox; index 0 is always the
-  // "Auto" sentinel (NOTVALID). See rebuildModeComboBox()'s comment for
-  // why a direct index<->enum conversion isn't used.
-  QVector<esstvMode> rxModeList;
 };
 #endif // RXWIDGET_H
