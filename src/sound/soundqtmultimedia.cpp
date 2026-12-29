@@ -225,11 +225,11 @@ int soundQtMultimedia::write(uint numFrames)
   if(numFrames==0) return 0;
   const char *p=(const char*)tempTXBuffer;
   qint64 remaining=qint64(numFrames)*sizeof(quint32);
-  // QIODevice::write() on a QAudioSink's pull-mode device only accepts what currently
-  // fits in its internal buffer, returning less (or 0) rather than growing unbounded.
-  // Retrying until everything is accepted is what gives this the same real-time pacing
-  // pa_simple_write's blocking behavior provided for soundPulse -- SSTV TX timing depends
-  // on write() not returning until a device has genuinely consumed a full block.
+  // This must not return before the device has room for the whole block: that is what paces
+  // the transmitter in real time, as pa_simple_write's blocking did for soundPulse. Offer the
+  // sink only what bytesFree() says it can take. write() alone does not do it everywhere: Qt
+  // up to 6.9.1 (Debian 13 has 6.8.2) with PulseAudio/PipeWire accepts all it is given, the
+  // whole picture went out in about a second and most of it was never heard.
   // Bounded (issue #73): bail out if the thread is stopping, the sink died, or no
   // progress is made for a while, instead of spinning forever on a dead device.
   QElapsedTimer stallTimer;
@@ -245,7 +245,9 @@ int soundQtMultimedia::write(uint numFrames)
           stallTimer.restart();
           continue;
         }
-      qint64 written=playbackDevicePtr->write(p,remaining);
+      // whole stereo frames only
+      const qint64 room=qMin<qint64>(remaining,audioSinkPtr->bytesFree()) & ~qint64(sizeof(quint32)-1);
+      qint64 written=room>0 ? playbackDevicePtr->write(p,room) : 0;
       if(written<0)
         {
           errorHandler("Audio playback error",audioErrorString(audioSinkPtr->error()));
