@@ -161,7 +161,7 @@ SOUNDFRAME synthesizer::filter(double sample)
    {
      if(pttToneOtherChannel)
        {
-         ptt=((quint32)toneBuffer[(pttToneCounter++)%TONEBUFLEN])<< 16;
+         ptt=((quint32)(qint32)toneBuffer[(pttToneCounter++)%TONEBUFLEN])<< 16;   // through qint32, as above
          tst+=ptt;
        }
      if(swapChannel)
