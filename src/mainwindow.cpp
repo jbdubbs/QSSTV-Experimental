@@ -679,7 +679,30 @@ void mainWindow::offerUpdateCheck()
   uc->start();
 }
 
+/*!
+  Opens the sound device anew. Events are processed while this runs (stopSoundThread() waiting for the old thread, an
+  error box), so another restart can be asked for in the middle of it. It must not run inside this one, which would
+  take the device away from under it (issue #256): it is noted, and one more restart follows for all that was asked.
+*/
 void mainWindow::restartSound(bool inStartUp)
+{
+  if(soundRestartBusy)
+    {
+      soundRestartAgain=true;
+      return;
+    }
+  soundRestartBusy=true;
+  reopenSound(inStartUp);
+  while(soundRestartAgain && !quitting)
+    {
+      soundRestartAgain=false;
+      reopenSound(false);
+    }
+  soundRestartBusy=false;
+}
+
+//! one restart; only restartSound() calls this
+void mainWindow::reopenSound(bool inStartUp)
 {
   if(!inStartUp) qmlUi::notifyRouteChanged();   // the device was chosen just before: the route chip of the Qt Quick screens says so (at start-up it reads it itself)
   // Issue #11: a device change applied via slotConfigure() used to leave RX stuck
@@ -694,6 +717,7 @@ void mainWindow::restartSound(bool inStartUp)
   // rxWantedActive carries the intent across a failed (re)start: with no working device
   // RX is idle, but it should come back once the user picks one that works (issue #73).
   bool rxWasActive=!rxWidgetPtr->functionsPtr()->isIdle() || rxWantedActive;
+  rxWantedActive=false;   // taken over; set again meanwhile (the next restart reads it) or below if this one fails
   // a headless run (--batch, --listen) has nobody to click a message box away; a --listen run also must not take
   // the receiver being idle meanwhile for a lost device
   const bool headless=fileDecoderPtr->isBatch();
@@ -734,7 +758,7 @@ void mainWindow::restartSound(bool inStartUp)
         }
     }
   soundIOPtr->start();
-  rxWantedActive=rxWasActive && !soundOK;
+  if(rxWasActive && !soundOK) rxWantedActive=true;
   if(!soundOK) return; // leave RX idle; fixing the device in Settings calls restartSound() again
   // Re-arm RX on the new device the same way every other resume path already does
   // (rxwidget.cpp's Start button, txwidget.cpp's post-TX handoff, filedecoder.cpp's

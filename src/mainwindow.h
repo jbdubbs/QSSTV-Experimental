@@ -101,6 +101,9 @@ private:
   void readSettings();
   void writeSettings();
   void restartSound(bool inStartUp);
+  void reopenSound(bool inStartUp);
+  bool soundRestartBusy=false;    // restartSound() is running
+  bool soundRestartAgain=false;   // and another restart was asked for meanwhile
   // Shared recovery for an audio device that died out from under RX -- Windows
   // system sleep is the motivating case (see nativeEvent() below), reached via
   // either that or soundBase::deviceLost() (connected in restartSound()). Skips
