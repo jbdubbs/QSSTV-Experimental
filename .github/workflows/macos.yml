@@ -7,6 +7,12 @@ on:
   release:
     types: [published]   # also fires for pre-releases
   workflow_dispatch:     # manual run from the Actions tab
+    inputs:
+      arch:
+        description: Architectures to build (a release always builds both)
+        type: choice
+        options: [both, arm64]
+        default: both
 permissions:
   contents: write   # attach the build to the release
 concurrency:
@@ -17,12 +23,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {arch: arm64,  runner: macos-15,       qt: brew}   # Apple Silicon (macos-14 images are retired on 2026-11-02)
-          # Intel: Homebrew has no bottles for macos-15-intel any more (Tier 3), so brew compiles Qt, ffmpeg and their
-          # dependencies from source (over 2 hours, and it failed on a python@3.15 link conflict). Qt comes from the official
-          # binaries through aqtinstall instead, as in the AppImage build, and brew only gives the few small libraries.
-          - {arch: x86_64, runner: macos-15-intel, qt: aqt}
+        # arm64: Apple Silicon (macos-14 images are retired on 2026-11-02).
+        # x86_64: Homebrew has no bottles for macos-15-intel any more (Tier 3), so brew compiles Qt, ffmpeg and their
+        # dependencies from source (over 2 hours, and it failed on a python@3.15 link conflict). Qt comes from the official
+        # binaries through aqtinstall instead, as in the AppImage build, and brew only gives the few small libraries.
+        include: >-
+          ${{ fromJSON(inputs.arch == 'arm64'
+          && '[{"arch":"arm64","runner":"macos-15","qt":"brew"}]'
+          || '[{"arch":"arm64","runner":"macos-15","qt":"brew"},{"arch":"x86_64","runner":"macos-15-intel","qt":"aqt"}]') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4

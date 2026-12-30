@@ -6,12 +6,33 @@
 #include <QHash>
 #include <QPainter>
 #include <QToolButton>
+#include <QTranslator>
 #include <QWidget>
 
 namespace
 {
   const int symbolSize=18;          // of a toolbar symbol, in points
   const int emulatedFontPixels=13;  // the size of the macOS system font, for QSSTV_MAC_LOOK elsewhere
+
+  // autoRaise alone leaves a border around a tool button in the macOS style
+  const char flatButtonSheet[]=
+    "QToolButton { border: none; border-radius: 5px; padding: 4px; background: transparent; }"
+    "QToolButton:hover { background: rgba(128,128,128,45); }"
+    "QToolButton:pressed, QToolButton:checked { background: rgba(128,128,128,90); }"
+    "QToolButton:disabled { background: transparent; }";
+
+  // Qt titles the item of the application menu "Preferences..." whatever the action says; macOS calls it Settings
+  class settingsMenuName : public QTranslator
+  {
+  public:
+    using QTranslator::QTranslator;
+    bool isEmpty() const override {return false;}
+    QString translate(const char *context,const char *sourceText,const char *,int) const override
+    {
+      if(qstrcmp(context,"MAC_APPLICATION_MENU")==0 && qstrcmp(sourceText,"Preferences...")==0) return QStringLiteral("Settings...");
+      return QString();
+    }
+  };
 
   // our icon -> the SF Symbol that stands for it (all of them exist on macOS 12, the oldest we support)
   QString symbolName(const QString &resource)
@@ -61,8 +82,9 @@ bool macLook::enabled()
 
 void macLook::setup()
 {
-#ifndef Q_OS_MACOS
   if(!enabled()) return;
+  QApplication::installTranslator(new settingsMenuName(qApp));
+#ifndef Q_OS_MACOS
   QFont f=QApplication::font();
   f.setPixelSize(emulatedFontPixels);
   QApplication::setFont(f);
@@ -137,5 +159,6 @@ void macLook::toolButtons(QWidget *parent)
       else b->setIcon(toolIcon(resource));
       b->setIconSize(QSize(symbolSize,symbolSize));
       b->setAutoRaise(true);
+      b->setStyleSheet(QLatin1String(flatButtonSheet));
     }
 }

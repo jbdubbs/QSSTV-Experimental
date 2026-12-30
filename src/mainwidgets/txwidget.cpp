@@ -71,6 +71,8 @@ txWidget::txWidget(QWidget *parent) :  QWidget(parent), ui(new Ui::txWidget)
   ui->setupUi(this);
   macLook::systemFonts(this);   // before anything measures a font
   styleToolButtons(this);
+  // at the smallest window the Mac buttons leave the row under the picture so narrow that only the knob was left of it
+  if(macLook::enabled()) ui->qualitySlider->setMinimumWidth(100);
   ui->previewWidget->setType(imageViewer::PREVIEW);
   txFunctionsPtr=new txFunctions(this);
   imageViewerPtr=ui->imageFrame;
