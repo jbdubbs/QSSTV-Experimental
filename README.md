@@ -38,7 +38,7 @@ This program is based in part on QSSTV and, like it, is released under the GNU G
 - **Windows** (64-bit, 10 1809 or later, or 11)
 - **Linux AppImage** (x86_64/arm64 - Ubuntu 24.04, Fedora 40 or similar and later; needs glibc 2.39 or newer)
 - **Linux .deb and .rpm** (x86_64/arm64 - Debian 13, Ubuntu 26.04 LTS, Fedora 41 and later; they use the distribution's own Qt 6, so older releases such as Ubuntu 24.04 use the AppImage)
-- **macOS** (macOS 15 or later, Intel or Apple Silicon; tested by several users and working. Bug reports are welcome)
+- **macOS** (macOS 15 or later, Intel or Apple Silicon; Now tested in macOS 26/27 VMs for both. Bug reports are welcome)
 - **Android** (10 or later)
 
 ### What's New?
@@ -91,7 +91,7 @@ Ready-to-run builds are published on the [Releases page](https://github.com/jbdu
 
 - **Linux:** download the `.AppImage`, make it executable (`chmod +x QSSTV-Experimental-*.AppImage`) and run it. DEB and RPM packages require Debian 13 and Fedora 41 due to Qt version.  WILL NOT work on an older distro.  Use the AppImage instead.
 - **Windows:** download and run the `-win64.exe` installer. The installer is unsigned, so Windows SmartScreen may warn: choose "More info", then "Run anyway".
-- **macOS (experimental):** Released for Intel/Apple Silicon but no testing hardware.  Give it a try, and file an issue if it doesn't work. MacOS 15 or later.
+- **macOS (experimental):** Released for Intel/Apple Silicon.  MacOS 15 or later.  Now tested in-house.
 - **Android:** download and side-load the APK from the releases page.  Android 10 or higher.
 ## User's Guide
 
