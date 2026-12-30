@@ -276,6 +276,21 @@ Headless checks work as on Linux: `QSSTV_BIN=build/qsstv-experimental.app/Conten
 Homebrew bash, `brew install bash`, since macOS ships bash 3.2). Ogg Vorbis files are decoded with libvorbisfile
 because macOS's audio decoder does not handle Vorbis.
 
+### macOS build in a VM
+
+`tools/macos-release.sh` builds, tests and packages the app in a macOS 15 VM on a Linux computer, with no GitHub runner: it sends the
+working tree over SSH, runs `tools/macos-build.sh` there (the steps of the workflow) and fetches the `.dmg`. `tools/macos-build.sh`
+also runs on a real Mac. It takes Qt from qt.io and the small libraries from Homebrew, and builds the architecture of the Mac itself.
+
+The VM is an Apple Silicon one in [reims-ctl](https://github.com/steelbrain/reims-vgpu), set up once:
+
+1. `reims-ctl create macos-15 --ipsw 15.6.1 --disk-size 128G --memory 4G --ssh-port 2222`, then `reims-ctl start macos-15` and go through
+   macOS setup. Turn off automatic updates, and turn on System Settings > General > Sharing > Remote Login.
+2. Make a key and put it on the VM:
+   `ssh-keygen -t ed25519 -N '' -f ~/.ssh/qsstv_macos15_ed25519 && ssh-copy-id -i ~/.ssh/qsstv_macos15_ed25519 -p 2222 USER@127.0.0.1`
+3. In the VM, install the Command Line Tools (`xcode-select --install`) and [Homebrew](https://brew.sh).
+4. `tools/macos-release.sh --setup` installs the libraries and Qt, then builds.
+
 ## Android (in development)
 
 The Android build lives in this tree. It receives and transmits through the phone's own microphone
