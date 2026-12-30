@@ -1,4 +1,5 @@
 #include "waterfallform.h"
+#include "maclook.h"
 #include "ui_waterfallform.h"
 #include "appglobal.h"
 #include "waterfalltext.h"
@@ -9,6 +10,7 @@ waterfallForm::waterfallForm(QWidget *parent) :
   ui(new Ui::waterfallForm)
 {
   ui->setupUi(this);
+  macLook::systemFonts(this);
   connect (ui->text1PushButton,SIGNAL(clicked()),SLOT(slotText1()));
   connect (ui->text2PushButton,SIGNAL(clicked()),SLOT(slotText2()));
   connect (ui->text3PushButton,SIGNAL(clicked()),SLOT(slotText3()));

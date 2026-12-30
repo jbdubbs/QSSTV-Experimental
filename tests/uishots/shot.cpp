@@ -17,6 +17,7 @@
 #include "mainwindow.h"
 #include "configdialog.h"
 #include "uimode.h"
+#include "maclook.h"
 #include "touchpage.h"
 #include "reflow.h"
 #include "gallerywidget.h"
@@ -46,6 +47,7 @@ int main(int argc, char **argv)
   QCoreApplication::setOrganizationName("qsstv-uishots");
   QCoreApplication::setApplicationName("qsstv-uishots");
   QApplication app(argc, argv);
+  macLook::setup();   // QSSTV_MAC_LOOK: the fonts and sizes of the macOS interface
   if (uiMode::touch())   // as in main.cpp
     {
       QApplication::setStyle(new touchStyle(QApplication::style()->name()));

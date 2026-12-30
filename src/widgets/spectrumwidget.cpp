@@ -1,4 +1,5 @@
 #include "spectrumwidget.h"
+#include "maclook.h"
 #include "appglobal.h"
 #include "ui_spectrumwidget.h"
 #include "supportfunctions.h"
@@ -9,6 +10,7 @@
 spectrumWidget::spectrumWidget(QWidget *parent) : QFrame(parent),  ui(new Ui::spectrumWidget)
 {
   ui->setupUi(this);
+  macLook::systemFonts(this);
   readSettings();
   connect(ui->maxDbSpinbox,SIGNAL(valueChanged(int)),SLOT(slotMaxDbChanged(int)));
   connect(ui->rangeSpinbox,SIGNAL(valueChanged(int)),SLOT(slotRangeChanged(int)));

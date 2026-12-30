@@ -1,4 +1,5 @@
 #include "drmstatusframe.h"
+#include "maclook.h"
 #include "ui_drmstatusframe.h"
 #include "appglobal.h"
 #include "drmrx/demodulator.h"
@@ -10,6 +11,7 @@ drmStatusFrame::drmStatusFrame(QWidget *parent) :
   ui(new Ui::drmStatusFrame)
 {
   ui->setupUi(this);
+  macLook::systemFonts(this);
   greenPXM=new QPixmap(40,30);
   greenPXM->fill(Qt::green);
   redPXM=new QPixmap(40,30);

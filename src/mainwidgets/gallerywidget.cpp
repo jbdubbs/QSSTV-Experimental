@@ -1,4 +1,5 @@
 #include "gallerywidget.h"
+#include "maclook.h"
 #include "ui_gallerywidget.h"
 #include "configparams.h"
 #include "logging.h"
@@ -21,6 +22,7 @@ galleryWidget::galleryWidget(QWidget *parent) :
   ui(new Ui::galleryWidget)
 {
   ui->setupUi(this);
+  macLook::systemFonts(this);
   ui->tabWidget->setCurrentIndex(0);
 #ifdef Q_OS_MACOS
   // the Gallery's tabs (RX SSTV, RX DRM, ...) sit inside the Gallery tab of the main window and looked like a second row of the same tabs:

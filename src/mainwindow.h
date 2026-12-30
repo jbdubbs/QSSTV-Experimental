@@ -93,6 +93,7 @@ private slots:
 #endif
 
 private:
+  void setupMacMenus(QAction *fullScreen);   // the menus as macOS has them (#263)
   Ui::MainWindow *ui;
   appImageUpdater *updater=nullptr;   // the running AppImage update, see startAppImageUpdate()
   bool quitting=false; // set once quit is confirmed; QApplication::quit() re-sends closeEvent

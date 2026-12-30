@@ -1,4 +1,5 @@
 #include "textdisplay.h"
+#include "maclook.h"
 #include "ui_textdisplay.h"
 
 textDisplay::textDisplay(QWidget *parent) :
@@ -6,6 +7,7 @@ textDisplay::textDisplay(QWidget *parent) :
   ui(new Ui::textDisplay)
 {
   ui->setupUi(this);
+  macLook::systemFonts(this);
 }
 
 textDisplay::~textDisplay()

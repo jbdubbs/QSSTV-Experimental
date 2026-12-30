@@ -34,6 +34,7 @@
 #endif
 #include "applog.h"
 #include "mainwindow.h"
+#include "maclook.h"
 #include "appimageintegration.h"
 #include "appimageupdater.h"
 #include <QProgressDialog>
@@ -156,6 +157,7 @@ mainWindow::mainWindow(QWidget *parent) : QMainWindow(parent),  ui(new Ui::MainW
   beaconCountdownLabel->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);
   beaconCountdownLabel->hide();
   ui->statusBar->addWidget(beaconCountdownLabel);
+  macLook::systemFonts(this);   // after the status bar has its widgets
   spectrumFramePtr=ui->spectrumFrame;
 
 
@@ -207,6 +209,7 @@ mainWindow::mainWindow(QWidget *parent) : QMainWindow(parent),  ui(new Ui::MainW
       ui->menuHelp->addSeparator();
       QAction *upd=ui->menuHelp->addAction(tr("Check for updates..."));
       connect(upd,&QAction::triggered,this,&mainWindow::slotCheckForUpdatesWeb);
+      if(macLook::enabled()) upd->setMenuRole(QAction::ApplicationSpecificRole);   // a Mac has it in the application menu
       QAction *autoUpd=ui->menuHelp->addAction(tr("Check for updates at startup"));
       autoUpd->setCheckable(true);
       autoUpd->setChecked(QSettings().value("update/autoCheck",false).toBool());
@@ -242,6 +245,7 @@ mainWindow::mainWindow(QWidget *parent) : QMainWindow(parent),  ui(new Ui::MainW
   fs->setShortcut(Qt::Key_F | Qt::CTRL);
   connect(fs, SIGNAL(triggered()), this, SLOT(slotFullScreen()));
   this->addAction(fs);
+  if(macLook::enabled()) setupMacMenus(fs);
 
 #ifdef ENABLELOGGING
   connect(ui->actionLogSettings, SIGNAL(triggered()),SLOT(slotLogSettings()));
@@ -1310,8 +1314,45 @@ void mainWindow::cleanUpCache(QString dirPath)
     }
 }
 
+/*!
+  The menus as macOS has them (#263): the roles put About, Settings, the update check and Quit into the application menu
+  under their usual names and shortcuts, and there is a Window menu. Full screen is Control+Command+F (Command+F means Find).
+*/
+void mainWindow::setupMacMenus(QAction *fullScreen)
+{
+  ui->actionAboutQSSTV->setMenuRole(QAction::AboutRole);
+  ui->actionAboutQt->setMenuRole(QAction::AboutQtRole);
+  ui->actionExit->setMenuRole(QAction::QuitRole);
+  ui->actionExit->setShortcut(QKeySequence::Quit);
+  ui->actionConfigure->setMenuRole(QAction::PreferencesRole);
+  ui->actionConfigure->setText(tr("Settings..."));
+  ui->actionConfigure->setShortcut(QKeySequence::Preferences);
+  configDialogPtr->setWindowTitle(tr("Settings"));
+
+  QMenu *windowMenu=new QMenu(tr("Window"),this);
+  ui->menubar->insertMenu(ui->menuHelp->menuAction(),windowMenu);
+  QAction *minimize=windowMenu->addAction(tr("Minimize"),this,[]{if(QWidget *w=QApplication::activeWindow()) w->showMinimized();});
+  minimize->setShortcut(Qt::CTRL | Qt::Key_M);
+  windowMenu->addAction(tr("Zoom"),this,[]
+    {
+      if(QWidget *w=QApplication::activeWindow()) w->setWindowState(w->windowState() ^ Qt::WindowMaximized);
+    });
+  fullScreen->setText(tr("Full Screen"));
+  fullScreen->setShortcut(Qt::META | Qt::CTRL | Qt::Key_F);   // Qt::META is the Control key on a Mac
+  windowMenu->addAction(fullScreen);
+  windowMenu->addSeparator();
+  // closes the window in front; on the main window that is the same as its red button
+  QAction *closeWindow=windowMenu->addAction(tr("Close Window"),this,[]{if(QWidget *w=QApplication::activeWindow()) w->close();});
+  closeWindow->setShortcut(QKeySequence::Close);
+}
+
 void mainWindow::slotFullScreen()
 {
+  if(macLook::enabled())
+    {
+      setWindowState(windowState() ^ Qt::WindowFullScreen);   // back to the window as it was, also after the green button
+      return;
+    }
   if(isFullScreen())
     {
       this->setWindowState(Qt::WindowMaximized);

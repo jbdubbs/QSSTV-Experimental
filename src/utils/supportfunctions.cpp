@@ -20,6 +20,7 @@
 ***************************************************************************/
 
 #include "supportfunctions.h"
+#include "maclook.h"
 #include "appglobal.h"
 #include "avifenc.h"
 #include "jp2io.h"
@@ -471,7 +472,7 @@ void styleToolButtons(QWidget *parent)
   const QString css=toolButtonSheet();
   foreach(QToolButton *b,parent->findChildren<QToolButton *>()) b->setStyleSheet(css);
 #else
-  Q_UNUSED(parent);
+  macLook::toolButtons(parent);
 #endif
 }
 
@@ -481,7 +482,7 @@ void startStopButtonLook(QToolButton *b,bool running,const QString &startTip,con
   const QVariant now=b->property("startStopRunning");
   if(now.isValid() && now.toBool()==running) return;
   b->setProperty("startStopRunning",running);
-  b->setIcon(QIcon(running ? ":/icons/tb_stop.png" : ":/icons/tb_start.png"));
+  b->setIcon(running ? macLook::toolIcon(":/icons/tb_stop.png",QColor(255,59,48)) : macLook::toolIcon(":/icons/tb_start.png",QColor(40,180,70)));
   b->setToolTip(running ? stopTip : startTip);
   b->setStatusTip(running ? stopTip : startTip);
 }

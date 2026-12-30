@@ -148,6 +148,7 @@ set(QSSTV_SOURCES
     utils/loggingparams.cpp
     appglobal.cpp
     utils/supportfunctions.cpp
+    widgets/maclook.cpp
     sound/wavio.cpp
     sound/wavreader.cpp
     config/directoriesconfig.cpp

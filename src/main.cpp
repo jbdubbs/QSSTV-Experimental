@@ -44,6 +44,7 @@
 #include "qmlui.h"
 #include "touchpage.h"
 #include "lefttabsstyle.h"
+#include "maclook.h"
 #include "appglobal.h"
 #include "mainwindow.h"
 #include "platformfiles.h"
@@ -457,6 +458,7 @@ int main( int argc, char ** argv )
   openWith openFilter;   // "Open with QSSTV-Experimental" for an audio recording
 #endif
   applySchemeAwareFusionPalette();
+  macLook::setup();
 #ifdef Q_OS_MACOS
   // the macOS style centers every tab bar: start them at the left edge, as on the other systems (the style underneath stays)
   if(!uiMode::touch()) QApplication::setStyle(new leftTabsStyle(QApplication::style()->name()));

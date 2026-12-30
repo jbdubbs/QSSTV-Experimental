@@ -103,16 +103,9 @@ jobs:
             [ "$sz" -gt 6000000 ] || exit 1
           done
 
+      # the icon drawn to the macOS shape, made by packaging/macos/make-icon.py
       - name: Create app icon
-        run: |
-          set -e
-          mkdir qsstv.iconset
-          I=packaging/linux/icons/qsstv-experimental
-          cp $I-16.png qsstv.iconset/icon_16x16.png;     cp $I-32.png  qsstv.iconset/icon_16x16@2x.png
-          cp $I-32.png qsstv.iconset/icon_32x32.png;     cp $I-64.png  qsstv.iconset/icon_32x32@2x.png
-          cp $I-128.png qsstv.iconset/icon_128x128.png;  cp $I-256.png qsstv.iconset/icon_128x128@2x.png
-          cp $I-256.png qsstv.iconset/icon_256x256.png;  cp $I-512.png qsstv.iconset/icon_256x256@2x.png
-          iconutil -c icns qsstv.iconset -o build/qsstv-experimental.app/Contents/Resources/qsstv-experimental.icns
+        run: iconutil -c icns packaging/macos/qsstv-experimental.iconset -o build/qsstv-experimental.app/Contents/Resources/qsstv-experimental.icns
 
       - name: Bundle Qt and sign
         run: |

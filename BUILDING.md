@@ -261,8 +261,12 @@ cmake --build build -j"$(sysctl -n hw.ncpu)"
 
 This produces `build/qsstv-experimental.app`. To make it self-contained, run `"$(brew --prefix qt@6)/bin/macdeployqt" build/qsstv-experimental.app`
 and sign it ad hoc with `codesign --force --deep --sign - build/qsstv-experimental.app`; `.github/workflows/macos.yml` does exactly
-this, adds the icon, and publishes a `.dmg` as a workflow artifact (Actions > "macOS build" > a run >
+this, adds the icon (`packaging/macos/qsstv-experimental.iconset`, made by `packaging/macos/make-icon.py`), and publishes a `.dmg` as a workflow artifact (Actions > "macOS build" > a run >
 Artifacts).
+
+The desktop interface has its own look on macOS (`src/widgets/maclook.cpp`: system font, flat toolbar buttons with SF Symbols,
+macOS menus). `QSSTV_MAC_LOOK=1` shows its fonts, sizes and menus on another system, to check the layout without a Mac; the
+symbols exist only on macOS.
 
 The build is not notarized, so Gatekeeper blocks the first launch of a downloaded copy. Either right-click the app,
 choose Open, then Open again, or run `xattr -dr com.apple.quarantine QSSTV-Experimental.app`. On first use macOS asks

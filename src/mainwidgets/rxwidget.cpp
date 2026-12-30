@@ -1,4 +1,5 @@
 #include "rxwidget.h"
+#include "maclook.h"
 #include "appglobal.h"
 #include "dispatcher.h"
 #include "dirdialog.h"
@@ -39,6 +40,7 @@
 rxWidget::rxWidget(QWidget *parent):QWidget(parent),ui(new Ui::rxWidget)
 {
   ui->setupUi(this);
+  macLook::systemFonts(this);
   styleToolButtons(this);
   rxFunctionsPtr=new rxFunctions();
   ui->syncWidget->setHorizontal(false);

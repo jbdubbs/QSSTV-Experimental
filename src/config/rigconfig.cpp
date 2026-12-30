@@ -20,6 +20,7 @@
 ***************************************************************************/
 
 #include "rigconfig.h"
+#include "maclook.h"
 #include "ui_rigconfig.h"
 #include "appglobal.h"
 #include "configparams.h"
@@ -36,6 +37,7 @@
 rigConfig::rigConfig(QWidget *parent) : baseConfig(parent),  ui(new Ui::rigConfig)
 {
   ui->setupUi(this);
+  macLook::systemFonts(this);
   connect(ui->enableCATCheckBox,SIGNAL(clicked()),SLOT(slotEnableCAT()));
   connect(ui->enablePTTCheckBox,SIGNAL(clicked()),SLOT(slotEnablePTT()));
   // a port chosen or typed after both boxes were ticked is checked too

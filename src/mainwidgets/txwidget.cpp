@@ -1,4 +1,5 @@
 #include "txwidget.h"
+#include "maclook.h"
 #include "appglobal.h"
 #include <QTimeZone>
 #include "drmparams.h"
@@ -68,6 +69,7 @@ txWidget::txWidget(QWidget *parent) :  QWidget(parent), ui(new Ui::txWidget)
 {
   QString tmp;
   ui->setupUi(this);
+  macLook::systemFonts(this);   // before anything measures a font
   styleToolButtons(this);
   ui->previewWidget->setType(imageViewer::PREVIEW);
   txFunctionsPtr=new txFunctions(this);
@@ -999,6 +1001,7 @@ void txWidget::slotGenerateSignal()
   QDialog qd;
   Ui::freqForm ff;
   ff.setupUi(&qd);
+  macLook::systemFonts(&qd);
 
   QSettings qSettings;
   qSettings.beginGroup("TX");
@@ -1081,6 +1084,7 @@ void txWidget::slotSweepSignal()
   QDialog qd;
   Ui::sweepForm ff;
   ff.setupUi(&qd);
+  macLook::systemFonts(&qd);
 
   QSettings qSettings;
   qSettings.beginGroup("TX");
@@ -1802,18 +1806,22 @@ void txWidget::updateBeaconUi()
   if(beaconRunning)
     {
       // the beacon icon with a green tint overlay
-      QPixmap pm(":/icons/tb_beacon.png");
-      QPainter painter(&pm);
-      painter.setCompositionMode(QPainter::CompositionMode_SourceAtop);
-      painter.fillRect(pm.rect(),QColor(0,200,0,130));
-      painter.end();
-      icon=QIcon(pm);
+      if(macLook::enabled()) icon=macLook::toolIcon(":/icons/tb_beacon.png",QColor(40,180,70));
+      else
+        {
+          QPixmap pm(":/icons/tb_beacon.png");
+          QPainter painter(&pm);
+          painter.setCompositionMode(QPainter::CompositionMode_SourceAtop);
+          painter.fillRect(pm.rect(),QColor(0,200,0,130));
+          painter.end();
+          icon=QIcon(pm);
+        }
       ui->beaconToolButton->setStyleSheet(beaconBaseSheet+"QToolButton { background-color: rgba(0,200,0,70); border: 1px solid rgb(0,140,0); border-radius: 4px; }");
       tip=QString("WA8LMF Beacon Mode, %1, every %2 min - click to stop").arg(QString(beaconUsesCamera ? "webcam" : "picture")).arg(beaconMinutes);
     }
   else
     {
-      icon=QIcon(":/icons/tb_beacon.png");
+      icon=macLook::toolIcon(":/icons/tb_beacon.png");
       ui->beaconToolButton->setStyleSheet(beaconBaseSheet);
       tip="WA8LMF Beacon Mode";
     }
