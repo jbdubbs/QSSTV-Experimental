@@ -4,6 +4,7 @@
 #include <QColor>
 #include <QFontInfo>
 #include <QHash>
+#include <QIconEngine>
 #include <QPainter>
 #include <QToolButton>
 #include <QTranslator>
@@ -32,6 +33,32 @@ namespace
       if(qstrcmp(context,"MAC_APPLICATION_MENU")==0 && qstrcmp(sourceText,"Preferences...")==0) return QStringLiteral("Settings...");
       return QString();
     }
+  };
+
+  // An icon drawn higher than Apple lays it out, by a ninth of its height (2 points at symbolSize). Every pixmap still comes from
+  // the symbol, so it keeps following the text color.
+  class raisedIcon : public QIconEngine
+  {
+  public:
+    explicit raisedIcon(const QIcon &source) : icon(source) {}
+    QPixmap scaledPixmap(const QSize &size,QIcon::Mode mode,QIcon::State state,qreal scale) override
+    {
+      const QPixmap source=icon.pixmap(size,scale,mode,state);
+      QPixmap raised(source.size());
+      raised.setDevicePixelRatio(source.devicePixelRatio());
+      raised.fill(Qt::transparent);
+      QPainter painter(&raised);
+      painter.drawPixmap(QPointF(0,-size.height()/9.0),source);
+      return raised;
+    }
+    QPixmap pixmap(const QSize &size,QIcon::Mode mode,QIcon::State state) override {return scaledPixmap(size,mode,state,1.0);}
+    void paint(QPainter *painter,const QRect &rect,QIcon::Mode mode,QIcon::State state) override
+    {
+      painter->drawPixmap(rect.topLeft(),scaledPixmap(rect.size(),mode,state,painter->device()->devicePixelRatio()));
+    }
+    QIconEngine *clone() const override {return new raisedIcon(icon);}
+  private:
+    const QIcon icon;
   };
 
   // our icon -> the SF Symbol that stands for it (all of them exist on macOS 12, the oldest we support)
@@ -122,7 +149,8 @@ QIcon macLook::toolIcon(const QString &resource)
       if(!name.isEmpty())
         {
           const QIcon symbol=QIcon::fromTheme(name);
-          if(!symbol.isNull()) return symbol;
+          // the box of the save symbol, under its arrow, would sit lower than the symbols next to it
+          if(!symbol.isNull()) return name=="square.and.arrow.down" ? QIcon(new raisedIcon(symbol)) : symbol;
         }
     }
   return QIcon(resource);
