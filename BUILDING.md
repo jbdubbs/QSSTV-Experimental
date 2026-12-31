@@ -241,7 +241,7 @@ Homebrew `libavif`), and libavif must be built with the libaom encoder. It sends
 Encoding), saves received pictures as AVIF (the picture file format list offers AVIF whenever libavif is built in), and opens
 AVIF files when Qt has no AVIF plugin, as on Android. Without libavif at build time the DRM AVIF choice is grayed out and
 AVIF files need the plugin. All the release builds include libavif. The macOS CI job checks an AVIF DRM round trip on the
-bundled app (`.github/workflows/macos.yml`); `tests/imagefmt/app.sh` checks the plugin-less AVIF paths.
+bundled app (`.github/workflows/macos.yml`), and `tools/macos-build.sh` does the same; `tests/imagefmt/app.sh` checks the plugin-less AVIF paths.
 
 The Android app has neither plugin. It reads HEIC/HEIF by letting the phone decode the picture when it is picked or shared
 (`FileHelper.decodeToPng`, called from `platformFiles::importPicked`), so no HEVC decoder is built in; HEIC is not offered as a
@@ -249,9 +249,9 @@ file format to save.
 
 ## macOS
 
-Apple Silicon (arm64) and Intel (x86_64): CI builds each natively (on `macos-15` and `macos-15-intel`
-runners; because Homebrew's libraries target the runner's OS, both builds require macOS 15 or newer), builds and decodes test recordings on every change, and testers
-have verified the app's operation on real Intel and Apple Silicon Macs. CI cannot cover live audio, the microphone prompt, the GUI or CAT.
+Apple Silicon (arm64) and Intel (x86_64); both builds require macOS 15 or newer. The release builds are made with
+`tools/macos-release.sh` in a VM (below). Testers have verified the app's operation on real Intel and Apple Silicon Macs. The headless
+tests cannot cover live audio, the microphone prompt, the GUI or CAT.
 
 ```
 brew install cmake pkg-config qt@6 fftw openjpeg hamlib libvorbis
@@ -261,8 +261,8 @@ cmake --build build -j"$(sysctl -n hw.ncpu)"
 
 This produces `build/qsstv-experimental.app`. To make it self-contained, run `"$(brew --prefix qt@6)/bin/macdeployqt" build/qsstv-experimental.app`
 and sign it ad hoc with `codesign --force --deep --sign - build/qsstv-experimental.app`; `.github/workflows/macos.yml` does exactly
-this, adds the icon (`packaging/macos/qsstv-experimental.iconset`, made by `packaging/macos/make-icon.py`), and publishes a `.dmg` as a workflow artifact (Actions > "macOS build" > a run >
-Artifacts).
+this, adds the icon (`packaging/macos/qsstv-experimental.iconset`, made by `packaging/macos/make-icon.py`), and keeps a `.dmg` as a workflow artifact (Actions > "macOS build" > a run >
+Artifacts). That workflow is run by hand only, as a fallback, and does not touch releases.
 
 The desktop interface has its own look on macOS (`src/widgets/maclook.cpp`: system font, flat toolbar buttons with SF Symbols,
 macOS menus). `QSSTV_MAC_LOOK=1` shows its fonts, sizes and menus on another system, to check the layout without a Mac; the
@@ -285,6 +285,11 @@ also runs on a real Mac. It takes Qt from qt.io and the small libraries from Hom
 It builds arm64 by default; `--arch x86_64` builds the Intel app and `--arch all` both. For Intel on Apple Silicon the small libraries are
 compiled from source (`tools/build-macos-x86-deps.sh`, about 25 minutes in the VM, once). Rosetta does not work in a reims-ctl VM, so the
 Intel app is built there without its tests: try it on an Intel Mac or VM.
+
+**For a release:** push the tag, create the GitHub release for it (a draft will do), check out the tag and run
+`tools/macos-release.sh --upload TAG`. It builds both apps from scratch and attaches `QSSTV-Experimental-TAG-macos-arm64.dmg` and
+`-x86_64.dmg` to the release, after both are built and the arm64 one has passed its tests. It refuses before building if the checked-out
+commit is not the tagged one, a tracked file is changed, or the release already has those files (`--replace` to replace them).
 
 The VM is an Apple Silicon one in [reims-ctl](https://github.com/steelbrain/reims-vgpu), set up once:
 
