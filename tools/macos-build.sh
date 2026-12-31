@@ -3,33 +3,54 @@
 # tools/macos-release.sh runs it in a macOS VM from Linux.
 #
 #   tools/macos-build.sh setup                  install what is needed (Homebrew must be there), once
-#   tools/macos-build.sh build [--no-test]      build, test and package WORK/out/QSSTV-Experimental-macos-<arch>.dmg
+#   tools/macos-build.sh build [--arch arm64|x86_64] [--no-test]
+#                                               build, test and package WORK/out/QSSTV-Experimental-macos-<arch>.dmg
 #
+#   --arch      default: that of the Mac. An Apple Silicon Mac also builds x86_64 (Intel)
 #   --no-test   leave out the headless decode, encode, AVIF and HEIC tests
 #
-# WORK (default ~/qsstv-build) holds Qt, the AVIF plugin, the build tree and the result; JOBS (default 8) is the number of compilers.
-# Qt is the official one from qt.io (through aqtinstall), which has both architectures; the small libraries come from Homebrew, so only
-# the architecture of the Mac itself can be built. Keep it bash 3.2: that is what macOS has.
+# WORK (default ~/qsstv-build) holds Qt, the libraries, the build tree and the result; JOBS (default 8) is the number of compilers.
+# Qt is the official one from qt.io (through aqtinstall), which has both architectures. The small libraries come from Homebrew for the
+# Mac's own architecture; for Intel on Apple Silicon tools/build-macos-x86-deps.sh compiles them. A Mac that cannot run Intel programs
+# (a virtual machine without a working Rosetta) builds the Intel app without testing it. Keep it bash 3.2: that is what macOS has.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=${WORK:-$HOME/qsstv-build}
 JOBS=${JOBS:-8}
-ARCH=$(uname -m)
+HOSTARCH=$(uname -m)
+ARCH=$HOSTARCH
+TEST=1
+CMD=${1:-}
+[ $# = 0 ] || shift
+while [ $# -gt 0 ]; do
+  case $1 in
+    --arch) ARCH=${2:-}; shift 2 ;;
+    --no-test) TEST=0; shift ;;
+    *) CMD=""; shift ;;
+  esac
+done
+CROSS=0
+if [ "$ARCH" != "$HOSTARCH" ]; then
+  [ "$ARCH" = x86_64 ] && [ "$HOSTARCH" = arm64 ] || { echo "a $HOSTARCH Mac cannot build $ARCH" >&2; exit 2; }
+  CROSS=1
+fi
 QT_VERSION=${QT_VERSION:-6.11.2}       # as packaging/appimage/Dockerfile
 KIMAGEFORMATS_TAG=v6.10.0              # as packaging/appimage/Dockerfile
 QT_PREFIX=$WORK/Qt/$QT_VERSION/macos
 KIF_PLUGIN=$WORK/kimg_avif-$KIMAGEFORMATS_TAG-qt$QT_VERSION-$ARCH.dylib
+DEPS=$WORK/deps-$ARCH                   # the libraries of a cross build
 
 [ "$(uname)" = Darwin ] || { echo "this runs on macOS; from Linux use tools/macos-release.sh" >&2; exit 2; }
 BREW=$(command -v brew || true)
 [ -n "$BREW" ] || { [ -x /opt/homebrew/bin/brew ] && BREW=/opt/homebrew/bin/brew; } || BREW=/usr/local/bin/brew
 [ -x "$BREW" ] || { echo "Homebrew is not installed (https://brew.sh)" >&2; exit 2; }
 eval "$("$BREW" shellenv)"
+if [ $CROSS = 1 ]; then LIBS=$DEPS; else LIBS=$(brew --prefix); fi
 step() { echo; echo "== $*"; }
 
 setup() {
   step "Homebrew packages"
-  HOMEBREW_NO_AUTO_UPDATE=1 brew install fftw openjpeg hamlib pkg-config cmake coreutils ffmpeg libvorbis vorbis-tools bash libavif
+  HOMEBREW_NO_AUTO_UPDATE=1 brew install fftw openjpeg hamlib pkg-config cmake coreutils ffmpeg libvorbis vorbis-tools bash libavif meson ninja nasm
   mkdir -p "$WORK"
   [ -x "$WORK/venv/bin/aqt" ] || { python3 -m venv "$WORK/venv"; "$WORK/venv/bin/pip" install --quiet aqtinstall pillow; }
   if [ ! -x "$QT_PREFIX/bin/macdeployqt" ]; then
@@ -48,8 +69,8 @@ avif_plugin() {
   cmake -S "$d/ecm" -B "$d/ecm/build" -DCMAKE_INSTALL_PREFIX="$d/prefix" -DBUILD_TESTING=OFF -DBUILD_HTML_DOCS=OFF -DBUILD_MAN_DOCS=OFF -DBUILD_QTHELP_DOCS=OFF >/dev/null
   cmake --install "$d/ecm/build" >/dev/null
   git clone -q --depth 1 --branch "$KIMAGEFORMATS_TAG" https://invent.kde.org/frameworks/kimageformats.git "$d/kif"
-  cmake -S "$d/kif" -B "$d/kif/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_PREFIX;$d/prefix;$(brew --prefix)" \
-    -DCMAKE_OSX_ARCHITECTURES="$ARCH" -DKIMAGEFORMATS_HEIF=OFF -DBUILD_TESTING=OFF >/dev/null
+  cmake -S "$d/kif" -B "$d/kif/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_PREFIX;$d/prefix;$LIBS" \
+    -DCMAKE_OSX_ARCHITECTURES="$ARCH" -DKIMAGEFORMATS_HEIF=OFF -DBUILD_TESTING=OFF ${CROSS_CMAKE:+$CROSS_CMAKE} >/dev/null
   cmake --build "$d/kif/build" --target kimg_avif -j "$JOBS" >/dev/null
   cp "$(find "$d/kif/build" -name kimg_avif.dylib | head -1)" "$KIF_PLUGIN"
 }
@@ -86,16 +107,28 @@ tests_bundled() {
 }
 
 build() {
-  local test=1
-  [ "${1:-}" = --no-test ] && test=0
+  local test=$TEST
   [ -x "$QT_PREFIX/bin/macdeployqt" ] || { echo "run '$0 setup' first" >&2; exit 2; }
+  CROSS_CMAKE=""
+  if [ $CROSS = 1 ]; then
+    step "Libraries for $ARCH"
+    JOBS=$JOBS bash "$ROOT/tools/build-macos-x86-deps.sh" "$DEPS"
+    # only these libraries: Homebrew's are of the other architecture
+    export PKG_CONFIG_LIBDIR=$DEPS/lib/pkgconfig PKG_CONFIG_PATH=""
+    CROSS_CMAKE=-DCMAKE_IGNORE_PREFIX_PATH=$(brew --prefix)
+    if [ $test = 1 ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+      echo "this Mac cannot run Intel programs: the app is built without the tests; try it on an Intel Mac"
+      test=0
+    fi
+  fi
   avif_plugin
   local b=$WORK/build-$ARCH out=$WORK/out
   T=$(mktemp -d)
   trap 'rm -rf "$T"' EXIT
 
   step "Configure and build ($ARCH)"
-  cmake -S "$ROOT/src" -B "$b" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_PREFIX" -DCMAKE_OSX_ARCHITECTURES="$ARCH" >"$T/configure.log" 2>&1 ||
+  cmake -S "$ROOT/src" -B "$b" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_PREFIX" -DCMAKE_OSX_ARCHITECTURES="$ARCH" \
+    ${CROSS_CMAKE:+$CROSS_CMAKE} >"$T/configure.log" 2>&1 ||
     { cat "$T/configure.log"; exit 1; }
   cmake --build "$b" -j "$JOBS"
   local bin=$b/qsstv-experimental.app/Contents/MacOS/qsstv-experimental
@@ -131,6 +164,12 @@ build() {
     otool -L "$f" 2>/dev/null | tail -n +2 | grep -E "^[[:space:]]+($(brew --prefix)|/usr/local|$WORK)/" | sed "s|^|$f:|" || true
   done >"$T/outside.txt"
   [ ! -s "$T/outside.txt" ] || { echo "libraries outside the bundle:"; cat "$T/outside.txt"; exit 1; }
+  # and every program file in it must be for this architecture alone
+  find "$app" -type f | while IFS= read -r f; do
+    a=$(lipo -archs "$f" 2>/dev/null) || continue
+    [ "$a" = "$ARCH" ] || echo "$f: $a"
+  done >"$T/arch.txt"
+  [ ! -s "$T/arch.txt" ] || { echo "files of another architecture in the bundle:"; cat "$T/arch.txt"; exit 1; }
   [ $test = 1 ] && tests_bundled "$app/Contents/MacOS/qsstv-experimental"
 
   step "Package"
@@ -141,8 +180,8 @@ build() {
   shasum -a 256 "$dmg"
 }
 
-case "${1:-}" in
+case $CMD in
   setup) setup ;;
-  build) shift; build "$@" ;;
-  *) sed -n 2,12p "$0"; exit 2 ;;
+  build) build ;;
+  *) sed -n 2,16p "$0"; exit 2 ;;
 esac

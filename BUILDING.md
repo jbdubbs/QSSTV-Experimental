@@ -280,7 +280,11 @@ because macOS's audio decoder does not handle Vorbis.
 
 `tools/macos-release.sh` builds, tests and packages the app in a macOS 15 VM on a Linux computer, with no GitHub runner: it sends the
 working tree over SSH, runs `tools/macos-build.sh` there (the steps of the workflow) and fetches the `.dmg`. `tools/macos-build.sh`
-also runs on a real Mac. It takes Qt from qt.io and the small libraries from Homebrew, and builds the architecture of the Mac itself.
+also runs on a real Mac. It takes Qt from qt.io and the small libraries from Homebrew.
+
+It builds arm64 by default; `--arch x86_64` builds the Intel app and `--arch all` both. For Intel on Apple Silicon the small libraries are
+compiled from source (`tools/build-macos-x86-deps.sh`, about 25 minutes in the VM, once). Rosetta does not work in a reims-ctl VM, so the
+Intel app is built there without its tests: try it on an Intel Mac or VM.
 
 The VM is an Apple Silicon one in [reims-ctl](https://github.com/steelbrain/reims-vgpu), set up once:
 

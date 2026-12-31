@@ -2,9 +2,10 @@
 # The macOS build on this computer, in place of the GitHub workflow: sends this working tree to a macOS VM (reims-ctl), builds and tests it
 # there with tools/macos-build.sh and brings the .dmg back. The VM is started without a window if it is off, and then shut down again.
 #
-#   tools/macos-release.sh [-o OUT_DIR] [--no-test] [--setup] [--keep]
+#   tools/macos-release.sh [-o OUT_DIR] [--arch arm64|x86_64|all] [--no-test] [--setup] [--keep]
 #
 #   -o OUT_DIR   where the .dmg goes; default ~/projects/qsstv-release-<version>/macos
+#   --arch       default arm64; all builds both. The Intel app is not tested in the VM, which cannot run it
 #   --no-test    leave out the headless tests
 #   --setup      first install what is needed in the VM (once per VM)
 #   --keep       leave a VM this script started running
@@ -15,16 +16,22 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
-OUT=""; NOTEST=""; SETUP=0; KEEP=0
+OUT=""; NOTEST=""; SETUP=0; KEEP=0; ARCHS=arm64
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) OUT=$2; shift 2 ;;
+    --arch) ARCHS=${2:-}; shift 2 ;;
     --no-test) NOTEST=--no-test; shift ;;
     --setup) SETUP=1; shift ;;
     --keep) KEEP=1; shift ;;
-    *) sed -n 2,12p "$0"; exit 2 ;;
+    *) sed -n 2,13p "$0"; exit 2 ;;
   esac
 done
+case $ARCHS in
+  arm64|x86_64) ;;
+  all) ARCHS="arm64 x86_64" ;;
+  *) echo "--arch is arm64, x86_64 or all" >&2; exit 2 ;;
+esac
 VERSION=$(sed -n 's/^set(CPACK_PACKAGE_VERSION "\(.*\)")/\1/p' src/CMakeLists.txt)
 OUT=${OUT:-$HOME/projects/qsstv-release-$VERSION/macos}
 VM=${MACVM:-macos-15}
@@ -57,11 +64,11 @@ git ls-files -z -co --exclude-standard | tar --null -T - --ignore-failed-read -c
   "${SSH[@]}" 'rm -rf ~/qsstv-build/source && mkdir -p ~/qsstv-build/source && tar -xzf - -C ~/qsstv-build/source'
 
 [ $SETUP = 0 ] || "${SSH[@]}" 'bash ~/qsstv-build/source/tools/macos-build.sh setup'
-"${SSH[@]}" "bash ~/qsstv-build/source/tools/macos-build.sh build $NOTEST"
-
 mkdir -p "$OUT"
-DMG=$("${SSH[@]}" 'cd ~/qsstv-build/out && ls QSSTV-Experimental-macos-*.dmg | head -1')
-NAME=QSSTV-Experimental-$VERSION-${DMG#QSSTV-Experimental-}
-"${SSH[@]}" "cat ~/qsstv-build/out/$DMG" >"$OUT/$NAME"
-(cd "$OUT" && sha256sum "$NAME")
-echo "== $OUT/$NAME"
+for ARCH in $ARCHS; do
+  "${SSH[@]}" "bash ~/qsstv-build/source/tools/macos-build.sh build --arch $ARCH $NOTEST"
+  NAME=QSSTV-Experimental-$VERSION-macos-$ARCH.dmg
+  "${SSH[@]}" "cat ~/qsstv-build/out/QSSTV-Experimental-macos-$ARCH.dmg" >"$OUT/$NAME"
+  (cd "$OUT" && sha256sum "$NAME")
+  echo "== $OUT/$NAME"
+done

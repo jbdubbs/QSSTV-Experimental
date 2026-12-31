@@ -29,6 +29,7 @@ ui_*.h
 *.jsc
 Makefile*
 *build-*
+!tools/build-*.sh
 *.qm
 *.prl
 
