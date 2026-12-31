@@ -12,8 +12,8 @@
 <main>
 
 <h1>Privacy policy</h1>
-<p class="lead">QSSTV-Experimental does not collect, store on a server or share any personal data. There is no account, no advertising, no analytics and no crash reporting. This
-page says what the program does with the things it asks Android for. It applies to the Android app and the other versions alike. Last updated 6 November 2026.</p>
+<p class="lead">The makers of QSSTV-Experimental collect no data from you. There is no account, no advertising, no analytics and no crash reporting. The program uses
+the internet only for the things described below. You switch on or start each of them yourself, with one exception: <a href="#hybrid-reception">receiving hybrid DRM pictures</a> is on from the start. This page applies to the Android app and the computer versions. Last updated 31 December 2026.</p>
 
 <h2>What the program uses, and for what</h2>
 <table>
@@ -21,16 +21,38 @@ page says what the program does with the things it asks Android for. It applies 
 <tbody>
 <tr><td>Microphone</td><td>Receiving: the sound is decoded into pictures while the program receives.</td><td>It stays in the phone. The sound itself is not saved, only the pictures that are decoded from it.</td></tr>
 <tr><td>Camera</td><td>Taking a picture to transmit.</td><td>The picture stays in the phone until you transmit it (as radio sound) or delete it.</td></tr>
-<tr><td>Location (precise and approximate)</td><td>Filling the position into the picture you send (the latitude and longitude boxes and the template macros), when you switch the GPS button on.</td><td>It stays in the phone, and is part of a picture only if you put it there. See below for the one optional lookup.</td></tr>
+<tr><td>Location (precise and approximate)</td><td>Filling the position into the picture you send (the latitude and longitude boxes and the template macros), when you switch <span class="ui">Use the phone&#x27;s position</span> on.</td><td>It stays in the phone, and is part of a picture only if you put it there. See below for the one optional lookup.</td></tr>
 <tr><td>Notifications, foreground service</td><td>Showing that the program is receiving, and keeping it receiving with the screen off.</td><td>Nothing is sent.</td></tr>
 <tr><td>USB devices</td><td>Talking to a radio interface (CAT and PTT lines, or the CM108 key pin of a USB sound-card interface) that you plug in.</td><td>Only to that device.</td></tr>
-<tr><td>Internet</td><td>Only the optional city and state lookup, below.</td><td>See below.</td></tr>
+<tr><td>Internet</td><td>The city and state lookup, calibration with internet time, and receiving hybrid DRM pictures.</td><td>See below.</td></tr>
 </tbody></table>
 
-<h2>The one thing that can leave the phone</h2>
-<p>Under <span class="ui">Settings &gt; GPS</span> there is a switch for the <strong>city and state lookup</strong>. It is off until you switch it on. When it is on, the program sends the latitude and longitude of the phone to the Nominatim service of
-<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (<code>nominatim.openstreetmap.org</code>) to learn the name of the place, which the <code>%g</code> template macro puts into your picture. Nothing else is sent, and the service is run by the OpenStreetMap Foundation, whose
-<a href="https://wiki.osmfoundation.org/wiki/Privacy_Policy">privacy policy</a> applies to what it does with the request. Leave the switch off and the program makes no network request of its own.</p>
+<h2>What can leave the phone</h2>
+<p>The app uses the internet for three things. The third is <a href="#hybrid-reception">receiving hybrid DRM pictures</a>; these two happen only when you ask:</p>
+<ul>
+<li><strong>City and state lookup.</strong> Under <span class="ui">Settings &gt; Position</span>. It is off until you switch it on. When it is on, the program sends the latitude and longitude of the phone to the Nominatim service of
+<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (<code>nominatim.openstreetmap.org</code>) to learn the name of the place, which the <code>%g</code> template macro puts into your picture. The service is run by the OpenStreetMap Foundation, whose
+<a href="https://wiki.osmfoundation.org/wiki/Privacy_Policy">privacy policy</a> applies to what it does with the request.</li>
+<li><strong>Calibration with internet time.</strong> While you measure (<span class="ui">Settings &gt; Advanced &gt; Calibration &gt; Internet time</span>), the program asks the time servers listed on that page what time it is: by default
+<code>time.nist.gov</code>, <code>time.cloudflare.com</code> and <code>0.pool.ntp.org</code>. The request carries nothing about you; as with any connection, the server sees your internet address.</li>
+</ul>
+<p>Links such as <span class="ui">Source code and releases</span> and <span class="ui">Report a problem</span> open in your web browser. If you switch on the <span class="ui">APRS program</span> output, the positions received with pictures are handed to an APRS
+program on the same phone; what that program does with them is up to it.</p>
+
+<h2>What the computer versions can send</h2>
+<p>The Windows, macOS and Linux programs make the same two requests (<span class="ui">Configuration &gt; GPS</span> and <span class="ui">Options &gt; Calibrate</span>), receive <a href="#hybrid-reception">hybrid DRM pictures</a> in the same way, and do these, each only when you switch it on or ask:</p>
+<ul>
+<li><strong>Update check.</strong> Asks GitHub for the latest release, from <span class="ui">Help &gt; Check for updates...</span> or when the program starts (at most once a day) if you agreed to that. The AppImage can also download the new version.</li>
+<li><strong>High Quality noise reduction.</strong> Asks GitHub for the version of the SCUNet module when you open its options with High Quality chosen, and downloads the module when you click <span class="ui">Download</span>.</li>
+<li><strong>Radio control over the network.</strong> If you enter a rig server (host and port) on the CAT page, the program sends it the commands for your radio.</li>
+<li><strong>FTP upload.</strong> Sends received pictures to the server you enter.</li>
+<li><strong>Sending in hybrid mode, and online status.</strong> Hybrid sending uploads your picture to the server you enter on the Hybrid page. The online status option puts your call sign and status text there. Others who use that server can see them.</li>
+<li><strong>XML-RPC interface.</strong> Sends nothing by itself, but while it is switched on other computers on your network can connect to it.</li>
+</ul>
+
+<h2 id="hybrid-reception">Receiving hybrid DRM pictures</h2>
+<p>A station that sends in hybrid mode puts the address of its internet server, with the login for it, into the DRM transmission. When the program receives such a transmission, it connects to that server over FTP and downloads the picture. By default it then uploads a small file there whose name holds your call sign and the signal quality (MER) of the reception, so the sender can see who received it. The sending station chooses the server, not the makers of this program. The server sees your internet address, whoever can read its folders sees your call sign, and FTP is not encrypted.</p>
+<p>On the computer versions both are on from the start. On <span class="ui">Configuration &gt; Hybrid</span>, untick <span class="ui">Enable Reception in Hybrid Mode</span> to stop both, or only <span class="ui">Send RX Notifications in Hybrid Mode</span> to download without uploading anything. The Android app has no setting for this yet: it happens whenever such a picture is received in <span class="ui">Digital (DRM)</span> mode.</p>
 
 <h2>What you transmit is public</h2>
 <p>A picture you send by radio can be received by anyone with a receiver. Whatever you put in it (your call sign, name, position, a photo) is published by that. The program does not add anything you did not choose.</p>

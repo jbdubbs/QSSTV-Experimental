@@ -10,12 +10,11 @@ checked against qsstv-experimental.exe's and each plugin's own direct imports, n
 closure. This script walks the whole closure with objdump instead of eyeballing it.
 
 Usage:
-    tools/check-win-deps.py build-mingw64/qsstv-experimental.exe [build-mingw64/qsstv-9.0-win64/...]
+    tools/check-win-deps.py build-mingw64/qsstv-experimental.exe [--package-dir <package folder>]
 
 With just the exe, it reports the full set of non-system DLLs needed (including Qt
 plugins found under the mingw sysroot) so you can compare it against
-QSSTV_WIN_RUNTIME_DLLS in src/CMakeLists.txt. Pass the unzipped package directory too
-(or use --package-dir) and it instead reports PASS/FAIL: whether everything the closure
+QSSTV_WIN_RUNTIME_DLLS in src/CMakeLists.txt. With --package-dir it instead reports PASS/FAIL: whether everything the closure
 needs is actually present there.
 """
 import argparse

@@ -28,7 +28,7 @@ This program is based in part on QSSTV and, like it, is released under the GNU G
 - Image viewer for gallery pictures
 - TX templates with macros, text and image items; stock and template libraries
 - Image import and export in PNG, JPEG, GIF, BMP and JPEG 2000
-- Rig control through Hamlib, CAT, serial (RTS/DTR), CM108 GPIO (Linux, Windows, macOS) and VOX PTT, and XML-RPC remote control
+- Rig control through Hamlib, CAT, serial (RTS/DTR) and VOX PTT, and XML-RPC remote control
 - CW identification, FSK ID, and a waterfall / spectrum / scope display
 
 ## Changes versus upstream QSSTV 9.5.11
@@ -46,7 +46,7 @@ This program is based in part on QSSTV and, like it, is released under the GNU G
 #### Receive
 
 - **Much better receiver** - weak pictures start far more often (VIS and sync-pulse detection), fading and noise no longer split or invent pictures; matches or exceeds MMSSTV 1.13
-- **Noise reduction (experimental)** - saves a denoised copy of the received SSTV image.  Fast (built-in) or Quality (SCUNet) modes.
+- **Noise reduction (experimental)** - saves a denoised copy of the received SSTV image.  Fast (built-in) or High Quality (SCUNet) modes.
 - **Quality Enhance options** - noise blanker, averaged-phase demodulator and a selectable Picture filter (Standard / Sharp / Sharpest)
 - **Auto slant** - corrects a sound clock or transmitter off by up to 4%, as MMSSTV does
 - **Sample-rate calibration** - from WWV time ticks, NTP, or the slant of a received picture
@@ -99,7 +99,7 @@ The guide is built into the app (**Help > Users Guide**) and also published onli
 
 ## Building
 
-See [BUILDING.md](BUILDING.md) for building from source on Linux, Windows and macOS, the AppImage build, and the image-format plugin requirements.
+See [BUILDING.md](BUILDING.md) for building from source on Linux, Windows, macOS and Android, the AppImage build, and the image-format plugin requirements.
 
 ## AI-assisted development disclosure
 
@@ -114,7 +114,7 @@ output alone.
 QSSTV-Experimental is free software under the GNU GPL v3 (`COPYING`, `LICENSE`). It contains code from QSSTV (Johan Maes, ON4QZ),
 RXAMADRM (PA0MBO), the Dream DRM software, Phil Karn's Reed-Solomon codec and others, and bundles Qt, Hamlib, FFTW and image libraries
 in binary releases. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for the full list with licenses; it is also shown in
-*Help > About > Third-party licenses...* and installed with every release.
+*Help > About > Third-party licenses...*.
 
 ## Thank you!
 

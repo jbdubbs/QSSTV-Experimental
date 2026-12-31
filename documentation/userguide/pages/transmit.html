@@ -61,6 +61,7 @@ A DRM signal is noise-like, so on a level meter it reads lower than an SSTV tone
 (it remembers them for next time). Press <strong>OK</strong>: the first picture is sent 10 seconds later (time to adjust the SSTV or DRM settings), then one every N minutes,
 until you stop it. While it runs, the Beacon button is green-tinted, and a countdown to the next picture appears at the left of
 the status bar (when no other status message is showing). The choices are remembered, but the beacon is always off when the program starts.</p>
+<figure><img src="../images/dlg-beacon.png" alt="The beacon dialog: the picture on the Transmit tab or the webcam, and how often" loading="lazy"><figcaption>The Beacon button asks what to send and how often.</figcaption></figure>
 <p>With <strong>The picture on the Transmit tab</strong>, each picture is whatever the tab holds at that moment, with the selected template, so a call sign, a time or a position in the template is up to date every time. You can load another picture
 or change the template while the beacon runs: the next one uses it. The camera is not used.</p>
 <p>With the webcam, the camera stays on for as long as WA8LMF Beacon Mode runs, so its automatic exposure has settled long before a picture is taken (a webcam that starts up and is
@@ -69,7 +70,8 @@ template over it, exactly as the picture would go out. When a beacon picture is 
 Press <strong>Start</strong> at any time to send what the Transmit tab shows right then. A picture you load yourself (from a gallery, <strong>Open</strong>, a paste or a drop) stays on the tab
 instead of the live picture until a transmission is over; the beacon still takes its next picture from the camera. The live picture is not shown with a grid (a beacon picture is still taken). The camera's LED stays on, which matters on a battery.</p>
 <p>Click the green Beacon button to stop WA8LMF Beacon Mode; the camera goes off and the last live picture stays on the Transmit tab. Click it again to start it again.</p>
-<p id="beacon-controls">While WA8LMF Beacon Mode runs, two buttons appear next to the Beacon button. <strong>Pause</strong> (yellow bars) stops the countdown and keeps the camera and the live picture on; the status bar says
+<h3 id="beacon-controls">Pausing and sending now</h3>
+<p>While WA8LMF Beacon Mode runs, two buttons appear next to the Beacon button. <strong>Pause</strong> (yellow bars) stops the countdown and keeps the camera and the live picture on; the status bar says
 <em>paused</em> and how much time was left. Click the same button again, lit amber, to <strong>resume</strong> the countdown from where it stopped, so pausing for two seconds delays the next picture by two seconds.
 The <strong>Send now</strong> button next to it (the clock) sends a picture <em>now</em> (from the live camera, or the picture on the tab) and the interval starts again from that picture. It makes the same checks as a scheduled picture (a picture being received,
 a busy transmitter and so on), and while the beacon is paused it leaves it paused.</p>
@@ -104,9 +106,9 @@ converted when you leave the box.</p>
 <p>The same <em>Lat</em> and <em>Long</em> boxes give the position of the <a href="configuration.html#mice">Mic-E position burst</a> that can follow a transmission (Configuration &gt; GPS): an APRS packet with your call sign and this position, for an APRS receiver on the same FM channel.</p>
 <p>The <strong>Place</strong> box holds the city and state for the <code>%g</code> macro, for example <code>Seattle, WA</code>. Type it in, or let the program find it: with
 <em>Look up the city and state on the internet</em> ticked in <a href="configuration.html#gps">Configuration &gt; GPS</a>, a position that the GPS button follows or that is typed into the
-<em>Lat</em> and <em>Long</em> boxes is sent to OpenStreetMap, which answers with the place. While the GPS button is on, the place is asked for again only when the station has moved more than about a kilometre; after a failed lookup the program waits a minute before it asks again. The state is the two or three letter code in the United States, Canada and Australia and the full name elsewhere.
+<em>Lat</em> and <em>Long</em> boxes is sent to OpenStreetMap, which answers with the place. While the GPS button is on, the place is asked for again only when the station has moved more than about a kilometer; after a failed lookup the program waits a minute before it asks again. The state is the two or three letter code in the United States, Canada and Australia and the full name elsewhere.
 A place longer than 25 characters is shortened so that it fits a template: words such as <em>Charter Township</em> or <em>City of</em> are dropped from the city, and if that is not enough the city is cut, never the state. Edit the box to put in your own wording.
-Without an internet connection, or when the service knows no place there, the box keeps its text, and the status bar says why. Leaving the <em>Lat</em> or <em>Long</em> box without changing it looks nothing up, so a place you typed stays until the position changes by about a kilometre or you switch the <strong>GPS</strong> button on.
+Without an internet connection, or when the service knows no place there, the box keeps its text, and the status bar says why. Leaving the <em>Lat</em> or <em>Long</em> box without changing it looks nothing up, so a place you typed stays until the position changes by about a kilometer or you switch the <strong>GPS</strong> button on.
 Like the position, the place is not remembered: the box is empty when you start the program.</p>
 
 <h2 id="sstv">SSTV settings</h2>
@@ -139,6 +141,7 @@ The picture area is tinted while a drop would be accepted. Files that are not pi
 into it. The <strong>Framing</strong> setting then applies to the selected cell. In the gallery, <span class="ui">To TX</span> fills the
 first empty cell and offers an <em>Auto</em> / <em>Grid N</em> submenu to pick a cell. Press <kbd>Delete</kbd> to remove the picture of the selected
 cell. The same Framing and Grid controls exist on the DRM tab.</p>
+<figure><img src="../images/tx-grid.png" alt="The Transmit tab in PD120 with a 2x2 grid of four pictures" loading="lazy"><figcaption>A 2x2 grid in PD120; the yellow frame marks the selected cell.</figcaption></figure>
 
 <h2 id="common">Options below the settings</h2>
 <dl>
@@ -151,7 +154,7 @@ cell. The same Framing and Grid controls exist on the DRM tab.</p>
  size and the estimated transmit time, and the preview shows what will be sent, updating while you drag. <em>Auto Resolution</em> leaves a picture of up to about
  640x480 pixels alone and shrinks a larger one (keeping its shape) to that many pixels, which is what a DRM picture usually is; choose <em>1/1</em> to keep the full size.
  The steps of the Quality slider go up in size by about 15 % each, so most of them are in the range that goes out in under two minutes (a 640x480 picture takes about
- 15 seconds plus 5 seconds for every kilobyte); the top steps are for a long transmission.
+ 20 seconds plus 5 seconds for every kilobyte); the top steps are for a long transmission.
  A template or a grid sets the picture size itself, and then the Resolution box is grayed out.</dd>
 </dl>
 <p>When <span class="ui">Save TX images in TX SSTV or TX DRM directory</span> is ticked in

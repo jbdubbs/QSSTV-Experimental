@@ -30,7 +30,7 @@ BottomSheet {
     Column {
         width: parent.width
         visible: sheet.page === "menu"
-        PreferenceRow { title: qsTr("Test pattern"); summary: qsTr("Colour bars or a test card as the picture"); chevron: true; onClicked: sheet.page = "pattern" }
+        PreferenceRow { title: qsTr("Test pattern"); summary: qsTr("Color bars or a test card as the picture"); chevron: true; onClicked: sheet.page = "pattern" }
         PreferenceRow { title: qsTr("Waterfall text"); summary: qsTr("Your own text, drawn in the waterfall"); chevron: true; onClicked: sheet.page = "text" }
         PreferenceRow { title: qsTr("Waterfall call sign"); summary: qsTr("Your call sign, drawn in the waterfall"); onClicked: { TxController.sendWaterfallId(); sheet.open = false } }
         PreferenceRow { title: qsTr("CW call sign"); summary: qsTr("Your call sign in morse code"); onClicked: { TxController.sendCwId(); sheet.open = false } }
@@ -41,7 +41,7 @@ BottomSheet {
     Column {
         width: parent.width
         visible: sheet.page === "pattern"
-        PreferenceRow { title: qsTr("SMPTE colour bars"); onClicked: { TxController.testPattern(0); sheet.open = false } }
+        PreferenceRow { title: qsTr("SMPTE color bars"); onClicked: { TxController.testPattern(0); sheet.open = false } }
         PreferenceRow { title: qsTr("PM5544"); summary: qsTr("The classic TV test card"); onClicked: { TxController.testPattern(1); sheet.open = false } }
         PreferenceRow { title: qsTr("Indian head"); onClicked: { TxController.testPattern(2); sheet.open = false } }
     }

@@ -19,7 +19,7 @@
 #   JOBS=4 tools/build-image-plugins-win64.sh
 #   rm -rf third_party/imageformats-win64*             # to start over from clean
 #
-# Needs (Fedora): mingw64-gcc mingw64-gcc-c++ mingw64-qt6-qtbase mingw64-qt6-qtbase-devel nasm (recommended: fast AVIF encoding)
+# Needs (Fedora): mingw64-gcc mingw64-gcc-c++ mingw64-qt6-qtbase nasm (recommended: fast AVIF encoding)
 #   (the mingw Qt's private headers) cmake git, and network access to clone the sources.
 #
 # Output: third_party/imageformats-win64/{bin/*.dll, plugins/imageformats/kimg_*.dll}

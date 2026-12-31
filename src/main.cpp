@@ -119,7 +119,7 @@ static void chooseHeadlessPlatform(int argc,char **argv)
 
 /*!
   The sound card inputs, one per line, the one used when none is chosen marked with a tab and "(default)". These are the
-  names --device accepts (and Configure > Sound stores).
+  names --device accepts (and Configuration > Sound stores).
 */
 static void printInputDevices(FILE *out)
 {
@@ -495,10 +495,10 @@ int main( int argc, char ** argv )
                                "Exit code 0: stopped; 1: --timeout and no picture; 2: unusable sound input or bad option. A picture still being received is saved when you stop, if it reaches the 'Save if Complete (%)' setting of the Receive tab (see --min-complete). "
                                "Your settings are read but never written. See --device, --mode, --drm, --out-dir.");
   QCommandLineOption minCompleteOpt("min-complete","With --batch or --listen: keep an analog picture only if at least this percentage (0 to 100) of its lines was received, instead of the 'Save if Complete (%)' "
-                                    "setting of the Receive tab (default 25). Applies to interrupted and poorly received pictures alike; DRM files are not affected.","percent");
-  QCommandLineOption deviceOpt("device","With --listen: the sound input to receive from (default: the one in Configure > Sound). Part of the name is enough if it is unique; see --list-devices.","name");
+                                    "setting of the Receive tab (default 50). Applies to interrupted and poorly received pictures alike; DRM files are not affected.","percent");
+  QCommandLineOption deviceOpt("device","With --listen: the sound input to receive from (default: the one in Configuration > Sound). Part of the name is enough if it is unique; see --list-devices.","name");
   QCommandLineOption listDevicesOpt("list-devices","Print the sound inputs that --device accepts and exit.");
-  QCommandLineOption audioInfoOpt("audio-info","Print every sound input and output Qt reports, with its backend id, default marker and channel and sample-rate range, and exit. For reporting a device that is missing from Configure > Sound.");
+  QCommandLineOption audioInfoOpt("audio-info","Print every sound input and output Qt reports, with its backend id, default marker and channel and sample-rate range, and exit. For reporting a device that is missing from Configuration > Sound.");
   QCommandLineOption encodeOpt("encode","Headless: transmit the picture <image> through the normal SSTV TX path into a wav file (see --wav-out, --mode) and exit. "
                                "Your settings are read but never written.","image");
   QCommandLineOption wavOutOpt("wav-out","With --encode: the wav file to write (default: <image>.wav).","file");

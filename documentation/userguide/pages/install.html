@@ -13,7 +13,7 @@
 
 <h1>Install and first run</h1>
 <div class="page-toc"><strong>On this page</strong><ul>
-<li><a href="#appimage">Linux AppImage</a></li><li><a href="#packages">Linux .deb and .rpm</a></li><li><a href="#windows">Windows</a></li>
+<li><a href="#appimage">Linux AppImage</a></li><li><a href="#packages">Linux .deb and .rpm</a></li><li><a href="#windows">Windows</a></li><li><a href="#macos">macOS</a></li>
 <li><a href="#source">Building from source</a></li><li><a href="#first">First run checklist</a></li></ul></div>
 
 <p>Pre-built releases are on the <a href="https://github.com/jbdubbs/QSSTV-Experimental/releases">Releases page</a>. Most people should use one of those.</p>
@@ -44,7 +44,7 @@ and Debian 12 ship Qt 6.4, so use the AppImage there.</p>
 <pre><code>sudo dnf install ./qsstv-experimental-&lt;version&gt;-1.x86_64.rpm</code></pre>
 <p>Then start <em>QSSTV-Experimental</em> from the application menu, or run <code>qsstv-experimental</code>. The package also installs the User's Guide
 and the licenses under <code>/usr/share/doc/qsstv</code>. To remove it: <code>sudo apt remove qsstv-experimental</code> or <code>sudo dnf remove qsstv-experimental</code>;
-your settings in your home folder are kept. The package carries its own copy of Hamlib (in <code>/usr/lib/qsstv-experimental</code>, or <code>lib64</code>) because
+your settings in your home folder are kept. The package carries its own copy of Hamlib (in <code>/usr/lib64/qsstv-experimental</code> on Fedora, <code class="wrap">/usr/lib/&lt;architecture&gt;/qsstv-experimental</code> on Debian and Ubuntu) because
 the program needs a newer Hamlib than the distributions ship; it does not touch a Hamlib you have installed.</p>
 <p>The package asks for, but does not strictly require, the Qt image-format plugins that read WebP, AVIF and HEIC pictures
 (<code>qt6-image-formats-plugins</code>, <code>kimageformat6-plugins</code> and <code>libheif-plugin-libde265</code> on Debian and Ubuntu;
@@ -56,31 +56,52 @@ from RPM Fusion.</p>
 The installer is not code-signed, so Windows SmartScreen may show a warning: choose <em>More info</em>, then <em>Run anyway</em>.
 The installer proposes the folder of your previous installation when you upgrade (the Program Files folder on a first install); you can choose another one in the wizard. An old installation in <code>Program Files (x86)</code> is proposed again as <code>Program Files</code>.
 When an older version is installed, the installer offers to remove it first and runs its uninstaller in a window of its own, so you can see its progress and answer its question about your settings.
-Start QSSTV-Experimental from the Start menu. To remove it, use Windows Settings &gt; Apps; the uninstaller offers to delete your saved settings and leaves no program folder or registry key behind.
-Your pictures, settings and the <a href="receive.html#noise">SCUNet module</a> are in your own user folders and stay unless you delete them.</p>
+Start QSSTV-Experimental from the Start menu. To remove it, use Windows Settings &gt; Apps; the uninstaller removes the program folder and asks whether to delete your saved settings too (they are in the registry, and are kept for a later installation unless you say yes).
+Your pictures and the <a href="receive.html#noise">SCUNet module</a> are in your own user folders and stay unless you delete them.</p>
+
+<h2 id="macos">macOS</h2>
+<p>Requires macOS 15 or later. Download the <code>.dmg</code> for your Mac from the Releases page: <code>-macos-arm64.dmg</code> for Apple Silicon (M1 and later),
+<code>-macos-x86_64.dmg</code> for an Intel Mac. <span class="ui">Apple menu &gt; About This Mac</span> shows which you have: a <em>Chip</em> line means Apple Silicon,
+a <em>Processor</em> line that names Intel means Intel.</p>
+<ol>
+<li>Open the <code>.dmg</code> and drag <strong>QSSTV-Experimental</strong> onto the <strong>Applications</strong> folder next to it. Then eject the disk image.</li>
+<li>Start it from Applications. The app is not notarized by Apple, so the first time macOS refuses and says it was <em>Not Opened</em>. Click <span class="ui">Done</span>
+(not <em>Move to Trash</em>).
+<figure><img src="../images/mac-not-opened.png" alt="The macOS message: QSSTV-Experimental Not Opened, with the buttons Done and Move to Trash" loading="lazy"><figcaption>The first start: click Done.</figcaption></figure></li>
+<li>Open <span class="ui">Apple menu &gt; System Settings &gt; Privacy &amp; Security</span>, scroll down to <strong>Security</strong> and click
+<span class="ui">Open Anyway</span>. Confirm with <span class="ui">Open Anyway</span> once more and enter an administrator's name and password.
+<figure><img src="../images/mac-open-anyway.png" alt="The Security part of Privacy and Security, saying QSSTV-Experimental was blocked, with an Open Anyway button" loading="lazy"><figcaption>System Settings &gt; Privacy &amp; Security.</figcaption></figure></li>
+<li>Click <span class="ui">Allow</span> when macOS asks for the microphone. To macOS every sound input is a microphone, the one of your radio interface too.</li>
+</ol>
+<p>In place of steps 2 and 3 you can run this command in Terminal and then start the app:</p>
+<pre><code>xattr -dr com.apple.quarantine /Applications/QSSTV-Experimental.app</code></pre>
+<p>To update, download the newer <code>.dmg</code> and drag the app onto Applications again, replacing the old one. macOS then asks for both approvals again.
+Your settings and pictures are kept. To remove the program, drag it from Applications to the Trash. Your pictures and the <a href="receive.html#noise">SCUNet module</a>
+stay in <code class="wrap">~/Library/Application Support/QSSTV-Experimental</code> (in Finder: <span class="ui">Go &gt; Go to Folder...</span>); delete that folder if you no longer want them. The settings are removed with
+<code class="wrap">defaults delete com.qsstv-experimental.qsstv-experimental</code> in Terminal.</p>
 
 <h2 id="source">Building from source</h2>
-<p>The full instructions are in <code>BUILDING.md</code> in the source tree. In short: the build uses CMake and Qt 6
-(Core, Widgets, Network, Xml, SerialPort, Multimedia), plus FFTW3 (double and float), OpenJPEG and Hamlib. CMake 3.16 or newer
-is needed. PulseAudio, ALSA and V4L2 development packages are not needed.</p>
+<p>The full instructions are in <code>BUILDING.md</code> in the source tree. In short: the build uses CMake and Qt
+6.5 or newer (Core, Widgets, Network, Xml, SerialPort, Multimedia, Svg), plus FFTW3 (double and float), OpenJPEG and Hamlib 4.7 or
+newer. CMake 3.16 or newer is needed. PulseAudio, ALSA and V4L2 development packages are not needed.</p>
 <p>Fedora:</p>
-<pre><code>sudo dnf install cmake gcc-c++ pkgconf-pkg-config qt6-qtbase-devel qt6-qtmultimedia-devel \
-    qt6-qtserialport-devel fftw-devel openjpeg-devel hamlib-devel</code></pre>
-<p>Debian or Ubuntu (24.04 or newer):</p>
-<pre><code>sudo apt install cmake pkg-config g++ qt6-base-dev qt6-base-dev-tools qt6-multimedia-dev \
-    qt6-serialport-dev libfftw3-dev libopenjp2-7-dev libhamlib-dev</code></pre>
+<pre><code>sudo dnf install cmake make gcc-c++ pkgconf-pkg-config qt6-qtbase-devel qt6-qtmultimedia-devel \
+    qt6-qtserialport-devel qt6-qtsvg-devel fftw-devel openjpeg-devel hamlib-devel libavif-devel</code></pre>
+<p>Debian 13, or Ubuntu 25.10 or newer:</p>
+<pre><code>sudo apt install cmake make pkg-config g++ qt6-base-dev qt6-base-dev-tools qt6-multimedia-dev \
+    qt6-serialport-dev qt6-svg-dev libfftw3-dev libopenjp2-7-dev libhamlib-dev libavif-dev</code></pre>
 <p>Build and install:</p>
 <pre><code>cmake -S src -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j$(nproc)
 sudo cmake --install build</code></pre>
-<p>If your distribution's Hamlib is too old or missing, build Hamlib yourself and pass
+<p>Many distributions still ship a Hamlib older than 4.7. If yours does, leave the Hamlib package out, build Hamlib yourself and pass
 <code class="wrap"><span class="nb">-DHAMLIB_ROOT=/path/to/hamlib/install</span></code> to the first <code>cmake</code> command. Debug builds additionally need
-Qwt. <code>BUILDING.md</code> also covers the AppImage build, the arm64 build, and the Windows cross-compile from Fedora.</p>
+Qwt. <code>BUILDING.md</code> also covers the AppImage build, the arm64 build, the Windows cross-compile from Fedora, the macOS build and the Android build.</p>
 <p>When you build from source, AVIF needs libavif (the one the DRM AVIF option uses) and HEIC depends on the Qt image-format plugins installed on your system.
-The AppImage and Windows packages include both.</p>
+The AppImage, Windows and macOS packages include both.</p>
 
 <h2 id="first">First run checklist</h2>
-<p>Open <span class="ui">Options &gt; Configuration</span> and work through these pages. Click <span class="ui">OK</span> when you are
+<p>Open <span class="ui">Options &gt; Configuration</span> (on macOS, <span class="ui">Settings...</span> in the application menu) and work through these pages. Click <span class="ui">OK</span> when you are
 done. Every page is described in <a href="configuration.html">Configuration</a>.</p>
 <ol>
 <li><strong>Operator:</strong> enter your callsign, name, QTH and locator. The callsign is used for the waterfall ID.</li>
@@ -92,8 +113,8 @@ done. Every page is described in <a href="configuration.html">Configuration</a>.
 </ol>
 <p>Then go to the <span class="ui">Receive</span> tab; the receiver starts listening to your sound card as soon as the
 program has started. See <a href="receive.html">Receiving</a> and <a href="transmit.html">Transmitting</a>.</p>
-<div class="note"><p>The program saves its settings when you quit with <span class="ui">File &gt; Exit</span>. If it is killed or
-crashes, changes made in that session may be lost.</p></div>
+<div class="note"><p>Your choices on the Receive and Transmit tabs are saved as you make them, and the Configuration dialog saves when you click
+<span class="ui">OK</span>. The window's size and position and the spectrum settings are written when you quit with <span class="ui">File &gt; Exit</span> (on macOS, <span class="ui">Quit</span>).</p></div>
 
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="introduction.html" rel="prev">&larr; Introduction</a><a class="next" href="main-window.html" rel="next">Main window tour &rarr;</a></nav>
 </main>

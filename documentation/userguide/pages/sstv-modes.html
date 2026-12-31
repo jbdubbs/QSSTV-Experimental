@@ -14,12 +14,13 @@
 <h1>SSTV modes</h1>
 <p>A <em>mode</em> defines how a picture is turned into audio: its size, whether it is color, and how long it takes. The sender and receiver must use the
 same mode. When receiving, leave <strong>Mode</strong> on <strong>Auto</strong> and the receiver identifies the mode from the transmission's header; when transmitting,
-pick the mode on the <a href="transmit.html">Transmit</a> tab. The 48 modes below are the list in the program (<code>qsstv --list-modes</code> prints the
+pick the mode on the <a href="transmit.html">Transmit</a> tab. The 48 modes below are the list in the program (<code>qsstv-experimental --list-modes</code> prints the
 short names).</p>
 <p>In the desktop program the mode box opens a menu. Six common modes (Martin 1, Martin 2, PD120, Robot 36, Scottie 1 and Scottie 2) are at the top and
 take one click. Below them each family has a submenu with all of its modes, the shortest first; JB60 and FAX480 are under <strong>Other</strong>. Each mode's
 duration is shown in whole seconds beside its name: that of the picture, without the header and any tones sent before it. The chosen mode and its family are
 in bold.</p>
+<figure><img src="../images/mode-menu.png" alt="The mode menu with the six common modes at the top, the families below and the PD submenu open" loading="lazy"><figcaption>The mode menu, with the PD family open.</figcaption></figure>
 <div class="table-wrap"><table class="compact"><tr><th>Family</th><th>Name in the mode list</th><th><code>--mode</code> name</th><th>Duration</th><th>Picture size</th></tr>
 <tr><td>Martin</td><td>Martin 1</td><td><code>M1</code></td><td>114.3 s</td><td>320x256</td></tr>
 <tr><td></td><td>Martin 2</td><td><code>M2</code></td><td>58.1 s</td><td>320x256</td></tr>

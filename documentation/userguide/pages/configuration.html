@@ -12,7 +12,7 @@
 <main>
 
 <h1>Configuration</h1>
-<p>Open <span class="ui">Options &gt; Configuration</span>. The dialog has one tab per topic. Changes take effect when you click
+<p>Open <span class="ui">Options &gt; Configuration</span> (on macOS, <span class="ui">Settings...</span> in the application menu, <kbd>&#8984;</kbd>+<kbd>,</kbd>). The dialog has one tab per topic. Changes take effect when you click
 <span class="ui">OK</span>; <span class="ui">Cancel</span> discards them. If the tab strip is too narrow for all tabs, use the small arrows at its right
 end to scroll.</p>
 <div class="page-toc"><strong>On this page</strong><ul>
@@ -34,7 +34,7 @@ use only a-z, A-Z, 0-9 and underscore, with no spaces or special characters.</p>
 <p>How it works: when the program starts in DRM mode with the option ticked and a Host configured, it uploads an empty file named
 <code>callsign_statustext</code> to the <em>Online Status Directory</em> on the server. Other stations read that directory with the
 <span class="ui">Who is on?</span> button on the Receive tab's DRM page (see <a href="receive.html">Receiving</a>). The file is removed when you exit the
-program normally with <span class="ui">File &gt; Exit</span>. The status is published once, at start-up, and is not refreshed: it is only listed for one hour, and
+program normally with <span class="ui">File &gt; Exit</span> while it is in DRM mode. The status is published once, at start-up, and is not refreshed: it is only listed for one hour, and
 nothing is published if you start in an SSTV mode or switch to DRM later. Restart the program in DRM mode to publish again.
 Changing the callsign or text in the dialog does not republish until the next start.</p>
 
@@ -44,7 +44,8 @@ Changing the callsign or text in the dialog does not republish until the next st
 <p>Where the program stores things: <strong>RX SSTV Images</strong>, <strong>RX DRM Images</strong>, <strong>TX SSTV Images</strong>,
 <strong>TX DRM Images</strong>, <strong>TX Stock Images</strong>, <strong>Templates</strong> and <strong>Audio Records</strong> (recordings made when you choose a
 recording option on the Sound page). Use <span class="ui">Browse ...</span> to pick another folder. By default these are subfolders of the
-program's data folder, for example <code class="wrap"><span class="nb">~/.local/share/QSSTV-Experimental/rx_sstv/</span></code> on Linux.</p>
+program's data folder, for example <code class="wrap"><span class="nb">~/.local/share/QSSTV-Experimental/rx_sstv/</span></code> on Linux and
+<code class="wrap">~/Library/Application Support/QSSTV-Experimental/rx_sstv/</code> on macOS.</p>
 <dl>
 <dt>Save TX images in TX SSTV or TX DRM directory</dt><dd>Keeps a copy of every picture you transmit.</dd>
 <dt>Recursively scan directories for files</dt><dd>Also looks in subfolders when building the gallery.</dd>
@@ -90,12 +91,14 @@ unplug or Windows sleep and resume), the program recovers when it comes back.</p
 <h2 id="cat">CAT</h2>
 <figure><img src="../images/cfg-cat.png" alt="The CAT configuration page with PTT serial port, Hamlib control, XMLRPC interface and TX on delay" loading="lazy"><figcaption>CAT page.</figcaption></figure>
 
-<p>Rig control and PTT. There are three independent parts.</p>
+<p>Rig control and PTT. This page has two PTT interfaces of its own (a serial port and a CM108), Hamlib control (CAT) and the XML-RPC interface.
+CAT works on its own or together with one of the two PTT interfaces; the XML-RPC interface takes the place of all of them.</p>
 <p>The <strong>PTT Serial Port</strong> and <strong>Serial Port/Host</strong> boxes are lists of the serial ports found; <strong>Rescan</strong> next to each looks again, and you can type a name that is not listed
 (for <strong>Serial Port/Host</strong> also the <code>host:port</code> of a rig server, for the radio models that use one). On Linux the lists hold the names under <code>/dev/serial/by-id</code>, for example
 <code>usb-Silicon_Labs_CP2105_...-if00-port0</code>: they name the adapter, so they keep working when you plug it into another socket (<code>/dev/ttyUSB0</code> may become <code>/dev/ttyUSB1</code>).
 A serial port that has no such name, such as the built-in <code>/dev/ttyS0</code>, can be typed in. The CAT, PTT and <a href="#gps">GPS</a> ports must be different ports; a by-id name and the
 <code>/dev/ttyUSB0</code> it points to count as the same one.</p>
+<p>On macOS choose the adapter's <code>/dev/cu.</code> name from the list, for the CAT and PTT ports and the <a href="#gps">GPS</a> port alike; the port filled in until you choose one is a Linux name that a Mac does not have. Some USB serial adapters need their maker's driver before a port appears.</p>
 <h3>Special Serial Port</h3>
 <p>Enable a plain serial port for PTT: tick <strong>Enable PTT serial Interface</strong>, set <strong>PTT Serial Port</strong>, and choose which lines key
 the transmitter with <strong>+RTS</strong>, <strong>+DTR</strong>, <strong>-RTS</strong> and <strong>-DTR</strong> (the sign sets the polarity).</p>
@@ -124,7 +127,8 @@ If <code>rigctld</code> was closed and started again, press <strong>Restart CAT 
 When a transmission starts, the program waits up to 2 seconds for the radio to be keyed; after that it shows the &ldquo;PTT problem&rdquo; box and sends the picture anyway.</p>
 <h3>XMLRPC Interface</h3>
 <p><strong>Enable XMLRPC Interface</strong> lets another program (for example a logger or a digital-mode suite) control the radio through the XML-RPC port
-(default 7362). The program listens on that port only while the box is ticked, and starts and stops listening when you tick or untick it. When it is enabled, the program does not send the extra Hamlib data command from the Frequencies page.</p>
+(default 7362): the other program sends the frequency and mode, and reads from the program whether it is transmitting, to key the radio. Ticking it switches
+Hamlib control and both PTT interfaces off. The program listens on that port only while the box is ticked, and starts and stops listening when you tick or untick it. When it is enabled, the program does not send the extra Hamlib data command from the Frequencies page.</p>
 <h3>TX on Delay</h3>
 <p>The time in seconds between keying the transmitter and starting the audio, for radios that need a moment to switch.</p>
 
@@ -225,8 +229,8 @@ the FTP <strong>Host</strong>, <strong>FTP Port</strong>, <strong>Login</strong>
 <strong>Hybrid Files Directory</strong>, and, if you tick <strong>Send RX Notifications in Hybrid Mode</strong>, the <strong>Notifications Directory</strong>.
 The <strong>Online Status Directory</strong> is where the online status files are kept; it is used by the Operator page's online status option and the
 <span class="ui">Who is on?</span> button, whether or not RX notifications are ticked. The directories are relative to the server <strong>Directory</strong>
-and must already exist on the server. <strong>Test connection</strong> checks the server and these directories. Both stations must use the same server and
-the same directory names, otherwise they will not see each other.</p>
+and must already exist on the server. <strong>Test connection</strong> checks the server and these directories.</p>
+<p><strong>Enable Reception in Hybrid Mode</strong> and <strong>Send RX Notifications in Hybrid Mode</strong> are both ticked from the start. Receiving a picture does not use the server on this page: the sender's transmission carries the address and login of the sender's server, and your program fetches the picture from there, on port 21. With RX notifications ticked it then uploads a file there whose name holds your call sign and the MER of the reception. The receiving station's <strong>Hybrid Files Directory</strong> and <strong>Notifications Directory</strong> names must match the sender's. For <span class="ui">Who is on?</span>, both stations must use the same server and <strong>Online Status Directory</strong>. See the <a href="privacy.html#hybrid-reception">privacy policy</a>.</p>
 
 <h2 id="drmprofiles">DRM</h2>
 <figure><img src="../images/cfg-drmprofiles.png" alt="The DRM configuration page showing Profile 2 with name, mode, bandwidth, QAM, interleave, protection and Reed-Solomon" loading="lazy"><figcaption>DRM page, Profile 2 tab.</figcaption></figure>

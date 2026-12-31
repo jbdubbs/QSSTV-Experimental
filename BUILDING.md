@@ -6,23 +6,23 @@ This page is for building from source.
 The build uses CMake (`src/CMakeLists.txt`) and **Qt6**. Audio, webcam capture and serial PTT go through Qt
 (Qt Multimedia, QSerialPort), so no PulseAudio, ALSA or V4L2 development packages are needed on any OS.
 
-Requirements: Qt6 (Core, Widgets, Network, Xml, SerialPort, Multimedia), FFTW3 (double and float), OpenJPEG,
-Hamlib, and CMake 3.16 or newer. Debug builds also need Qwt for the oscilloscope panel.
+Requirements: Qt 6.5 or newer (Core, Widgets, Network, Xml, SerialPort, Multimedia, Svg), FFTW3 (double and float),
+OpenJPEG, Hamlib 4.7 or newer, and CMake 3.16 or newer. Debug builds also need Qwt for the oscilloscope panel.
 
 ## Linux
 
 Fedora:
 
 ```
-sudo dnf install cmake gcc-c++ pkgconf-pkg-config qt6-qtbase-devel qt6-qtmultimedia-devel \
-    qt6-qtserialport-devel fftw-devel openjpeg-devel hamlib-devel
+sudo dnf install cmake make gcc-c++ pkgconf-pkg-config qt6-qtbase-devel qt6-qtmultimedia-devel \
+    qt6-qtserialport-devel qt6-qtsvg-devel fftw-devel openjpeg-devel hamlib-devel libavif-devel
 ```
 
-Debian/Ubuntu (24.04 or newer, for Qt6 packaging):
+Debian 13, or Ubuntu 25.10 or newer (older releases ship a Qt older than 6.5):
 
 ```
-sudo apt install cmake pkg-config g++ qt6-base-dev qt6-base-dev-tools qt6-multimedia-dev \
-    qt6-serialport-dev libfftw3-dev libopenjp2-7-dev libhamlib-dev
+sudo apt install cmake make pkg-config g++ qt6-base-dev qt6-base-dev-tools qt6-multimedia-dev \
+    qt6-serialport-dev qt6-svg-dev libfftw3-dev libopenjp2-7-dev libhamlib-dev libavif-dev
 ```
 
 Build and install:
@@ -33,9 +33,12 @@ cmake --build build -j$(nproc)
 sudo cmake --install build
 ```
 
+`libavif` (AVIF pictures) is optional: without it the build simply lacks that format.
+
 ### Hamlib from source
 
-If your distribution's Hamlib is too old or missing, build Hamlib yourself and point CMake at the install prefix:
+Many distributions still ship a Hamlib older than 4.7 (the program uses `hamlib/port.h`). If yours does, leave the Hamlib package
+out, build Hamlib yourself and point CMake at the install prefix:
 
 ```
 cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DHAMLIB_ROOT=/path/to/hamlib/install
@@ -63,9 +66,9 @@ takes its Wayland app ID from `$FLATPAK_ID`.
 
 `packaging/linux/make-packages.sh <image>` builds a native package inside a container of the target distribution, against
 that distribution's own Qt, FFTW, OpenJPEG, libavif and libheif, so apt/dnf resolves the dependencies from the distribution's
-repositories. It needs podman and a Hamlib checkout at `../hamlib-upstream-sstv`: the program uses the Hamlib 5.0 API
-(`hamlib/port.h`), which no distribution ships yet, so the package carries its own shared `libhamlib` in
-`/usr/lib*/qsstv-experimental/` (found through the program's RPATH; nothing else on the system sees it).
+repositories. It needs podman and a Hamlib checkout at `../hamlib-upstream-sstv`: the program needs Hamlib 4.7 or newer
+(`hamlib/port.h`), which the releases the packages are built on do not ship, so the package carries its own shared `libhamlib` in
+its private library folder (`/usr/lib64/qsstv-experimental/` on Fedora, `/usr/lib/<architecture>/qsstv-experimental/` on Debian; found through the program's RPATH; nothing else on the system sees it).
 
 ```
 packaging/linux/make-packages.sh debian:13           # packages-out/qsstv-experimental_10.3.1_amd64.deb
@@ -102,7 +105,7 @@ The result is `QSSTV-Experimental-<version>-<arch>.AppImage` in the repository r
 The AppImage also bundles `kimageformats` and the libheif codec plugins, which provide the AVIF and HEIC formats.
 
 Next to the AppImage the build writes `<name>.AppImage.zsync` (delta-update data) and `<name>.AppImage.sha256`.
-Upload all three to the GitHub release. The AppImage embeds the update information
+Upload the AppImage and the `.zsync` to the GitHub release. The AppImage embeds the update information
 `gh-releases-zsync|jbdubbs|QSSTV-Experimental|latest|QSSTV-Experimental-*-<arch>.AppImage.zsync`, so
 `appimageupdatetool`, AppImageLauncher and Gear Lever can update it; GitHub's `latest` skips releases flagged
 "pre-release", so the public release must be a normal one. Inspect with `./X.AppImage --appimage-updateinfo`.
@@ -114,7 +117,7 @@ Upload all three to the GitHub release. The AppImage embeds the update informati
   whose AppImage was moved or replaced by a newer release is re-pointed automatically, and `--uninstall` removes the
   entries, icons and metadata of any release (it sweeps `qsstv-experimental*.desktop` and any entry launching a
   `QSSTV-Experimental*.AppImage`; `appimagekit_*` files from AppImageLauncher are left alone).
-- `Help > Check for updates...` uses `appimageupdatetool` when it is installed (otherwise it opens the releases page): a progress window, then the program restarts into the new AppImage and the old file is removed (tests/appupdate).
+- `Help > Check for updates...` uses the `appimageupdatetool` bundled in the AppImage (without one it opens the releases page): a progress window, then the program restarts into the new AppImage and the old file is removed (tests/appupdate).
 - No FUSE (Ubuntu 24.04+, Fedora)? Run with `APPIMAGE_EXTRACT_AND_RUN=1` or `--appimage-extract-and-run`.
 
 ### arm64 (aarch64) AppImage
@@ -151,7 +154,7 @@ The container builds whatever is in the working tree, including uncommitted chan
 clean export of the commit instead, for example:
 
 ```
-mkdir -p /tmp/rel && git archive HEAD | tar -x -C /tmp/rel/qsstv-experimental   # plus a sibling /tmp/rel/hamlib-upstream-sstv
+mkdir -p /tmp/rel/qsstv-experimental && git archive HEAD | tar -x -C /tmp/rel/qsstv-experimental   # plus a sibling /tmp/rel/hamlib-upstream-sstv
 ARCH=aarch64 /tmp/rel/qsstv-experimental/packaging/appimage/build.sh
 ```
 
@@ -168,12 +171,14 @@ The Windows build is a MinGW cross-compile.
 
    ```
    sudo dnf install mingw64-gcc mingw64-gcc-c++ mingw64-binutils mingw64-winpthreads \
-       mingw64-qt6-qtbase mingw64-qt6-qtmultimedia mingw64-qt6-qtserialport \
-       mingw64-fftw mingw64-openjpeg mingw64-libusb1 mingw64-libvorbis
+       mingw64-qt6-qtbase mingw64-qt6-qtmultimedia mingw64-qt6-qtserialport mingw64-qt6-qtsvg \
+       mingw64-fftw mingw64-openjpeg mingw64-libusb1 mingw64-libvorbis mingw64-nsis \
+       cmake git autoconf automake libtool nasm
    ```
 
    `mingw64-libvorbis` lets Decode From File read Ogg Vorbis files; the build warns and carries on without it.
-   `mingw64-nsis` provides `makensis`, which builds the Windows installer.
+   `mingw64-nsis` provides `makensis`, which builds the Windows installer. The Hamlib script needs autoconf, automake and
+   libtool; with `nasm` the AVIF encoder is built with its fast (SIMD) code.
 
 2. Cross-build Hamlib. It is vendored and linked statically, never taken from a system package. The script reads a
    Hamlib checkout from `$HAMLIB_SRC` (default `~/projects/hamlib-upstream-sstv`):
@@ -209,7 +214,8 @@ The Windows build is a MinGW cross-compile.
 5. Check that the package bundles every DLL it needs, including indirect ones:
 
    ```
-   tools/check-win-deps.py build-mingw64/qsstv-experimental.exe
+   tools/check-win-deps.py build-mingw64/qsstv-experimental.exe \
+       --package-dir build-mingw64/_CPack_Packages/win64/NSIS/QSSTV-Experimental-<version>-win64
    ```
 
 Supported systems: 64-bit Windows 10 version 1809 or newer, and Windows 11 (Qt 6's own minimum). Run `winver` to
@@ -234,14 +240,14 @@ copies it), so the KDE plugin is built there for AVIF only.
 
 A picture's EXIF/HEIF orientation is applied wherever it is loaded, including `--encode`. `tests/imageorient/run.sh` checks
 that by sending sideways JPEGs (and, on macOS, HEIC files written by the system) through `--encode` and `--batch` and comparing
-them with the original; the macOS CI job runs it on the bundled app, and it runs on Linux too (JPEG only, HEIC needs macOS).
+them with the original; `tools/macos-build.sh` runs it on the bundled app, and it runs on Linux too (JPEG only, HEIC needs macOS).
 
 AVIF does not depend on the plugin: the program links libavif directly (Fedora `libavif-devel`, Debian/Ubuntu `libavif-dev`,
 Homebrew `libavif`), and libavif must be built with the libaom encoder. It sends and receives AVIF over DRM (Transmit > DRM >
 Encoding), saves received pictures as AVIF (the picture file format list offers AVIF whenever libavif is built in), and opens
 AVIF files when Qt has no AVIF plugin, as on Android. Without libavif at build time the DRM AVIF choice is grayed out and
-AVIF files need the plugin. All the release builds include libavif. The macOS CI job checks an AVIF DRM round trip on the
-bundled app (`.github/workflows/macos.yml`), and `tools/macos-build.sh` does the same; `tests/imagefmt/app.sh` checks the plugin-less AVIF paths.
+AVIF files need the plugin. All the release builds include libavif. `tools/macos-build.sh` checks an AVIF DRM round trip on the
+bundled app, as does the macOS workflow; `tests/imagefmt/app.sh` checks the plugin-less AVIF paths.
 
 The Android app has neither plugin. It reads HEIC/HEIF by letting the phone decode the picture when it is picked or shared
 (`FileHelper.decodeToPng`, called from `platformFiles::importPicked`), so no HEVC decoder is built in; HEIC is not offered as a
@@ -254,7 +260,7 @@ Apple Silicon (arm64) and Intel (x86_64); both builds require macOS 15 or newer.
 tests cannot cover live audio, the microphone prompt, the GUI or CAT.
 
 ```
-brew install cmake pkg-config qt@6 fftw openjpeg hamlib libvorbis
+brew install cmake pkg-config qt@6 fftw openjpeg hamlib libvorbis libavif
 cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$(brew --prefix qt@6)"
 cmake --build build -j"$(sysctl -n hw.ncpu)"
 ```
@@ -268,8 +274,9 @@ The desktop interface has its own look on macOS (`src/widgets/maclook.cpp`: syst
 macOS menus). `QSSTV_MAC_LOOK=1` shows its fonts, sizes and menus on another system, to check the layout without a Mac; the
 symbols exist only on macOS.
 
-The build is not notarized, so Gatekeeper blocks the first launch of a downloaded copy. Either right-click the app,
-choose Open, then Open again, or run `xattr -dr com.apple.quarantine QSSTV-Experimental.app`. On first use macOS asks
+The build is not notarized, so Gatekeeper blocks the first launch of a downloaded copy ("Not Opened"; since macOS 15,
+right-click > Open no longer gets past it). Click Done, then System Settings > Privacy & Security > Open Anyway, or run
+`xattr -dr com.apple.quarantine /Applications/QSSTV-Experimental.app`. On first use macOS asks
 for microphone access; if you deny it, re-enable it under System Settings > Privacy & Security > Microphone.
 
 Headless checks work as on Linux: `QSSTV_BIN=build/qsstv-experimental.app/Contents/MacOS/qsstv-experimental tests/filedecode/run.sh` (needs
@@ -300,20 +307,19 @@ The VM is an Apple Silicon one in [reims-ctl](https://github.com/steelbrain/reim
 3. In the VM, install the Command Line Tools (`xcode-select --install`) and [Homebrew](https://brew.sh).
 4. `tools/macos-release.sh --setup` installs the libraries and Qt, then builds.
 
-## Android (in development)
+## Android
 
 The Android build lives in this tree. It receives and transmits through the phone's own microphone
 and speaker (or a headset or USB audio interface), asks for the microphone permission, keeps receiving with the screen off (a
 foreground service), saves received pictures to the gallery and decodes recordings opened from a file manager ("Open with"). The
 screens are Qt Quick (`src/qml`, built with `-DQSSTV_QML_UI=ON`, which is the default on Android and required there): Receive, Transmit and
 Gallery with a bottom navigation, Settings as a list of pages. A desktop build with `-DQSSTV_QML_UI=ON` shows them with `QSSTV_UI=qml`
-(`tests/qmlui` takes screenshots of them). The entries of Settings > Advanced that have no page of their own yet open the classic
-Configuration dialog, laid out for a phone (`QSSTV_UI=phone` or `tablet` shows that on the desktop, `tests/uishots`). USB serial adapters (Digirig, FTDI, CP210x, CH34x, Prolific, CDC) carry the CAT and PTT lines: the Java library
+(`tests/qmlui` takes screenshots of them). USB serial adapters (Digirig, FTDI, CP210x, CH34x, Prolific, CDC) carry the CAT and PTT lines: the Java library
 usb-serial-for-android is bundled (`packaging/android/libs`), Hamlib reaches the rig through a loopback TCP port that
-`CatBridge.java` connects to the adapter, and RTS/DTR PTT is driven by the program itself. The GPS button uses the phone's position
-(Qt Positioning) instead of a serial receiver, and camera pictures are turned and mirrored the way the camera says. It is not
-released, and what needs a phone or a radio interface (the permission boxes, a real adapter, a GPS fix) has only been tried on
-the desktop with stand-ins (`tests/catbridge`, `tests/gps`, `tests/camorient`).
+`CatBridge.java` connects to the adapter, and RTS/DTR PTT is driven by the program itself, as is CM108 GPIO PTT (`Cm108Helper.java`). The GPS button uses the phone's position
+(Qt Positioning) instead of a serial receiver, and camera pictures are turned and mirrored the way the camera says. Releases
+carry a signed arm64 `.apk` to side-load; it is not on Google Play. Parts that need a phone or a radio interface have had less
+testing than the desktop versions (`tests/catbridge`, `tests/gps` and `tests/camorient` use stand-ins).
 Android 10 (API 29) or newer, 64-bit ARM (`arm64-v8a`) or `x86_64` for the emulator.
 
 You need JDK 21, the Android SDK with platform 36 and **NDK 27.2.12479018 (r27c)**, and Qt 6.11.2 for Android (the NDK must be
@@ -363,5 +369,5 @@ the x86_64 build in the emulator (`qsstv_api36`, started with `-gpu host` unless
 
 What to look at when something does not work on a phone: `adb logcat -s qsstv-audio qsstv-service qsstv-files` shows the audio devices
 and route that were opened, the microphone level and problems (muted, overloaded), the foreground service, and the files that were
-picked, decoded and added to the gallery. The User's Guide (More > User's Guide) is compiled into the app and shown in the
+picked, decoded and added to the gallery. The User's Guide (⋮ > Help) is compiled into the app and shown in the
 browser from a server on 127.0.0.1; `tests/guideserver/run.sh` checks that server on the desktop.
